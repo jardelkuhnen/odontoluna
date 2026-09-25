@@ -10,6 +10,8 @@ import (
 	"strings"
 
 	"github.com/go-playground/validator/v10"
+
+	"github.com/jardelkuhnen/odontoluna/api/internal/platform/br"
 )
 
 const maxBodyBytes = 1 << 20
@@ -24,6 +26,21 @@ var messages = map[string]string{
 	"oneof":    "Opção inválida",
 	"url":      "URL inválida",
 	"datetime": "Data inválida",
+	"cpf":      "CPF inválido",
+	"cnpj":     "CNPJ inválido",
+	"cep":      "CEP inválido",
+	"uf":       "UF inválida",
+	"phone":    "Telefone inválido",
+}
+
+// brTags valida o valor como digitado (com ou sem máscara); o service
+// guarda a forma normalizada com a mesma função de br.
+var brTags = map[string]func(string) (string, bool){
+	"cpf":   br.NormalizeCPF,
+	"cnpj":  br.NormalizeCNPJ,
+	"cep":   br.NormalizeCEP,
+	"uf":    br.NormalizeUF,
+	"phone": br.NormalizePhone,
 }
 
 func newValidator() *validator.Validate {
@@ -36,11 +53,20 @@ func newValidator() *validator.Validate {
 		}
 		return name
 	})
+	for tag, normalize := range brTags {
+		if err := v.RegisterValidation(tag, func(fl validator.FieldLevel) bool {
+			_, ok := normalize(fl.Field().String())
+			return ok
+		}); err != nil {
+			panic(err)
+		}
+	}
 	return v
 }
 
-// RegisterValidation adiciona uma tag de validação com sua mensagem pt-BR
-// (ex.: cpf, cnpj). Chamar só na inicialização, antes de atender requisições.
+// RegisterValidation adiciona uma tag de validação com sua mensagem pt-BR.
+// As tags brasileiras (cpf, cnpj, cep, uf, phone) já vêm registradas.
+// Chamar só na inicialização, antes de atender requisições.
 func RegisterValidation(tag string, fn validator.Func, message string) {
 	if err := validate.RegisterValidation(tag, fn); err != nil {
 		panic(fmt.Sprintf("httpx: register validation %q: %v", tag, err))
