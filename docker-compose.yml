@@ -1,0 +1,58 @@
+# Ambiente local (AGENTS.md §12). api e web rodam o código montado do host,
+# sem imagem própria; produção é tratada na T-42.
+services:
+  db:
+    image: postgres:16
+    environment:
+      POSTGRES_USER: odontoluna
+      POSTGRES_PASSWORD: odontoluna
+      POSTGRES_DB: odontoluna
+    ports: ["5432:5432"]
+    volumes: [db-data:/var/lib/postgresql/data]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U odontoluna -d odontoluna"]
+      interval: 2s
+      timeout: 5s
+      retries: 30
+
+  mailpit:
+    image: axllent/mailpit:latest
+    ports:
+      - "1025:1025" # SMTP
+      - "8025:8025" # interface web
+
+  api:
+    image: golang:1.27
+    working_dir: /app
+    command: go run ./cmd/api
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      DATABASE_URL: postgres://odontoluna:odontoluna@db:5432/odontoluna?sslmode=disable
+      SMTP_HOST: mailpit
+      SMTP_PORT: "1025"
+    ports: ["8080:8080"]
+    volumes:
+      - ./api:/app
+      - go-cache:/go
+    depends_on:
+      db: { condition: service_healthy }
+      mailpit: { condition: service_started }
+
+  web:
+    image: node:22
+    working_dir: /app
+    command: sh -c "npm install && npm run dev -- --host 0.0.0.0"
+    environment:
+      NUXT_PUBLIC_API_BASE: http://localhost:8080/api/v1
+    ports: ["3000:3000"]
+    volumes:
+      - ./web:/app
+      - web-node-modules:/app/node_modules
+    depends_on: [api]
+
+volumes:
+  db-data:
+  go-cache:
+  web-node-modules:

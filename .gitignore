@@ -1,0 +1,25 @@
+# Ambiente
+.env
+.env.*
+!.env.example
+
+# SO e editores
+.DS_Store
+.idea/
+.vscode/
+*.swp
+
+# Go
+api/bin/
+*.test
+*.out
+coverage.*
+
+# Nuxt / Node
+node_modules/
+web/.nuxt/
+web/.output/
+web/.data/
+web/dist/
+web/playwright-report/
+web/test-results/

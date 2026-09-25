@@ -11,7 +11,7 @@ if ! command -v sqlc >/dev/null; then
   exit 0
 fi
 
-snapshot() { find api/internal/db -type f -exec shasum {} + 2>/dev/null | sort; }
+snapshot() { find api/internal/db -type f -exec shasum {} + 2>/dev/null | sort || true; }
 
 before=$(snapshot)
 make -C api sqlc >/dev/null
