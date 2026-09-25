@@ -21,12 +21,13 @@ func New(cfg config.Config, logger *slog.Logger, pool *pgxpool.Pool) http.Handle
 	q := db.New(pool)
 	jwt := auth.NewJWT([]byte(cfg.JWTSecret))
 
-	usersSvc := users.NewService(users.NewRepository(q))
+	usersSvc := users.NewService(pool, users.NewRepository(q))
 	authSvc := authhttp.NewService(pool, authhttp.NewRepository(q), usersSvc, jwt)
 
 	return routes(cfg, logger, deps{
-		ping: pool.Ping,
-		jwt:  jwt,
-		auth: authhttp.NewHandler(authSvc),
+		ping:  pool.Ping,
+		jwt:   jwt,
+		auth:  authhttp.NewHandler(authSvc),
+		users: users.NewHandler(usersSvc),
 	})
 }

@@ -14,6 +14,7 @@ import (
 	"github.com/jardelkuhnen/odontoluna/api/internal/platform/config"
 	"github.com/jardelkuhnen/odontoluna/api/internal/platform/httpx"
 	"github.com/jardelkuhnen/odontoluna/api/internal/platform/logging"
+	"github.com/jardelkuhnen/odontoluna/api/internal/users"
 )
 
 const (
@@ -25,9 +26,10 @@ var errUnavailable = &httpx.Error{Status: http.StatusServiceUnavailable, Code: "
 
 // deps são os handlers de cada domínio, montados em server.New.
 type deps struct {
-	ping func(context.Context) error
-	jwt  *auth.JWT
-	auth *authhttp.Handler
+	ping  func(context.Context) error
+	jwt   *auth.JWT
+	auth  *authhttp.Handler
+	users *users.Handler
 }
 
 func routes(cfg config.Config, logger *slog.Logger, d deps) http.Handler {
@@ -51,6 +53,8 @@ func routes(cfg config.Config, logger *slog.Logger, d deps) http.Handler {
 		r.Group(func(r chi.Router) {
 			r.Use(auth.Authenticate(d.jwt))
 			r.Get("/me", d.auth.Me)
+			r.Mount("/users", users.Routes(d.users))
+			r.Get("/professionals", d.users.Professionals)
 			// Uma linha por domínio: r.Mount("/patients", patients.Routes(d.patients))
 		})
 	})
