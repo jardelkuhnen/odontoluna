@@ -6,10 +6,14 @@ export
 SQLC_VERSION          := v1.29.0
 GOLANGCI_LINT_VERSION := v2.14.0
 
-.PHONY: run test lint migrate sqlc seed tools
+.PHONY: run build test lint migrate sqlc seed tools
 
 run:
 	go run ./cmd/api
+
+# Binários de cmd/* em bin/ (ignorado pelo git).
+build:
+	go build -o bin/ ./cmd/...
 
 test:
 	go test ./...

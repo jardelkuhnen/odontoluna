@@ -372,6 +372,7 @@ docker compose up -d                  # db, mailpit, api, web
 make -C api migrate                   # goose up
 make -C api sqlc                      # gera internal/db
 make -C api seed                      # dados de demonstração
+make -C api build                     # compila cmd/* em api/bin/
 make -C api test                      # testes backend (unidade + integração)
 make -C api test-unit                 # só unidade, sem banco
 make -C api mutation                  # gremlins no diff contra a main

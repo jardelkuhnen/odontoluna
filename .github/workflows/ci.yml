@@ -37,6 +37,10 @@ jobs:
       - name: sqlc em dia
         if: steps.detect.outputs.present == 'true'
         run: scripts/check-sqlc-drift.sh
+      - name: Build
+        if: steps.detect.outputs.present == 'true'
+        run: make build
+        working-directory: api
       - name: golangci-lint (inclui camadas via depguard)
         if: steps.detect.outputs.present == 'true'
         uses: golangci/golangci-lint-action@v8
