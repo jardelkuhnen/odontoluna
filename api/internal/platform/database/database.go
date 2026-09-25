@@ -7,6 +7,8 @@ import (
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
+
+	"github.com/jardelkuhnen/odontoluna/api/internal/db"
 )
 
 // New cria o pool sem conectar: a API sobe com o banco fora do ar e o
@@ -23,11 +25,11 @@ func New(ctx context.Context, url string) (*pgxpool.Pool, error) {
 	return pool, nil
 }
 
-// WithTx roda fn numa transação: commit se fn devolve nil, rollback se
-// devolve erro ou entra em pânico.
-//
-// TODO(T-03): com o pacote gerado pelo sqlc, o callback passa a receber
-// *db.Queries (AGENTS.md §5).
-func WithTx(ctx context.Context, pool *pgxpool.Pool, fn func(tx pgx.Tx) error) error {
-	return pgx.BeginFunc(ctx, pool, fn)
+// WithTx roda fn numa transação, com as queries do sqlc ligadas a ela:
+// commit se fn devolve nil, rollback se devolve erro ou entra em pânico.
+// Repositories recebem q e não sabem se estão numa transação (AGENTS.md §5).
+func WithTx(ctx context.Context, pool *pgxpool.Pool, fn func(q *db.Queries) error) error {
+	return pgx.BeginFunc(ctx, pool, func(tx pgx.Tx) error {
+		return fn(db.New(tx))
+	})
 }

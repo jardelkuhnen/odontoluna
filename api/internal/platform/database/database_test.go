@@ -1,87 +1,79 @@
 //go:build integration
 
-package database
+package database_test
 
 import (
 	"context"
 	"errors"
 	"testing"
 
-	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-	"github.com/testcontainers/testcontainers-go"
-	"github.com/testcontainers/testcontainers-go/modules/postgres"
+
+	"github.com/jardelkuhnen/odontoluna/api/internal/db"
+	"github.com/jardelkuhnen/odontoluna/api/internal/platform/database"
+	"github.com/jardelkuhnen/odontoluna/api/internal/platform/testutil"
 )
 
-// newPool sobe um Postgres descartável. A T-03 substitui por testutil.NewDB.
-func newPool(t *testing.T) *pgxpool.Pool {
-	t.Helper()
-	ctx := context.Background()
-	ctr, err := postgres.Run(ctx, "postgres:16", postgres.BasicWaitStrategies())
-	testcontainers.CleanupContainer(t, ctr)
-	require.NoError(t, err)
-	url, err := ctr.ConnectionString(ctx, "sslmode=disable")
-	require.NoError(t, err)
-
-	pool, err := New(ctx, url)
-	require.NoError(t, err)
-	t.Cleanup(pool.Close)
-	_, err = pool.Exec(ctx, "create table items (name text not null)")
-	require.NoError(t, err)
-	return pool
-}
-
-func count(t *testing.T, pool *pgxpool.Pool) int {
+func countClinics(t *testing.T, pool *pgxpool.Pool) int {
 	t.Helper()
 	var n int
-	require.NoError(t, pool.QueryRow(context.Background(), "select count(*) from items").Scan(&n))
+	require.NoError(t, pool.QueryRow(context.Background(), "select count(*) from clinics").Scan(&n))
 	return n
 }
 
-func insert(ctx context.Context, tx pgx.Tx) error {
-	_, err := tx.Exec(ctx, "insert into items (name) values ('a')")
+func createClinic(ctx context.Context, q *db.Queries) error {
+	_, err := q.CreateClinic(ctx, db.CreateClinicParams{
+		TradeName: "Clínica", DocumentType: "cnpj", Document: "12345678000190",
+	})
 	return err
 }
 
 func TestWithTx(t *testing.T) {
-	pool := newPool(t)
+	t.Parallel()
 	ctx := context.Background()
 
 	t.Run("commit quando fn devolve nil", func(t *testing.T) {
-		before := count(t, pool)
-		err := WithTx(ctx, pool, func(tx pgx.Tx) error { return insert(ctx, tx) })
+		t.Parallel()
+		pool := testutil.NewDB(t)
+
+		err := database.WithTx(ctx, pool, func(q *db.Queries) error { return createClinic(ctx, q) })
 
 		require.NoError(t, err)
-		assert.Equal(t, before+1, count(t, pool))
+		assert.Equal(t, 1, countClinics(t, pool))
 	})
 
 	t.Run("rollback e erro devolvido quando fn falha", func(t *testing.T) {
-		before := count(t, pool)
+		t.Parallel()
+		pool := testutil.NewDB(t)
 		boom := errors.New("boom")
-		err := WithTx(ctx, pool, func(tx pgx.Tx) error {
-			require.NoError(t, insert(ctx, tx))
+
+		err := database.WithTx(ctx, pool, func(q *db.Queries) error {
+			require.NoError(t, createClinic(ctx, q))
 			return boom
 		})
 
 		assert.ErrorIs(t, err, boom)
-		assert.Equal(t, before, count(t, pool))
+		assert.Equal(t, 0, countClinics(t, pool))
 	})
 
 	t.Run("rollback quando fn entra em pânico", func(t *testing.T) {
-		before := count(t, pool)
+		t.Parallel()
+		pool := testutil.NewDB(t)
+
 		assert.Panics(t, func() {
-			_ = WithTx(ctx, pool, func(tx pgx.Tx) error {
-				require.NoError(t, insert(ctx, tx))
+			_ = database.WithTx(ctx, pool, func(q *db.Queries) error {
+				require.NoError(t, createClinic(ctx, q))
 				panic("boom")
 			})
 		})
-		assert.Equal(t, before, count(t, pool))
+		assert.Equal(t, 0, countClinics(t, pool))
 	})
 }
 
 func TestNewInvalidURL(t *testing.T) {
-	_, err := New(context.Background(), "::não é url")
+	t.Parallel()
+	_, err := database.New(context.Background(), "::não é url")
 	assert.ErrorContains(t, err, "parse database url")
 }
