@@ -1,0 +1,9 @@
+Olá, {{.Name}}!
+
+Confirme seu e-mail para começar a usar o OdontoLuna:
+
+{{.URL}}
+
+Se você não criou uma conta no OdontoLuna, ignore este e-mail.
+
+Equipe OdontoLuna
