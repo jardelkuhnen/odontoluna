@@ -5,14 +5,30 @@ export
 # Mesmas versões da CI (.github/workflows/ci.yml).
 SQLC_VERSION          := v1.29.0
 GOLANGCI_LINT_VERSION := v2.14.0
+GREMLINS_VERSION      := v0.6.0
 
-.PHONY: run test lint migrate sqlc seed tools
+# Base do teste de mutação; a CI passa origin/<base do PR>.
+MUTATION_BASE ?= main
+
+.PHONY: run test test-unit mutation lint migrate sqlc seed tools
 
 run:
 	go run ./cmd/api
 
+# Unidade + integração (Postgres real via testcontainers; precisa de Docker).
 test:
+	go test -tags integration ./...
+
+# Só unidade, sem banco: base do teste de mutação.
+test-unit:
 	go test ./...
+
+# Mutação no código alterado desde MUTATION_BASE (limites em .gremlins.yaml).
+# O gremlins compara caminhos relativos ao módulo; diff.relative faz o git
+# diff, rodado de dentro de api/, sair sem o prefixo api/.
+mutation:
+	GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=diff.relative GIT_CONFIG_VALUE_0=true \
+		gremlins unleash --config .gremlins.yaml --diff $(MUTATION_BASE) .
 
 lint:
 	golangci-lint run ./...
@@ -27,7 +43,8 @@ sqlc:
 seed:
 	go run ./cmd/cli seed demo
 
-# Instala sqlc e golangci-lint em $(go env GOPATH)/bin.
+# Instala sqlc, golangci-lint e gremlins em $(go env GOPATH)/bin.
 tools:
 	go install github.com/sqlc-dev/sqlc/cmd/sqlc@$(SQLC_VERSION)
 	go install github.com/golangci/golangci-lint/v2/cmd/golangci-lint@$(GOLANGCI_LINT_VERSION)
+	go install github.com/go-gremlins/gremlins/cmd/gremlins@$(GREMLINS_VERSION)
