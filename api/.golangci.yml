@@ -1,0 +1,42 @@
+# golangci-lint v2. Além dos linters padrão, o depguard garante as camadas
+# do AGENTS.md §5. Em conflito entre allow e deny, vence o prefixo mais longo.
+version: "2"
+
+linters:
+  enable:
+    - depguard
+  settings:
+    depguard:
+      rules:
+        platform-sem-dominio:
+          files: ["**/internal/platform/**"]
+          list-mode: lax
+          allow:
+            - github.com/jardelkuhnen/odontoluna/api/internal/platform
+            - github.com/jardelkuhnen/odontoluna/api/internal/db
+          deny:
+            - pkg: github.com/jardelkuhnen/odontoluna/api/internal
+              desc: "platform não importa nenhum domínio (AGENTS.md §5)"
+        model-puro:
+          files: ["**/internal/*/model.go"]
+          deny:
+            - pkg: net/http
+              desc: "model não conhece HTTP (AGENTS.md §5)"
+            - pkg: github.com/jardelkuhnen/odontoluna/api/internal/db
+              desc: "model não conhece o banco; conversão fica no repository"
+            - pkg: github.com/jackc/pgx
+              desc: "model não conhece o banco; conversão fica no repository"
+        service-sem-http:
+          files: ["**/internal/*/service.go", "**/internal/*/repository.go"]
+          deny:
+            - pkg: net/http
+              desc: "service e repository não conhecem HTTP; o handler traduz status"
+            - pkg: github.com/go-chi/chi
+              desc: "service e repository não conhecem HTTP"
+        handler-sem-sql:
+          files: ["**/internal/*/handler.go", "**/internal/*/dto.go", "**/internal/*/routes.go"]
+          deny:
+            - pkg: github.com/jardelkuhnen/odontoluna/api/internal/db
+              desc: "handler não acessa o banco; chame o service (AGENTS.md §5)"
+            - pkg: github.com/jackc/pgx
+              desc: "handler não acessa o banco; chame o service (AGENTS.md §5)"

@@ -1,0 +1,73 @@
+name: ci
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+jobs:
+  guardrails:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Multi-tenancy nas queries
+        run: scripts/check-tenancy.sh
+      - name: Migrações (Down, clinic_id, imutáveis)
+        env:
+          BASE_REF: ${{ github.event_name == 'pull_request' && format('origin/{0}', github.base_ref) || '' }}
+        run: scripts/check-migrations.sh
+
+  api:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - id: detect
+        run: echo "present=$([ -f api/go.mod ] && echo true || echo false)" >> "$GITHUB_OUTPUT"
+      - if: steps.detect.outputs.present == 'true'
+        uses: actions/setup-go@v5
+        with:
+          go-version-file: api/go.mod
+          cache-dependency-path: api/go.sum
+      - if: steps.detect.outputs.present == 'true' && hashFiles('api/sqlc.yaml') != ''
+        uses: sqlc-dev/setup-sqlc@v4
+        with:
+          sqlc-version: "1.29.0"
+      - name: sqlc em dia
+        if: steps.detect.outputs.present == 'true'
+        run: scripts/check-sqlc-drift.sh
+      - name: golangci-lint (inclui camadas via depguard)
+        if: steps.detect.outputs.present == 'true'
+        uses: golangci/golangci-lint-action@v8
+        with:
+          version: v2.4
+          working-directory: api
+      - name: Testes (Postgres real via testcontainers)
+        if: steps.detect.outputs.present == 'true'
+        run: go test ./...
+        working-directory: api
+
+  web:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - id: detect
+        run: echo "present=$([ -f web/package.json ] && echo true || echo false)" >> "$GITHUB_OUTPUT"
+      - if: steps.detect.outputs.present == 'true'
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - if: steps.detect.outputs.present == 'true'
+        run: npm ci
+        working-directory: web
+      - if: steps.detect.outputs.present == 'true'
+        run: npm run lint
+        working-directory: web
+      - if: steps.detect.outputs.present == 'true'
+        run: npm run test
+        working-directory: web
+        env:
+          CI: "1"

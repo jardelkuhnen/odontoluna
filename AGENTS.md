@@ -195,7 +195,10 @@ o pior bug possível no produto.
    corpo, da query string ou da URL.
 3. Toda query em `db/queries/*.sql` sobre tabela de negócio tem
    `WHERE clinic_id = @clinic_id`, inclusive `UPDATE` e `DELETE`. Buscar por
-   `id` sem `clinic_id` é proibido.
+   `id` sem `clinic_id` é proibido. Exceção legítima (ex.: login por
+   e-mail, antes de haver token) leva o comentário
+   `-- tenancy: exempt <motivo>` dentro da query; o mesmo comentário, na
+   linha anterior à `create table`, isenta uma tabela na migração.
 4. **Todo endpoint novo tem teste de isolamento**: com
    `testutil.TwoClinics(t)`, a clínica B não lê, altera nem lista dados da A
    (esperado: 404 em recurso por id, lista vazia em listagem).
@@ -373,6 +376,11 @@ Login de demonstração: `admin@demo.odontoluna.dev` / `demo1234`.
   registrar em `docs/adr/NNNN-titulo.md` antes de implementar.
 - Na dúvida entre duas soluções, escolher a mais simples que cumpre o
   critério de pronto.
+- Guardrails automáticos (`docs/adr/0001-guardrails-agentes.md`): hooks em
+  `.claude/settings.json` bloqueiam edições proibidas, verificam cada arquivo
+  editado e impedem encerrar com lint/testes vermelhos. Quando um hook
+  reclamar, corrija a causa; não contorne o hook nem edite os scripts de
+  `scripts/` sem tarefa que os liste.
 
 ---
 
