@@ -72,6 +72,18 @@ func TestWriteError(t *testing.T) {
 			`{"error":{"code":"validation_error","message":"Dados inválidos","fields":{"cpf":"CPF inválido"}}}`,
 		},
 		{
+			"não autenticado", ErrUnauthorized, http.StatusUnauthorized,
+			`{"error":{"code":"unauthorized","message":"Não autenticado"}}`,
+		},
+		{
+			"não autenticado com motivo", Unauthorized("user_inactive", "Usuário desativado"), http.StatusUnauthorized,
+			`{"error":{"code":"user_inactive","message":"Usuário desativado"}}`,
+		},
+		{
+			"sem permissão", ErrForbidden, http.StatusForbidden,
+			`{"error":{"code":"forbidden","message":"Sem permissão para esta ação"}}`,
+		},
+		{
 			"erro embrulhado", fmt.Errorf("buscar paciente: %w", ErrNotFound), http.StatusNotFound,
 			`{"error":{"code":"not_found","message":"Registro não encontrado"}}`,
 		},

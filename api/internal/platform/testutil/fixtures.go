@@ -10,23 +10,59 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgxpool"
+	"golang.org/x/crypto/bcrypt"
 
 	"github.com/jardelkuhnen/odontoluna/api/internal/db"
+	"github.com/jardelkuhnen/odontoluna/api/internal/platform/auth"
+	"github.com/jardelkuhnen/odontoluna/api/internal/platform/config"
 )
 
-// Papéis dos usuários (AGENTS.md §7).
 const (
-	RoleAdmin     = "admin"
-	RoleDentist   = "dentist"
-	RoleReception = "reception"
+	// Password é a senha de todo usuário criado por NewUser.
+	Password = "senha-de-teste"
+	// JWTSecret assina os tokens de Token; use Config() no server de teste.
+	JWTSecret = "testutil-jwt-secret-com-32-bytes-ou-mais"
 )
+
+// Custo mínimo do bcrypt: CheckPassword aceita qualquer custo e os testes
+// ficam rápidos.
+var passwordHash = func() string {
+	h, err := bcrypt.GenerateFromPassword([]byte(Password), bcrypt.MinCost)
+	if err != nil {
+		panic(err)
+	}
+	return string(h)
+}()
+
+// Config é a configuração para server.New nos testes de handler.
+func Config() config.Config {
+	return config.Config{AppURL: "http://localhost:3000", JWTSecret: JWTSecret}
+}
+
+// Token emite um access token válido para o usuário.
+func Token(t testing.TB, u db.User) string {
+	t.Helper()
+	token, err := auth.NewJWT([]byte(JWTSecret)).Issue(auth.Claims{
+		UserID: u.ID, ClinicID: u.ClinicID, Role: auth.Role(u.Role),
+	}, time.Now())
+	if err != nil {
+		t.Fatalf("testutil: issue token: %v", err)
+	}
+	return token
+}
+
+// User é um usuário de teste com access token pronto.
+type User struct {
+	db.User
+	Token string
+}
 
 // Tenant é uma clínica com um usuário de cada papel.
 type Tenant struct {
 	Clinic    db.Clinic
-	Admin     db.User
-	Dentist   db.User
-	Reception db.User
+	Admin     User
+	Dentist   User
+	Reception User
 }
 
 // Clinics é o cenário do teste de isolamento (AGENTS.md §6): a clínica B
@@ -37,22 +73,25 @@ type Clinics struct {
 }
 
 // TwoClinics cria um banco novo com duas clínicas completas.
-// TODO(T-04): devolver também os tokens de acesso de cada usuário.
 func TwoClinics(t testing.TB) Clinics {
 	t.Helper()
 	pool := NewDB(t)
 	return Clinics{Pool: pool, A: NewTenant(t, pool), B: NewTenant(t, pool)}
 }
 
-// NewTenant cria uma clínica com um usuário de cada papel.
+// NewTenant cria uma clínica com um usuário de cada papel, com token.
 func NewTenant(t testing.TB, pool *pgxpool.Pool) Tenant {
 	t.Helper()
 	c := NewClinic(t, pool)
+	user := func(role auth.Role) User {
+		u := NewUser(t, pool, c.ID, role)
+		return User{User: u, Token: Token(t, u)}
+	}
 	return Tenant{
 		Clinic:    c,
-		Admin:     NewUser(t, pool, c.ID, RoleAdmin),
-		Dentist:   NewUser(t, pool, c.ID, RoleDentist),
-		Reception: NewUser(t, pool, c.ID, RoleReception),
+		Admin:     user(auth.Admin),
+		Dentist:   user(auth.Dentist),
+		Reception: user(auth.Reception),
 	}
 }
 
@@ -71,23 +110,23 @@ func NewClinic(t testing.TB, pool *pgxpool.Pool) db.Clinic {
 	return c
 }
 
-// NewUser cria um usuário ativo e com e-mail verificado. Dentista recebe CRO.
-// TODO(T-04): senha conhecida com bcrypt, para testar login.
-func NewUser(t testing.TB, pool *pgxpool.Pool, clinicID uuid.UUID, role string) db.User {
+// NewUser cria um usuário ativo, com e-mail verificado e senha Password.
+// Dentista recebe CRO.
+func NewUser(t testing.TB, pool *pgxpool.Pool, clinicID uuid.UUID, role auth.Role) db.User {
 	t.Helper()
 	s := suffix()
 	var cro *string
-	if role == RoleDentist {
+	if role == auth.Dentist {
 		v := "CRO-SP " + s
 		cro = &v
 	}
 	now := time.Now()
 	u, err := db.New(pool).CreateUser(context.Background(), db.CreateUserParams{
 		ClinicID:        clinicID,
-		Name:            role + " " + s,
-		Email:           role + "-" + s + "@test.odontoluna.dev",
-		PasswordHash:    "sem-senha",
-		Role:            role,
+		Name:            string(role) + " " + s,
+		Email:           string(role) + "-" + s + "@test.odontoluna.dev",
+		PasswordHash:    passwordHash,
+		Role:            string(role),
 		Cro:             cro,
 		EmailVerifiedAt: &now,
 	})

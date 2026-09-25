@@ -7,11 +7,26 @@ import (
 	"net/http"
 
 	"github.com/jackc/pgx/v5/pgxpool"
+
+	"github.com/jardelkuhnen/odontoluna/api/internal/authhttp"
+	"github.com/jardelkuhnen/odontoluna/api/internal/db"
+	"github.com/jardelkuhnen/odontoluna/api/internal/platform/auth"
 	"github.com/jardelkuhnen/odontoluna/api/internal/platform/config"
+	"github.com/jardelkuhnen/odontoluna/api/internal/users"
 )
 
 // New devolve o handler HTTP da API. Cada domínio cria aqui seu repository,
-// service e handler e os passa para routes.
+// service e handler e os coloca em deps.
 func New(cfg config.Config, logger *slog.Logger, pool *pgxpool.Pool) http.Handler {
-	return routes(cfg, logger, pool.Ping)
+	q := db.New(pool)
+	jwt := auth.NewJWT([]byte(cfg.JWTSecret))
+
+	usersSvc := users.NewService(users.NewRepository(q))
+	authSvc := authhttp.NewService(pool, authhttp.NewRepository(q), usersSvc, jwt)
+
+	return routes(cfg, logger, deps{
+		ping: pool.Ping,
+		jwt:  jwt,
+		auth: authhttp.NewHandler(authSvc),
+	})
 }

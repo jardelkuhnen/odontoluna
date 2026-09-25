@@ -6,6 +6,7 @@ import (
 	"context"
 	"errors"
 	"testing"
+	"time"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
@@ -15,6 +16,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/jardelkuhnen/odontoluna/api/internal/db"
+	"github.com/jardelkuhnen/odontoluna/api/internal/platform/auth"
 	"github.com/jardelkuhnen/odontoluna/api/internal/platform/testutil"
 )
 
@@ -72,16 +74,21 @@ func TestTwoClinics(t *testing.T) {
 
 	assert.NotEqual(t, env.A.Clinic.ID, env.B.Clinic.ID)
 	for _, tenant := range []testutil.Tenant{env.A, env.B} {
-		users := map[string]db.User{
-			testutil.RoleAdmin:     tenant.Admin,
-			testutil.RoleDentist:   tenant.Dentist,
-			testutil.RoleReception: tenant.Reception,
+		users := map[auth.Role]testutil.User{
+			auth.Admin:     tenant.Admin,
+			auth.Dentist:   tenant.Dentist,
+			auth.Reception: tenant.Reception,
 		}
 		for role, u := range users {
-			assert.Equal(t, role, u.Role)
+			assert.Equal(t, string(role), u.Role)
 			assert.Equal(t, tenant.Clinic.ID, u.ClinicID)
 			assert.True(t, u.Active)
 			assert.NotNil(t, u.EmailVerifiedAt)
+			assert.True(t, auth.CheckPassword(u.PasswordHash, testutil.Password))
+
+			claims, err := auth.NewJWT([]byte(testutil.JWTSecret)).Parse(u.Token, time.Now())
+			require.NoError(t, err)
+			assert.Equal(t, auth.Claims{UserID: u.ID, ClinicID: tenant.Clinic.ID, Role: role}, claims)
 		}
 		assert.NotNil(t, tenant.Dentist.Cro, "dentista tem CRO")
 		assert.Equal(t, "America/Sao_Paulo", tenant.Clinic.Timezone)

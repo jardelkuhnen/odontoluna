@@ -20,6 +20,8 @@ func (e *Error) Error() string { return e.Code + ": " + e.Message }
 var (
 	ErrNotFound         = NotFound("Registro não encontrado")
 	ErrConflict         = Conflict("A operação conflita com o estado atual")
+	ErrUnauthorized     = Unauthorized("unauthorized", "Não autenticado")
+	ErrForbidden        = &Error{Status: http.StatusForbidden, Code: "forbidden", Message: "Sem permissão para esta ação"}
 	ErrBadRequest       = &Error{Status: http.StatusBadRequest, Code: "bad_request", Message: "Requisição malformada"}
 	ErrMethodNotAllowed = &Error{Status: http.StatusMethodNotAllowed, Code: "method_not_allowed", Message: "Método não permitido"}
 	ErrInternal         = &Error{Status: http.StatusInternalServerError, Code: "internal_error", Message: "Erro interno. Tente novamente."}
@@ -34,6 +36,12 @@ func NotFound(message string) *Error {
 // Conflict cria um erro 409 com mensagem própria do domínio.
 func Conflict(message string) *Error {
 	return &Error{Status: http.StatusConflict, Code: "conflict", Message: message}
+}
+
+// Unauthorized cria um erro 401 com código próprio, para o cliente saber o
+// motivo (ex.: "email_not_verified").
+func Unauthorized(code, message string) *Error {
+	return &Error{Status: http.StatusUnauthorized, Code: code, Message: message}
 }
 
 // ValidationError cria um erro 422 com a mensagem de cada campo, chaveado

@@ -83,3 +83,53 @@ func (q *Queries) GetUser(ctx context.Context, arg GetUserParams) (User, error) 
 	)
 	return i, err
 }
+
+const getUserByEmail = `-- name: GetUserByEmail :one
+select id, clinic_id, name, email, password_hash, role, cro, email_verified_at, active, created_at, updated_at from users
+where email = lower($1::text)
+`
+
+// tenancy: exempt login: ainda não há token com a clínica
+func (q *Queries) GetUserByEmail(ctx context.Context, email string) (User, error) {
+	row := q.db.QueryRow(ctx, getUserByEmail, email)
+	var i User
+	err := row.Scan(
+		&i.ID,
+		&i.ClinicID,
+		&i.Name,
+		&i.Email,
+		&i.PasswordHash,
+		&i.Role,
+		&i.Cro,
+		&i.EmailVerifiedAt,
+		&i.Active,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+	)
+	return i, err
+}
+
+const getUserByID = `-- name: GetUserByID :one
+select id, clinic_id, name, email, password_hash, role, cro, email_verified_at, active, created_at, updated_at from users
+where id = $1
+`
+
+// tenancy: exempt refresh: o usuário vem do refresh token, antes de haver access token
+func (q *Queries) GetUserByID(ctx context.Context, id uuid.UUID) (User, error) {
+	row := q.db.QueryRow(ctx, getUserByID, id)
+	var i User
+	err := row.Scan(
+		&i.ID,
+		&i.ClinicID,
+		&i.Name,
+		&i.Email,
+		&i.PasswordHash,
+		&i.Role,
+		&i.Cro,
+		&i.EmailVerifiedAt,
+		&i.Active,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+	)
+	return i, err
+}

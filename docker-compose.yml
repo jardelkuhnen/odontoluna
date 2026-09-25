@@ -32,6 +32,7 @@ services:
       DATABASE_URL: postgres://odontoluna:odontoluna@db:5432/odontoluna?sslmode=disable
       SMTP_HOST: mailpit
       SMTP_PORT: "1025"
+      JWT_SECRET: ${JWT_SECRET:-dev-only-jwt-secret-troque-em-producao}
     ports: ["8080:8080"]
     volumes:
       - ./api:/app

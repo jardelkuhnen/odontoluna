@@ -6,3 +6,13 @@ returning *;
 -- name: GetUser :one
 select * from users
 where id = @id and clinic_id = @clinic_id;
+
+-- name: GetUserByEmail :one
+-- tenancy: exempt login: ainda não há token com a clínica
+select * from users
+where email = lower(@email::text);
+
+-- name: GetUserByID :one
+-- tenancy: exempt refresh: o usuário vem do refresh token, antes de haver access token
+select * from users
+where id = @id;
