@@ -318,6 +318,8 @@ ou espaçamentos soltos.
 
 | O quê | Como | Obrigatório |
 |-------|------|-------------|
+| Unidade | Teste de tabela, sem banco, rede nem relógio real | Toda função com lógica nova ou alterada (ver abaixo) |
+| Mutação | `gremlins` (Go) e Stryker (frontend) sobre o código alterado | Todo PR que muda lógica (ver abaixo) |
 | Service | Integração com Postgres real (`testutil.NewDB(t)`) | Todo caso de uso e regra de estado |
 | Handler | `httptest` + banco real: status, envelope, papel, validação | Todo endpoint |
 | Isolamento | `testutil.TwoClinics(t)` | Todo endpoint (§6) |
@@ -326,6 +328,40 @@ ou espaçamentos soltos.
 | Fluxos principais | Playwright com seed de demo | Um fluxo por entrega do MVP |
 
 Testes não dependem de ordem nem de dados de outro teste.
+
+### Testes de unidade (sempre)
+
+- Todo código novo ou alterado com lógica (condição, cálculo, conversão,
+  validação, transição de estado) ganha teste de unidade no mesmo commit.
+- Alvo: `model.go` (enums, transições, erros), cálculos e validações do
+  service extraídos em funções puras, `platform/*` (`br`, `httpx`, `auth`),
+  `web/app/utils` e composables.
+- Sem mocks de repository: a regra da §5 (sem interfaces de uma
+  implementação só) continua valendo. Lógica que precisa de teste de unidade
+  é extraída para função pura; o que depende do banco fica no teste de
+  integração.
+- Go: arquivo `<arquivo>_test.go` ao lado do código, `t.Parallel()`, casos
+  em tabela cobrindo caminho feliz, bordas e erro. Relógio via parâmetro
+  (`now time.Time`), nunca `time.Now()` dentro da regra.
+- Testes de integração (Postgres real) levam `//go:build integration`, para
+  que a suíte de unidade rode em segundos e sirva de base ao teste de
+  mutação.
+- Bug corrigido começa com um teste que falha.
+
+### Testes de mutação (sempre)
+
+- Todo PR que muda lógica roda teste de mutação **no código alterado** em
+  relação à `main`. Ferramentas e motivo em
+  `docs/adr/0002-testes-de-mutacao.md`.
+- Go: `gremlins unleash --diff main --threshold-efficacy 80`, sobre a suíte
+  de unidade (sem a tag `integration`).
+- Frontend: Stryker com `@stryker-mutator/vitest-runner`, modo
+  `--incremental`, `thresholds.break: 80`.
+- Critério: **eficácia ≥ 80%** (mutantes mortos ÷ mutantes cobertos) no
+  código alterado. Mutante sobrevivente vira teste novo, não exceção.
+- Mutante equivalente (não muda comportamento) pode ser ignorado com
+  comentário explicando o motivo no PR.
+- A CI roda os dois e bloqueia o merge abaixo do limite.
 
 ---
 
@@ -336,9 +372,12 @@ docker compose up -d                  # db, mailpit, api, web
 make -C api migrate                   # goose up
 make -C api sqlc                      # gera internal/db
 make -C api seed                      # dados de demonstração
-make -C api test                      # testes backend
+make -C api test                      # testes backend (unidade + integração)
+make -C api test-unit                 # só unidade, sem banco
+make -C api mutation                  # gremlins no diff contra a main
 make -C api lint                      # golangci-lint
 cd web && npm run dev | npm run lint | npm run test | npm run e2e
+cd web && npm run test:mutation       # Stryker incremental
 ```
 
 Login de demonstração: `admin@demo.odontoluna.dev` / `demo1234`.
@@ -350,15 +389,17 @@ Login de demonstração: `admin@demo.odontoluna.dev` / `demo1234`.
 - [ ] Segue as camadas e dependências da §5.
 - [ ] Toda query de negócio filtra por `clinic_id`; teste de isolamento
       incluído.
+- [ ] Testes de unidade para toda lógica nova ou alterada (§11).
 - [ ] Testes novos passando; `make -C api test lint` e `npm run lint test`
       verdes.
+- [ ] Teste de mutação no código alterado com eficácia ≥ 80%
+      (`make -C api mutation`, `npm run test:mutation`).
 - [ ] Migração com `Down` funcional; `make sqlc` rodado.
 - [ ] Tela nova usa o design system e foi comparada (captura Playwright) com
       a tela equivalente do DentalPin.
 - [ ] Seed de demo atualizado quando a entrega cria dados novos.
 - [ ] Código vindo do DentalPin adaptado às convenções deste arquivo (§2).
-- [ ] Commit no padrão Conventional Commits (`feat:`, `fix:`, `docs:`,
-      `test:`, `refactor:`, `chore:`).
+- [ ] Commits no padrão Conventional Commits (§16).
 
 ---
 
@@ -405,3 +446,43 @@ Login de demonstração: `admin@demo.odontoluna.dev` / `demo1234`.
 | Estorno | `refund` |
 | Forma de pagamento | `payment_method` (`pix`, `cash`, `debit_card`, `credit_card`, `boleto`, `bank_transfer`) |
 | Arquivar | `archive` |
+
+---
+
+## 16. Commits
+
+Todo commit segue [Conventional Commits 1.0](https://www.conventionalcommits.org/pt-br/v1.0.0/).
+
+```
+<tipo>(<escopo opcional>)<!>: <descrição>
+
+<corpo opcional: o porquê da mudança>
+
+<rodapé opcional: BREAKING CHANGE: ..., Refs: JBK-5>
+```
+
+| Tipo | Quando |
+|------|--------|
+| `feat` | Funcionalidade nova para o usuário |
+| `fix` | Correção de bug |
+| `docs` | Só documentação |
+| `test` | Só testes |
+| `refactor` | Mudança de código sem alterar comportamento |
+| `perf` | Melhoria de desempenho |
+| `build` | Build, dependências, Docker |
+| `ci` | Pipelines de CI |
+| `chore` | Manutenção que não entra nos tipos acima |
+| `revert` | Reverte um commit anterior |
+
+- **Escopo:** o domínio ou a área tocada, em inglês e minúsculo
+  (`patients`, `appointments`, `auth`, `web`, `db`). Omitir quando a mudança
+  é transversal.
+- **Descrição:** em inglês, no imperativo, minúscula, sem ponto final, com
+  até 72 caracteres na primeira linha (`feat(patients): add CPF search`).
+- **Corpo:** explica o porquê quando não for óbvio; linhas de até 72
+  caracteres.
+- **Mudança incompatível** (API, schema, contrato): `!` depois do tipo/escopo
+  e rodapé `BREAKING CHANGE: <o que muda>`.
+- **Issue do Linear:** rodapé `Refs: <ID>` quando houver (time `JBK`, ex.:
+  `Refs: JBK-5`; o ID de cada `T-NN` está na issue).
+- Um commit, uma intenção. Não misturar `feat` com `refactor` não relacionado.
