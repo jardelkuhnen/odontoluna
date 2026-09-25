@@ -2,6 +2,10 @@
 # do AGENTS.md §5. Em conflito entre allow e deny, vence o prefixo mais longo.
 version: "2"
 
+# Analisa também os testes de integração (//go:build integration).
+run:
+  build-tags: [integration]
+
 linters:
   enable:
     - depguard

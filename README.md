@@ -16,7 +16,7 @@ convenções e regras de trabalho em [`AGENTS.md`](AGENTS.md); produto em
 
 ```bash
 cp .env.example .env
-make -C api tools                 # instala sqlc e golangci-lint (mesmas versões da CI)
+make -C api tools                 # instala sqlc, golangci-lint e gremlins (mesmas versões da CI)
 docker compose up -d db mailpit   # Postgres em :5432, Mailpit em :8025
 make -C api run                   # API em http://localhost:8080 (GET /healthz)
 ```
@@ -38,7 +38,9 @@ docker compose up -d
 
 ```bash
 make -C api run       # servidor HTTP
-make -C api test      # testes backend (Postgres real via testcontainers)
+make -C api test      # testes backend: unidade + integração (Postgres real via testcontainers)
+make -C api test-unit # só unidade, sem Docker
+make -C api mutation  # teste de mutação no código alterado desde a main (eficácia ≥ 80%)
 make -C api lint      # golangci-lint, inclui a checagem de camadas
 make -C api sqlc      # gera api/internal/db a partir de db/queries e migrações
 make -C api migrate   # aplica migrações
@@ -47,5 +49,12 @@ cd web && npm run dev | npm run lint | npm run test | npm run e2e
 ```
 
 `make` carrega o `.env` da raiz, se existir.
+
+Com Colima, o testcontainers precisa saber onde está o Docker:
+
+```bash
+export DOCKER_HOST="unix://$HOME/.colima/default/docker.sock"
+export TESTCONTAINERS_DOCKER_SOCKET_OVERRIDE=/var/run/docker.sock
+```
 
 Login de demonstração: `admin@demo.odontoluna.dev` / `demo1234`.

@@ -1,0 +1,84 @@
+package server
+
+import (
+	"context"
+	"log/slog"
+	"net/http"
+	"time"
+
+	"github.com/go-chi/chi/v5"
+	"github.com/go-chi/chi/v5/middleware"
+	"github.com/jardelkuhnen/odontoluna/api/internal/platform/config"
+	"github.com/jardelkuhnen/odontoluna/api/internal/platform/httpx"
+	"github.com/jardelkuhnen/odontoluna/api/internal/platform/logging"
+)
+
+const (
+	requestTimeout = 30 * time.Second
+	healthTimeout  = 2 * time.Second
+)
+
+var errUnavailable = &httpx.Error{Status: http.StatusServiceUnavailable, Code: "unavailable", Message: "Serviço indisponível"}
+
+func routes(cfg config.Config, logger *slog.Logger, ping func(context.Context) error) http.Handler {
+	r := chi.NewRouter()
+	r.Use(
+		logging.RequestIDMiddleware,
+		logging.AccessLog(logger),
+		logging.Recover(logger), // dentro do AccessLog, que assim registra o 500
+		cors(cfg.AppURL),
+		middleware.Timeout(requestTimeout),
+	)
+	r.NotFound(func(w http.ResponseWriter, _ *http.Request) { httpx.WriteError(w, httpx.ErrNotFound) })
+	r.MethodNotAllowed(func(w http.ResponseWriter, _ *http.Request) { httpx.WriteError(w, httpx.ErrMethodNotAllowed) })
+
+	r.Get("/healthz", healthz(ping))
+
+	r.Route("/api/v1", func(r chi.Router) {
+		// Uma linha por domínio: r.Mount("/patients", patients.Routes(patientsHandler))
+	})
+	return r
+}
+
+// healthz responde 200 com o banco no ar e 503 sem ele.
+func healthz(ping func(context.Context) error) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		ctx, cancel := context.WithTimeout(r.Context(), healthTimeout)
+		defer cancel()
+		if err := ping(ctx); err != nil {
+			httpx.WriteError(w, errUnavailable)
+			return
+		}
+		httpx.WriteJSON(w, http.StatusOK, map[string]string{"status": "ok"})
+	}
+}
+
+// cors libera só a origem do frontend. O token vai no header Authorization,
+// sem cookies, então não há Allow-Credentials.
+func cors(origin string) func(http.Handler) http.Handler {
+	return func(next http.Handler) http.Handler {
+		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			reqOrigin := r.Header.Get("Origin")
+			if reqOrigin == "" {
+				next.ServeHTTP(w, r)
+				return
+			}
+			h := w.Header()
+			h.Add("Vary", "Origin")
+			if reqOrigin != origin {
+				next.ServeHTTP(w, r)
+				return
+			}
+			h.Set("Access-Control-Allow-Origin", origin)
+			h.Set("Access-Control-Expose-Headers", logging.RequestIDHeader)
+			if r.Method == http.MethodOptions && r.Header.Get("Access-Control-Request-Method") != "" {
+				h.Set("Access-Control-Allow-Methods", "GET, POST, PUT, PATCH, DELETE")
+				h.Set("Access-Control-Allow-Headers", "Authorization, Content-Type")
+				h.Set("Access-Control-Max-Age", "600")
+				w.WriteHeader(http.StatusNoContent)
+				return
+			}
+			next.ServeHTTP(w, r)
+		})
+	}
+}
