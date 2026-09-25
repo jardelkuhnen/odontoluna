@@ -41,7 +41,7 @@ func TestDemoIdempotentAndLogin(t *testing.T) {
 
 	q := db.New(pool)
 	svc := authhttp.NewService(pool, authhttp.NewRepository(q),
-		users.NewService(users.NewRepository(q)), auth.NewJWT([]byte(testutil.JWTSecret)))
+		users.NewService(pool, users.NewRepository(q)), auth.NewJWT([]byte(testutil.JWTSecret)))
 	for email, role := range map[string]auth.Role{
 		"admin@demo.odontoluna.dev":    auth.Admin,
 		"dentista@demo.odontoluna.dev": auth.Dentist,
