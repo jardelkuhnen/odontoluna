@@ -10,6 +10,7 @@ import (
 	"github.com/go-chi/chi/v5/middleware"
 
 	"github.com/jardelkuhnen/odontoluna/api/internal/authhttp"
+	"github.com/jardelkuhnen/odontoluna/api/internal/patients"
 	"github.com/jardelkuhnen/odontoluna/api/internal/platform/auth"
 	"github.com/jardelkuhnen/odontoluna/api/internal/platform/config"
 	"github.com/jardelkuhnen/odontoluna/api/internal/platform/httpx"
@@ -25,9 +26,10 @@ var errUnavailable = &httpx.Error{Status: http.StatusServiceUnavailable, Code: "
 
 // deps são os handlers de cada domínio, montados em server.New.
 type deps struct {
-	ping func(context.Context) error
-	jwt  *auth.JWT
-	auth *authhttp.Handler
+	ping     func(context.Context) error
+	jwt      *auth.JWT
+	auth     *authhttp.Handler
+	patients *patients.Handler
 }
 
 func routes(cfg config.Config, logger *slog.Logger, d deps) http.Handler {
@@ -51,7 +53,8 @@ func routes(cfg config.Config, logger *slog.Logger, d deps) http.Handler {
 		r.Group(func(r chi.Router) {
 			r.Use(auth.Authenticate(d.jwt))
 			r.Get("/me", d.auth.Me)
-			// Uma linha por domínio: r.Mount("/patients", patients.Routes(d.patients))
+			// Um r.Mount por domínio.
+			r.Mount("/patients", patients.Routes(d.patients))
 		})
 	})
 	return r

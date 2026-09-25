@@ -1,0 +1,122 @@
+package patients
+
+import (
+	"context"
+	"errors"
+
+	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
+
+	"github.com/jardelkuhnen/odontoluna/api/internal/db"
+)
+
+const cpfUniqueConstraint = "patients_clinic_id_cpf_key"
+
+type Repository struct {
+	q *db.Queries
+}
+
+func NewRepository(q *db.Queries) *Repository {
+	return &Repository{q: q}
+}
+
+func (r *Repository) Create(ctx context.Context, clinicID uuid.UUID, d Data) (Patient, error) {
+	return one(r.q.CreatePatient(ctx, db.CreatePatientParams{
+		ClinicID: clinicID, FullName: d.FullName, SocialName: d.SocialName, Cpf: d.CPF,
+		BirthDate: d.BirthDate, Sex: sexToDB(d.Sex), Phone: d.Phone, Whatsapp: d.WhatsApp,
+		Email: d.Email, ZipCode: d.ZipCode, Street: d.Street, Number: d.Number,
+		Complement: d.Complement, District: d.District, City: d.City, State: d.State,
+		Notes: d.Notes,
+	}))
+}
+
+func (r *Repository) Get(ctx context.Context, clinicID, id uuid.UUID) (Patient, error) {
+	return one(r.q.GetPatient(ctx, db.GetPatientParams{ID: id, ClinicID: clinicID}))
+}
+
+func (r *Repository) Exists(ctx context.Context, clinicID, id uuid.UUID) (bool, error) {
+	return r.q.PatientExists(ctx, db.PatientExistsParams{ID: id, ClinicID: clinicID})
+}
+
+func (r *Repository) Update(ctx context.Context, clinicID, id uuid.UUID, d Data) (Patient, error) {
+	return one(r.q.UpdatePatient(ctx, db.UpdatePatientParams{
+		ID: id, ClinicID: clinicID, FullName: d.FullName, SocialName: d.SocialName, Cpf: d.CPF,
+		BirthDate: d.BirthDate, Sex: sexToDB(d.Sex), Phone: d.Phone, Whatsapp: d.WhatsApp,
+		Email: d.Email, ZipCode: d.ZipCode, Street: d.Street, Number: d.Number,
+		Complement: d.Complement, District: d.District, City: d.City, State: d.State,
+		Notes: d.Notes,
+	}))
+}
+
+func (r *Repository) SetArchived(ctx context.Context, clinicID, id uuid.UUID, archived bool) (Patient, error) {
+	return one(r.q.SetPatientArchived(ctx, db.SetPatientArchivedParams{ID: id, ClinicID: clinicID, Archived: archived}))
+}
+
+func (r *Repository) List(ctx context.Context, clinicID uuid.UUID, f ListFilter) ([]Patient, int64, error) {
+	namePattern, digits := parseQuery(f.Query)
+	total, err := r.q.CountPatients(ctx, db.CountPatientsParams{
+		ClinicID: clinicID, Archived: f.Archived, NamePattern: namePattern, Digits: digits,
+	})
+	if err != nil {
+		return nil, 0, err
+	}
+	rows, err := r.q.ListPatients(ctx, db.ListPatientsParams{
+		ClinicID: clinicID, Archived: f.Archived, NamePattern: namePattern, Digits: digits,
+		PageLimit: f.Page.Limit(), PageOffset: f.Page.Offset(),
+	})
+	if err != nil {
+		return nil, 0, err
+	}
+	out := make([]Patient, len(rows))
+	for i, p := range rows {
+		out[i] = toModel(p)
+	}
+	return out, total, nil
+}
+
+// one converte a linha e traduz os erros do banco para erros do domínio.
+func one(p db.Patient, err error) (Patient, error) {
+	var pgErr *pgconn.PgError
+	switch {
+	case errors.Is(err, pgx.ErrNoRows):
+		return Patient{}, ErrPatientNotFound
+	case errors.As(err, &pgErr) && pgErr.ConstraintName == cpfUniqueConstraint:
+		return Patient{}, ErrDuplicateCPF
+	case err != nil:
+		return Patient{}, err
+	}
+	return toModel(p), nil
+}
+
+func toModel(p db.Patient) Patient {
+	return Patient{
+		ID:       p.ID,
+		ClinicID: p.ClinicID,
+		Data: Data{
+			FullName: p.FullName, SocialName: p.SocialName, CPF: p.Cpf, BirthDate: p.BirthDate,
+			Sex: sexFromDB(p.Sex), Phone: p.Phone, WhatsApp: p.Whatsapp, Email: p.Email,
+			ZipCode: p.ZipCode, Street: p.Street, Number: p.Number, Complement: p.Complement,
+			District: p.District, City: p.City, State: p.State, Notes: p.Notes,
+		},
+		ArchivedAt: p.ArchivedAt,
+		CreatedAt:  p.CreatedAt,
+		UpdatedAt:  p.UpdatedAt,
+	}
+}
+
+func sexToDB(s *Sex) *string {
+	if s == nil {
+		return nil
+	}
+	v := string(*s)
+	return &v
+}
+
+func sexFromDB(s *string) *Sex {
+	if s == nil {
+		return nil
+	}
+	v := Sex(*s)
+	return &v
+}
