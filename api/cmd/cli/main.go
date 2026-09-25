@@ -13,6 +13,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"log/slog"
 	"os"
 	"os/signal"
@@ -100,9 +101,9 @@ func runMigrate(ctx context.Context, cmd command, url string, out io.Writer) err
 	}
 	defer func() { _ = sqlDB.Close() }()
 
-	p, err := goose.NewProvider(goose.DialectPostgres, sqlDB, os.DirFS(migrationsDir))
+	p, err := newProvider(sqlDB, os.DirFS(migrationsDir))
 	if err != nil {
-		return fmt.Errorf("goose: %w", err)
+		return err
 	}
 
 	switch cmd {
@@ -130,6 +131,17 @@ func runMigrate(ctx context.Context, cmd command, url string, out io.Writer) err
 		}
 		return nil
 	}
+}
+
+// newProvider permite migração fora de ordem: a 00011 entrou antes das
+// 00002–00010, reservadas a outras tarefas (docs/plan/mvp-tasks.md). Sem a
+// opção, um banco que já tem a 00011 recusaria as de número menor.
+func newProvider(sqlDB *sql.DB, migrations fs.FS) (*goose.Provider, error) {
+	p, err := goose.NewProvider(goose.DialectPostgres, sqlDB, migrations, goose.WithAllowOutofOrder(true))
+	if err != nil {
+		return nil, fmt.Errorf("goose: %w", err)
+	}
+	return p, nil
 }
 
 func printResults(out io.Writer, results []*goose.MigrationResult) {
