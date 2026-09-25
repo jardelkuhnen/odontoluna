@@ -1,0 +1,397 @@
+# AGENTS.md — OdontoLuna
+
+Fonte principal de arquitetura e convenções do projeto. Vale para pessoas e
+agentes. Em caso de conflito com qualquer outro documento, este vence.
+
+---
+
+## 1. Produto
+
+OdontoLuna é um **SaaS de gestão para clínicas odontológicas brasileiras**.
+
+- **Mercado:** somente Brasil (CPF/CNPJ, CRO, CEP, BRL, PIX, fuso
+  `America/Sao_Paulo`).
+- **Hospedagem:** SaaS, com várias clínicas na mesma instalação.
+- **Idioma:** interface em **pt-BR**; código, nomes de banco e commits em
+  **inglês**.
+- **Estratégia:** MVP pequeno (clínica e pacientes → agenda → catálogo e
+  orçamentos → pagamentos) e depois entregas curtas. Plano em
+  `docs/roadmap.md`; decisão em `docs/rfc/0001-produto.md`.
+
+## 2. Origem: DentalPin
+
+O OdontoLuna parte do DentalPin (`/Users/mac01/workspace/dentalpin`,
+`github.com/martinezsalmeron/dentalpin`). **Copiar é permitido**: código Vue
+e TypeScript, estilos, tokens, textos (`pt.json`), dados de demonstração e
+regras de negócio.
+
+Tudo que vem de lá é **adaptado** a este arquivo antes de entrar:
+
+| No DentalPin | No OdontoLuna |
+|--------------|---------------|
+| Python / FastAPI / SQLAlchemy | Go (camadas da §5), `sqlc` |
+| Módulos, manifesto, registro, slots | Pacote por domínio, sem registro nem slots |
+| Barramento de eventos | Chamada direta entre services |
+| RBAC com namespaces e curingas | Papéis fixos (§7) |
+| Migrações Alembic por módulo | `goose` linear |
+| Layers Nuxt por módulo | Um único app Nuxt |
+| IVA, Verifactu, campos da Espanha | Brasil (CPF/CNPJ, CRO, CEP, BRL, PIX) |
+| Dinheiro em `Decimal` | Centavos em `int64` (§8) |
+
+Pendência de licença (BSL 1.1) antes do lançamento comercial: ver
+`docs/rfc/0001-produto.md` §2.
+
+---
+
+## 3. Stack
+
+| Parte | Tecnologia |
+|-------|------------|
+| Backend | Go 1.23+, `net/http` + `chi` |
+| Banco | PostgreSQL 16, `pgx/v5`, `sqlc`, migrações com `goose` |
+| Auth | JWT (`golang-jwt/jwt/v5`) access + refresh, senha com `bcrypt` |
+| Validação | `go-playground/validator/v10` |
+| Config | variáveis de ambiente (`caarlos0/env`) |
+| Logs | `log/slog` em JSON |
+| Testes backend | `testing` + `testify` + `testcontainers-go` (Postgres real) |
+| Lint backend | `golangci-lint` |
+| Frontend | Nuxt 3, Vue 3, Nuxt UI, TypeScript strict |
+| Testes frontend | Vitest (unidade) + Playwright (fluxos) |
+| Lint frontend | ESLint |
+| Local | Docker Compose (api, web, db, mailpit) |
+
+**Dependências novas** só com justificativa no PR. Preferir a biblioteca
+padrão do Go.
+
+---
+
+## 4. Estrutura do repositório
+
+```
+api/                          # backend Go (módulo github.com/jardelkuhnen/odontoluna/api)
+  cmd/
+    api/main.go               # servidor HTTP
+    cli/main.go               # migrate, seed
+  internal/
+    platform/                 # infraestrutura compartilhada
+      config/                 # leitura de env
+      database/               # pool pgx, transação
+      httpx/                  # envelopes, erros, paginação, bind/validate
+      auth/                   # JWT, hash de senha, middlewares
+      mail/                   # envio de e-mail
+      br/                     # CPF, CNPJ, CEP, dinheiro, fuso
+      testutil/               # banco de teste, fábricas, helpers de isolamento
+    <feature>/                # uma pasta por domínio (ver §5)
+    db/                       # código gerado pelo sqlc (não editar)
+    server/                   # montagem do router e injeção de dependências
+  db/
+    migrations/               # goose, linear: 00001_create_clinics.sql
+    queries/<feature>.sql     # queries sqlc por domínio
+  sqlc.yaml
+  Makefile
+web/                          # frontend Nuxt
+  app/
+    pages/                    # rotas
+    components/
+      ui/                     # design system (base, copiado do DentalPin)
+      <feature>/              # componentes de um domínio
+    composables/              # useApi, useAuth, use<Feature>
+    layouts/
+    middleware/               # auth e papel
+    utils/                    # formatação BR (moeda, CPF, datas)
+    types/                    # tipos da API
+    assets/css/               # tokens do design system
+docs/
+  rfc/                        # 0001-produto.md (decisão do produto)
+  adr/                        # decisões de arquitetura
+  roadmap.md                  # plano do MVP e pós-MVP
+  features.md                 # inventário de funcionalidades (backlog)
+  design-system.md            # regras visuais
+docker-compose.yml
+AGENTS.md
+CLAUDE.md                     # aponta para este arquivo
+```
+
+---
+
+## 5. Arquitetura do backend
+
+Monolito simples, **pacote por domínio**, com **três camadas** dentro de cada
+domínio (MVC + clean architecture enxuta).
+
+```
+HTTP → handler → service → repository → PostgreSQL
+                  ↑ regras de negócio
+```
+
+### Arquivos de um domínio
+
+```
+internal/patients/
+  model.go            # tipos de domínio (Patient, PatientStatus) e erros
+  handler.go          # controller HTTP: decodifica, valida, chama service, responde
+  service.go          # casos de uso e regras de negócio
+  repository.go       # acesso a dados: chama sqlc e converte para model
+  dto.go              # structs de request/response da API (tags json/validate)
+  routes.go           # func Routes(h *Handler) chi.Router
+  service_test.go     # testes de integração (Postgres real)
+  handler_test.go     # testes HTTP (status, envelope, permissão, isolamento)
+```
+
+### Responsabilidades
+
+| Camada | Faz | Não faz |
+|--------|-----|---------|
+| `handler` | Lê request, valida DTO, pega `clinic_id`/usuário do contexto, chama service, monta resposta e status | Regra de negócio, SQL |
+| `service` | Regras, estados, cálculos, transações, orquestra repositórios (inclusive de outros domínios) | Conhecer HTTP (`http.Request`, status) |
+| `repository` | Queries `sqlc`, conversão `db.*` ↔ `model`, sempre com `clinic_id` | Regra de negócio |
+| `model` | Tipos, enums, erros de domínio (`ErrPatientNotFound`) | Depender de outras camadas |
+
+### Regras de dependência
+
+- `handler → service → repository → db`. Nunca o contrário.
+- Um domínio pode usar o **service** de outro domínio (ex.: `quotes` usa
+  `patients.Service`). Nunca o repository ou o handler de outro domínio.
+- Direção entre domínios (o compilador impede ciclos):
+  `clinics ← users ← patients ← appointments`,
+  `procedures ← quotes → patients`, `payments → quotes`.
+- `platform` não importa nenhum domínio.
+- **Sem interfaces de uma implementação só.** Services recebem structs
+  concretas; testes usam Postgres real. Interfaces só para dependências
+  externas trocáveis em teste (ex.: `mail.Sender`, provedores de pagamento
+  ou nota fiscal).
+- Sem barramento de eventos, sem registro de módulos, sem plugins. Se uma
+  ação precisa disparar outra, o service chama diretamente, na mesma
+  transação. Para evoluir isso, abrir ADR.
+
+### Injeção de dependências
+
+Manual, em `internal/server`: cria pool → repositories → services → handlers
+→ router. Sem framework de DI.
+
+### Transações
+
+O service abre a transação (`database.WithTx(ctx, pool, func(q *db.Queries) error)`)
+quando o caso de uso grava em mais de uma tabela. Repositories recebem o
+`*db.Queries` já ligado à transação.
+
+### Erros
+
+- Service retorna erros de domínio (`model.go`) ou erros comuns de
+  `httpx` (`httpx.ErrNotFound`, `httpx.ErrConflict`, `httpx.ValidationError`).
+- Handler converte com `httpx.WriteError(w, err)`; erro desconhecido vira 500
+  e é logado. Nunca expor mensagem interna ao cliente.
+
+---
+
+## 6. Multi-tenancy (obrigatório)
+
+Todo dado de clínica é isolado por `clinic_id`. Um vazamento entre clínicas é
+o pior bug possível no produto.
+
+1. Toda tabela de negócio tem `clinic_id uuid not null references clinics(id)`
+   e índice por `clinic_id`.
+2. O `clinic_id` vem **somente do token** (`auth.ClinicID(ctx)`), nunca do
+   corpo, da query string ou da URL.
+3. Toda query em `db/queries/*.sql` sobre tabela de negócio tem
+   `WHERE clinic_id = @clinic_id`, inclusive `UPDATE` e `DELETE`. Buscar por
+   `id` sem `clinic_id` é proibido.
+4. **Todo endpoint novo tem teste de isolamento**: com
+   `testutil.TwoClinics(t)`, a clínica B não lê, altera nem lista dados da A
+   (esperado: 404 em recurso por id, lista vazia em listagem).
+5. Cada usuário pertence a uma clínica.
+
+---
+
+## 7. Autenticação e papéis
+
+- Login com e-mail e senha → access token (15 min) + refresh token (7 dias,
+  rotacionado e guardado com hash no banco).
+- Claims: `sub` (user_id), `clinic_id`, `role`.
+- Papéis fixos: `admin`, `dentist`, `reception`.
+- Proteção de rota: `r.With(auth.RequireRole(auth.Admin, auth.Dentist))`.
+- Não existe permissão granular. Para criar, abrir ADR.
+
+| Área | admin | dentist | reception |
+|------|:-----:|:-------:|:---------:|
+| Clínica, equipe, salas | ✅ | — | — |
+| Pacientes | ✅ | ✅ | ✅ |
+| Agenda | ✅ | ✅ | ✅ |
+| Nota da visita | ✅ | ✅ | — |
+| Catálogo | ✅ | leitura | leitura |
+| Orçamentos | ✅ | ✅ | leitura |
+| Pagamentos e estornos | ✅ | leitura | ✅ |
+| Relatórios | ✅ | — | — |
+
+---
+
+## 8. Convenções da API
+
+- Base: `/api/v1/<recurso>` em inglês, plural, `kebab-case`
+  (`/api/v1/patients`, `/api/v1/appointments/{id}/status`).
+- JSON em `snake_case`.
+- Envelopes:
+
+```json
+{ "data": { ... } }
+{ "data": [ ... ], "meta": { "page": 1, "page_size": 20, "total": 134 } }
+{ "error": { "code": "validation_error", "message": "Dados inválidos",
+             "fields": { "cpf": "CPF inválido" } } }
+```
+
+- Paginação: `?page=1&page_size=20` (máx. 100). Busca: `?q=`.
+- Status: `200` GET/PUT/PATCH, `201` POST, `204` DELETE, `400` requisição
+  malformada, `401` sem autenticação, `403` papel sem acesso, `404` não
+  encontrado (inclusive de outra clínica), `409` conflito de estado, `422`
+  validação.
+- Mensagens de erro para o usuário em pt-BR; `code` em inglês.
+- **Dinheiro:** inteiro em **centavos** (`int64`) no banco e na API
+  (`"total_cents": 150000`). Nunca `float`.
+- **Datas:** instantes em RFC 3339 UTC (`created_at`); datas sem hora em
+  `YYYY-MM-DD` (`birth_date`). Exibição no fuso `America/Sao_Paulo`.
+- **Documentos:** CPF, CNPJ e CEP guardados só com dígitos; formatação no
+  frontend.
+- IDs: UUID.
+
+---
+
+## 9. Banco de dados
+
+- Nomes em inglês, `snake_case`, tabelas no plural.
+- PK `id uuid primary key default gen_random_uuid()`.
+- `created_at timestamptz not null default now()`,
+  `updated_at timestamptz not null default now()` (atualizado pela query).
+- **Nada de dados de paciente é apagado:** arquivamento com
+  `archived_at timestamptz null`. Listagens padrão filtram `archived_at is null`.
+- Estados como `text` + `check` (ex.:
+  `status text not null check (status in ('scheduled','confirmed',...))`),
+  espelhados em constantes no `model.go`.
+- Migrações `goose` em SQL, sempre com `-- +goose Down` funcional. Uma
+  migração nunca é editada depois de mesclada; corrigir com outra.
+- Depois de alterar `db/queries` ou migrações: `make sqlc`. O código em
+  `internal/db` é gerado e não é editado à mão.
+
+---
+
+## 10. Frontend
+
+- Nuxt 3 + Nuxt UI + TypeScript strict, **um único app**, sem layers.
+- Textos em pt-BR direto nos componentes (sem biblioteca de i18n).
+- Chamadas à API somente via `useApi()` (injeta token, renova com refresh,
+  converte erro da API). Um composable por domínio: `usePatients()`,
+  `useAppointments()`.
+- Tipos da API em `app/types/`, espelhando os DTOs do backend.
+- Controle por papel: `useAuth().hasRole('admin')` em menus, botões e
+  middleware de página. O backend é quem garante o acesso; o frontend só
+  esconde.
+- Formatação sempre por `app/utils/format.ts`: `formatMoney(cents)`,
+  `formatCPF`, `formatPhone`, `formatDate`.
+
+### Design system
+
+Copiado do DentalPin (tokens, `app.config.ts`, componentes base) para
+`app/components/ui/` e `app/assets/css/tokens.css`. Regras completas em
+`docs/design-system.md`. Princípios:
+
+1. Sinal clínico sempre visível, mas calmo (alertas em tons suaves com ícone
+   e borda de destaque).
+2. Calma por subtração: menos bordas, sombras e fundos saturados.
+3. Uma única cor saturada de interface (primária); demais cores semânticas em
+   variantes suaves.
+4. Neutros quentes, nunca cinza-azulado.
+5. Densidade ajustável (confortável para formulários, compacta para agenda).
+6. Transições ≤150 ms, só em mudança de estado; respeitar
+   `prefers-reduced-motion`.
+7. Legibilidade: WCAG AA, números tabulares para valores, horários e dentes.
+
+Componentes de tela usam os componentes de `ui/` e os tokens; nada de cores
+ou espaçamentos soltos.
+
+---
+
+## 11. Testes
+
+| O quê | Como | Obrigatório |
+|-------|------|-------------|
+| Service | Integração com Postgres real (`testutil.NewDB(t)`) | Todo caso de uso e regra de estado |
+| Handler | `httptest` + banco real: status, envelope, papel, validação | Todo endpoint |
+| Isolamento | `testutil.TwoClinics(t)` | Todo endpoint (§6) |
+| Utilitários BR | Teste de tabela | CPF, CNPJ, dinheiro, datas |
+| Frontend utils/composables | Vitest | Formatação e regras |
+| Fluxos principais | Playwright com seed de demo | Um fluxo por entrega do MVP |
+
+Testes não dependem de ordem nem de dados de outro teste.
+
+---
+
+## 12. Comandos
+
+```bash
+docker compose up -d                  # db, mailpit, api, web
+make -C api migrate                   # goose up
+make -C api sqlc                      # gera internal/db
+make -C api seed                      # dados de demonstração
+make -C api test                      # testes backend
+make -C api lint                      # golangci-lint
+cd web && npm run dev | npm run lint | npm run test | npm run e2e
+```
+
+Login de demonstração: `admin@demo.odontoluna.dev` / `demo1234`.
+
+---
+
+## 13. Pronto quando (toda tarefa)
+
+- [ ] Segue as camadas e dependências da §5.
+- [ ] Toda query de negócio filtra por `clinic_id`; teste de isolamento
+      incluído.
+- [ ] Testes novos passando; `make -C api test lint` e `npm run lint test`
+      verdes.
+- [ ] Migração com `Down` funcional; `make sqlc` rodado.
+- [ ] Tela nova usa o design system e foi comparada (captura Playwright) com
+      a tela equivalente do DentalPin.
+- [ ] Seed de demo atualizado quando a entrega cria dados novos.
+- [ ] Código vindo do DentalPin adaptado às convenções deste arquivo (§2).
+- [ ] Commit no padrão Conventional Commits (`feat:`, `fix:`, `docs:`,
+      `test:`, `refactor:`, `chore:`).
+
+---
+
+## 14. Trabalho com agentes
+
+- Cada agente recebe **uma tarefa** do plano com: objetivo, arquivos que pode
+  criar ou alterar, contrato (schema/rotas) e critério de pronto.
+- **Não alterar arquivos fora da lista da tarefa.** Se for necessário, parar
+  e reportar.
+- Arquivos compartilhados (`internal/server`, `db/migrations`, `sqlc.yaml`,
+  `platform/*`, `components/ui/*`) só mudam em tarefas que os listem
+  explicitamente.
+- Migrações novas: usar o próximo número livre no momento do merge; em
+  conflito, renumerar a sua.
+- Cada agente trabalha em sua própria worktree/branch; merge só com CI verde.
+- Decisão de arquitetura nova (dependência, padrão, exceção a este arquivo):
+  registrar em `docs/adr/NNNN-titulo.md` antes de implementar.
+- Na dúvida entre duas soluções, escolher a mais simples que cumpre o
+  critério de pronto.
+
+---
+
+## 15. Glossário (UI pt-BR → código)
+
+| pt-BR | Código |
+|-------|--------|
+| Clínica | `clinic` |
+| Usuário / membro da equipe | `user` |
+| Dentista / recepção / administrador | `dentist` / `reception` / `admin` |
+| Sala (consultório, cadeira) | `room` |
+| Paciente | `patient` |
+| Consulta | `appointment` |
+| Nota da visita | `visit_note` |
+| Tratamento / procedimento do catálogo | `procedure` |
+| Categoria | `procedure_category` |
+| Orçamento | `quote` |
+| Item do orçamento | `quote_item` |
+| Pagamento | `payment` |
+| Estorno | `refund` |
+| Forma de pagamento | `payment_method` (`pix`, `cash`, `debit_card`, `credit_card`, `boleto`, `bank_transfer`) |
+| Arquivar | `archive` |
