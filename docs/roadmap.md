@@ -63,7 +63,7 @@ adaptados às convenções do [`AGENTS.md`](../AGENTS.md).
 
 | Necessidade | Escolha no MVP |
 |-------------|----------------|
-| Linguagem | Go 1.23+ |
+| Linguagem | Go 1.27+ |
 | HTTP | `net/http` + `chi` |
 | Banco | PostgreSQL + `pgx` + `sqlc` |
 | Migrações | `goose` (um diretório) |

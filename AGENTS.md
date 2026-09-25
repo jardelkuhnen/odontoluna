@@ -47,7 +47,7 @@ Pendência de licença (BSL 1.1) antes do lançamento comercial: ver
 
 | Parte | Tecnologia |
 |-------|------------|
-| Backend | Go 1.23+, `net/http` + `chi` |
+| Backend | Go 1.27+, `net/http` + `chi` |
 | Banco | PostgreSQL 16, `pgx/v5`, `sqlc`, migrações com `goose` |
 | Auth | JWT (`golang-jwt/jwt/v5`) access + refresh, senha com `bcrypt` |
 | Validação | `go-playground/validator/v10` |

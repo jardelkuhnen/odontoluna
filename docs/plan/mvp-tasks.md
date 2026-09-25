@@ -126,7 +126,7 @@ Onda 5: T-42 e T-43 podem começar cedo; T-39..T-41 no fim
 - **Objetivo:** estrutura de pastas do `AGENTS.md` §4, ferramentas e ambiente
   local.
 - **Arquivos:** `api/go.mod` (`github.com/jardelkuhnen/odontoluna/api`, Go
-  1.23), `api/Makefile` (`run`, `test`, `lint`, `migrate`, `sqlc`, `seed`),
+  1.27), `api/Makefile` (`run`, `test`, `lint`, `migrate`, `sqlc`, `seed`),
   `api/sqlc.yaml` (engine postgresql, queries `db/queries`, schema
   `db/migrations`, saída `internal/db`, `pgx/v5`, `emit_json_tags: false`),
   `api/.golangci.yml`, `docker-compose.yml` (postgres:16, mailpit, api, web),
