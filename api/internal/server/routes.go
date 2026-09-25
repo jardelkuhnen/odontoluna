@@ -8,6 +8,9 @@ import (
 
 	"github.com/go-chi/chi/v5"
 	"github.com/go-chi/chi/v5/middleware"
+
+	"github.com/jardelkuhnen/odontoluna/api/internal/authhttp"
+	"github.com/jardelkuhnen/odontoluna/api/internal/platform/auth"
 	"github.com/jardelkuhnen/odontoluna/api/internal/platform/config"
 	"github.com/jardelkuhnen/odontoluna/api/internal/platform/httpx"
 	"github.com/jardelkuhnen/odontoluna/api/internal/platform/logging"
@@ -20,7 +23,14 @@ const (
 
 var errUnavailable = &httpx.Error{Status: http.StatusServiceUnavailable, Code: "unavailable", Message: "Serviço indisponível"}
 
-func routes(cfg config.Config, logger *slog.Logger, ping func(context.Context) error) http.Handler {
+// deps são os handlers de cada domínio, montados em server.New.
+type deps struct {
+	ping func(context.Context) error
+	jwt  *auth.JWT
+	auth *authhttp.Handler
+}
+
+func routes(cfg config.Config, logger *slog.Logger, d deps) http.Handler {
 	r := chi.NewRouter()
 	r.Use(
 		logging.RequestIDMiddleware,
@@ -32,10 +42,17 @@ func routes(cfg config.Config, logger *slog.Logger, ping func(context.Context) e
 	r.NotFound(func(w http.ResponseWriter, _ *http.Request) { httpx.WriteError(w, httpx.ErrNotFound) })
 	r.MethodNotAllowed(func(w http.ResponseWriter, _ *http.Request) { httpx.WriteError(w, httpx.ErrMethodNotAllowed) })
 
-	r.Get("/healthz", healthz(ping))
+	r.Get("/healthz", healthz(d.ping))
 
 	r.Route("/api/v1", func(r chi.Router) {
-		// Uma linha por domínio: r.Mount("/patients", patients.Routes(patientsHandler))
+		r.Mount("/auth", authhttp.Routes(d.auth))
+
+		// Rotas autenticadas: o clinic_id vem só do token (AGENTS.md §6).
+		r.Group(func(r chi.Router) {
+			r.Use(auth.Authenticate(d.jwt))
+			r.Get("/me", d.auth.Me)
+			// Uma linha por domínio: r.Mount("/patients", patients.Routes(d.patients))
+		})
 	})
 	return r
 }

@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/jardelkuhnen/odontoluna/api/internal/platform/auth"
 	"github.com/jardelkuhnen/odontoluna/api/internal/platform/config"
 	"github.com/jardelkuhnen/odontoluna/api/internal/platform/database"
 	"github.com/jardelkuhnen/odontoluna/api/internal/platform/logging"
@@ -19,7 +20,7 @@ import (
 const appURL = "http://localhost:3000"
 
 func newHandler(ping func(context.Context) error) http.Handler {
-	return routes(config.Config{AppURL: appURL}, logging.New(io.Discard), ping)
+	return routes(config.Config{AppURL: appURL}, logging.New(io.Discard), deps{ping: ping})
 }
 
 func serve(h http.Handler, req *http.Request) *httptest.ResponseRecorder {
@@ -74,7 +75,8 @@ func TestHealthzWithUnreachableDatabase(t *testing.T) {
 	require.NoError(t, err)
 	t.Cleanup(pool.Close)
 
-	w := serve(New(config.Config{AppURL: appURL}, logging.New(io.Discard), pool), httptest.NewRequest("GET", "/healthz", nil))
+	cfg := config.Config{AppURL: appURL, JWTSecret: "0123456789abcdef0123456789abcdef"}
+	w := serve(New(cfg, logging.New(io.Discard), pool), httptest.NewRequest("GET", "/healthz", nil))
 
 	assert.Equal(t, http.StatusServiceUnavailable, w.Code)
 }
@@ -169,4 +171,18 @@ func TestCORSWithoutOrigin(t *testing.T) {
 
 	assert.Empty(t, w.Header().Get("Access-Control-Allow-Origin"))
 	assert.Empty(t, w.Header().Get("Vary"))
+}
+
+// /api/v1/me está no grupo autenticado: sem token, 401 antes do handler.
+func TestAuthenticatedGroup(t *testing.T) {
+	t.Parallel()
+	h := routes(config.Config{AppURL: appURL}, logging.New(io.Discard), deps{
+		ping: pingOK,
+		jwt:  auth.NewJWT([]byte("0123456789abcdef0123456789abcdef")),
+	})
+
+	w := serve(h, httptest.NewRequest("GET", "/api/v1/me", nil))
+
+	assert.Equal(t, http.StatusUnauthorized, w.Code)
+	assert.JSONEq(t, `{"error":{"code":"unauthorized","message":"Não autenticado"}}`, w.Body.String())
 }
