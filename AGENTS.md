@@ -107,6 +107,8 @@ docs/
   roadmap.md                  # plano do MVP e pós-MVP
   features.md                 # inventário de funcionalidades (backlog)
   design-system.md            # regras visuais
+  plan/                       # planos de tarefas (mvp-tasks.md → issues no Linear)
+  runbooks/                   # operação (deploy, backup, restauração)
 docker-compose.yml
 AGENTS.md
 CLAUDE.md                     # aponta para este arquivo
