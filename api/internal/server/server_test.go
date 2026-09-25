@@ -3,33 +3,22 @@
 package server
 
 import (
-	"context"
 	"io"
 	"net/http"
 	"net/http/httptest"
 	"testing"
 
-	"github.com/jardelkuhnen/odontoluna/api/internal/platform/config"
-	"github.com/jardelkuhnen/odontoluna/api/internal/platform/database"
-	"github.com/jardelkuhnen/odontoluna/api/internal/platform/logging"
 	"github.com/stretchr/testify/assert"
-	"github.com/stretchr/testify/require"
-	"github.com/testcontainers/testcontainers-go"
-	"github.com/testcontainers/testcontainers-go/modules/postgres"
+
+	"github.com/jardelkuhnen/odontoluna/api/internal/platform/config"
+	"github.com/jardelkuhnen/odontoluna/api/internal/platform/logging"
+	"github.com/jardelkuhnen/odontoluna/api/internal/platform/testutil"
 )
 
-// Com o banco no ar o /healthz responde 200. A T-03 troca o container
-// avulso por testutil.NewDB.
+// Com o banco no ar o /healthz responde 200.
 func TestHealthzWithDatabase(t *testing.T) {
-	ctx := context.Background()
-	ctr, err := postgres.Run(ctx, "postgres:16", postgres.BasicWaitStrategies())
-	testcontainers.CleanupContainer(t, ctr)
-	require.NoError(t, err)
-	url, err := ctr.ConnectionString(ctx, "sslmode=disable")
-	require.NoError(t, err)
-	pool, err := database.New(ctx, url)
-	require.NoError(t, err)
-	t.Cleanup(pool.Close)
+	t.Parallel()
+	pool := testutil.NewDB(t)
 
 	w := httptest.NewRecorder()
 	New(config.Config{AppURL: appURL}, logging.New(io.Discard), pool).

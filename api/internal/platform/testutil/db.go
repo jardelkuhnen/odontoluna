@@ -1,0 +1,150 @@
+// Package testutil sobe o Postgres dos testes de integração e cria dados
+// de apoio (AGENTS.md §11). Só é importado por arquivos com
+// //go:build integration.
+package testutil
+
+import (
+	"context"
+	"database/sql"
+	"fmt"
+	"net/url"
+	"os"
+	"path/filepath"
+	"runtime"
+	"strings"
+	"sync"
+	"testing"
+
+	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5/pgxpool"
+	_ "github.com/jackc/pgx/v5/stdlib" // driver "pgx" do database/sql, usado pelo goose
+	"github.com/pressly/goose/v3"
+	"github.com/testcontainers/testcontainers-go/modules/postgres"
+
+	"github.com/jardelkuhnen/odontoluna/api/internal/platform/database"
+)
+
+// Banco com as migrações aplicadas; cada teste recebe uma cópia dele.
+const templateDB = "odontoluna_template"
+
+var (
+	setupOnce sync.Once
+	setupErr  error
+	baseURL   *url.URL
+	admin     *pgxpool.Pool // no banco "postgres": cria e apaga os bancos de teste
+
+	// CREATE DATABASE ... TEMPLATE falha se outra cópia do mesmo template
+	// estiver em andamento; serializar custa pouco.
+	createMu sync.Mutex
+)
+
+// NewDB devolve um pool para um banco novo, com as migrações aplicadas e
+// isolado dos outros testes; o banco é apagado no fim do teste. O container
+// sobe uma vez por pacote de teste (processo); o testcontainers o remove ao
+// final.
+func NewDB(t testing.TB) *pgxpool.Pool {
+	t.Helper()
+	setupOnce.Do(setup)
+	if setupErr != nil {
+		t.Fatalf("testutil: %v", setupErr)
+	}
+
+	ctx := context.Background()
+	name := "test_" + strings.ReplaceAll(uuid.NewString(), "-", "")
+	createMu.Lock()
+	_, err := admin.Exec(ctx, "create database "+name+" template "+templateDB)
+	createMu.Unlock()
+	if err != nil {
+		t.Fatalf("testutil: create database: %v", err)
+	}
+
+	pool, err := database.New(ctx, dbURL(name))
+	if err != nil {
+		t.Fatalf("testutil: %v", err)
+	}
+	t.Cleanup(func() {
+		pool.Close()
+		if _, err := admin.Exec(context.Background(), "drop database "+name+" with (force)"); err != nil {
+			t.Errorf("testutil: drop database: %v", err)
+		}
+	})
+	return pool
+}
+
+// Migrate aplica as migrações (goose) no banco da URL.
+func Migrate(ctx context.Context, connString string) error {
+	p, closeDB, err := migrations(connString)
+	if err != nil {
+		return err
+	}
+	defer closeDB()
+	_, err = p.Up(ctx)
+	return err
+}
+
+// Rollback desfaz todas as migrações, para testar os blocos Down.
+func Rollback(ctx context.Context, connString string) error {
+	p, closeDB, err := migrations(connString)
+	if err != nil {
+		return err
+	}
+	defer closeDB()
+	_, err = p.DownTo(ctx, 0)
+	return err
+}
+
+func migrations(connString string) (*goose.Provider, func(), error) {
+	sqlDB, err := sql.Open("pgx", connString)
+	if err != nil {
+		return nil, nil, fmt.Errorf("open database: %w", err)
+	}
+	p, err := goose.NewProvider(goose.DialectPostgres, sqlDB, os.DirFS(migrationsDir()))
+	if err != nil {
+		_ = sqlDB.Close()
+		return nil, nil, fmt.Errorf("goose: %w", err)
+	}
+	return p, func() { _ = sqlDB.Close() }, nil
+}
+
+func setup() {
+	ctx := context.Background()
+	ctr, err := postgres.Run(ctx, "postgres:16",
+		postgres.WithDatabase(templateDB),
+		postgres.BasicWaitStrategies(),
+	)
+	if err != nil {
+		setupErr = fmt.Errorf("start postgres: %w", err)
+		return
+	}
+	connString, err := ctr.ConnectionString(ctx, "sslmode=disable")
+	if err != nil {
+		setupErr = err
+		return
+	}
+	if baseURL, err = url.Parse(connString); err != nil {
+		setupErr = err
+		return
+	}
+	// Migrate fecha suas conexões ao terminar: o template não pode ter
+	// conexões abertas na hora de ser copiado.
+	if err := Migrate(ctx, connString); err != nil {
+		setupErr = fmt.Errorf("migrate: %w", err)
+		return
+	}
+	if admin, err = pgxpool.New(ctx, dbURL("postgres")); err != nil {
+		setupErr = err
+	}
+}
+
+func dbURL(name string) string {
+	u := *baseURL
+	u.Path = "/" + name
+	return u.String()
+}
+
+// migrationsDir acha api/db/migrations a partir deste arquivo, para os
+// testes funcionarem a partir de qualquer pacote.
+func migrationsDir() string {
+	_, file, _, _ := runtime.Caller(0)
+	return filepath.Join(filepath.Dir(file), "..", "..", "..", "db", "migrations")
+}

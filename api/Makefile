@@ -26,9 +26,18 @@ test-unit:
 # Mutação no código alterado desde MUTATION_BASE (limites em .gremlins.yaml).
 # O gremlins compara caminhos relativos ao módulo; diff.relative faz o git
 # diff, rodado de dentro de api/, sair sem o prefixo api/.
+# Sem nenhum mutante coberto por teste de unidade (mudança só em SQL,
+# repository, seed) o gremlins calcula eficácia 0% e reprova; pelo ADR 0002
+# mutante não coberto não conta, então esse caso passa.
 mutation:
+	@log=$$(mktemp); \
 	GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=diff.relative GIT_CONFIG_VALUE_0=true \
-		gremlins unleash --config .gremlins.yaml --diff $(MUTATION_BASE) .
+		gremlins unleash --config .gremlins.yaml --diff $(MUTATION_BASE) . >$$log 2>&1; \
+	status=$$?; cat $$log; \
+	if [ $$status -eq 10 ] && grep -q 'Killed: 0, Lived: 0,' $$log; then \
+		echo "mutation: nenhum mutante coberto por teste de unidade no código alterado"; status=0; \
+	fi; \
+	rm -f $$log; exit $$status
 
 lint:
 	golangci-lint run ./...
@@ -36,9 +45,8 @@ lint:
 migrate:
 	go run ./cmd/cli migrate up
 
-# Sem queries o sqlc falha; até a primeira (T-03) não há o que gerar.
 sqlc:
-	@if ls db/queries/*.sql >/dev/null 2>&1; then sqlc generate; else echo "sqlc: nenhuma query em db/queries"; fi
+	sqlc generate
 
 seed:
 	go run ./cmd/cli seed demo
