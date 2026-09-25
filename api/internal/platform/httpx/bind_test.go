@@ -29,6 +29,11 @@ type bindRequest struct {
 	Address  address  `json:"address"`
 	Internal string   `json:"-" validate:"omitempty,min=3"`
 	NoTag    string   `validate:"omitempty,min=3"`
+	CPF      string   `json:"cpf" validate:"omitempty,cpf"`
+	CNPJ     string   `json:"cnpj" validate:"omitempty,cnpj"`
+	CEP      string   `json:"cep" validate:"omitempty,cep"`
+	UF       string   `json:"uf" validate:"omitempty,uf"`
+	Phone    string   `json:"phone" validate:"omitempty,phone"`
 }
 
 func bind(t *testing.T, body string) (bindRequest, error) {
@@ -46,6 +51,16 @@ func TestBindValid(t *testing.T) {
 	assert.Equal(t, "Ana", req.Name)
 	assert.Equal(t, 30, req.Age)
 	assert.Equal(t, "SP", req.Address.City)
+}
+
+// As tags brasileiras aceitam o valor com ou sem máscara.
+func TestBindBrazilianTagsAcceptMasks(t *testing.T) {
+	t.Parallel()
+	req, err := bind(t, `{"name":"Ana","address":{"city":"SP"},"cpf":"529.982.247-25",`+
+		`"cnpj":"12.ABC.345/01DE-35","cep":"01310-100","uf":"sp","phone":"(11) 98765-4321"}`)
+
+	require.NoError(t, err)
+	assert.Equal(t, "529.982.247-25", req.CPF, "Bind não altera o valor; o service normaliza")
 }
 
 func TestBindMalformed(t *testing.T) {
@@ -88,6 +103,11 @@ func TestBindValidationMessages(t *testing.T) {
 		{"data", `{"birth":"31/12/2000"}`, "birth", "Data inválida"},
 		{"tag sem mensagem própria", `{"hex":"xyz"}`, "hex", "Valor inválido"},
 		{"campo aninhado", `{}`, "address.city", "Campo obrigatório"},
+		{"cpf", `{"cpf":"111.111.111-11"}`, "cpf", "CPF inválido"},
+		{"cnpj", `{"cnpj":"11.222.333/0001-82"}`, "cnpj", "CNPJ inválido"},
+		{"cep", `{"cep":"0131-100"}`, "cep", "CEP inválido"},
+		{"uf", `{"uf":"XX"}`, "uf", "UF inválida"},
+		{"telefone", `{"phone":"(20) 98765-4321"}`, "phone", "Telefone inválido"},
 		{"campo sem nome json usa o nome Go", `{"NoTag":"a"}`, "NoTag", "Deve ter no mínimo 3 caracteres"},
 	}
 	for _, tt := range tests {
