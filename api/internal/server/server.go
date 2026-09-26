@@ -13,6 +13,7 @@ import (
 	"github.com/jardelkuhnen/odontoluna/api/internal/patients"
 	"github.com/jardelkuhnen/odontoluna/api/internal/platform/auth"
 	"github.com/jardelkuhnen/odontoluna/api/internal/platform/config"
+	"github.com/jardelkuhnen/odontoluna/api/internal/rooms"
 	"github.com/jardelkuhnen/odontoluna/api/internal/users"
 )
 
@@ -25,11 +26,13 @@ func New(cfg config.Config, logger *slog.Logger, pool *pgxpool.Pool) http.Handle
 	usersSvc := users.NewService(users.NewRepository(q))
 	authSvc := authhttp.NewService(pool, authhttp.NewRepository(q), usersSvc, jwt)
 	patientsSvc := patients.NewService(patients.NewRepository(q))
+	roomsSvc := rooms.NewService(rooms.NewRepository(q))
 
 	return routes(cfg, logger, deps{
 		ping:     pool.Ping,
 		jwt:      jwt,
 		auth:     authhttp.NewHandler(authSvc),
 		patients: patients.NewHandler(patientsSvc),
+		rooms:    rooms.NewHandler(roomsSvc),
 	})
 }

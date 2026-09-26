@@ -34,6 +34,7 @@ type bindRequest struct {
 	CEP      string   `json:"cep" validate:"omitempty,cep"`
 	UF       string   `json:"uf" validate:"omitempty,uf"`
 	Phone    string   `json:"phone" validate:"omitempty,phone"`
+	Color    string   `json:"color" validate:"omitempty,hexcolor"`
 }
 
 func bind(t *testing.T, body string) (bindRequest, error) {
@@ -108,6 +109,7 @@ func TestBindValidationMessages(t *testing.T) {
 		{"cep", `{"cep":"0131-100"}`, "cep", "CEP inválido"},
 		{"uf", `{"uf":"XX"}`, "uf", "UF inválida"},
 		{"telefone", `{"phone":"(20) 98765-4321"}`, "phone", "Telefone inválido"},
+		{"cor", `{"color":"azul"}`, "color", "Cor inválida"},
 		{"campo sem nome json usa o nome Go", `{"NoTag":"a"}`, "NoTag", "Deve ter no mínimo 3 caracteres"},
 	}
 	for _, tt := range tests {

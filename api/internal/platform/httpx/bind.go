@@ -26,6 +26,7 @@ var messages = map[string]string{
 	"oneof":    "Opção inválida",
 	"url":      "URL inválida",
 	"datetime": "Data inválida",
+	"hexcolor": "Cor inválida",
 	"cpf":      "CPF inválido",
 	"cnpj":     "CNPJ inválido",
 	"cep":      "CEP inválido",
