@@ -10,10 +10,14 @@ GREMLINS_VERSION      := v0.6.0
 # Base do teste de mutação; a CI passa origin/<base do PR>.
 MUTATION_BASE ?= main
 
-.PHONY: run test test-unit mutation lint migrate sqlc seed tools
+.PHONY: run build test test-unit mutation lint migrate sqlc seed tools
 
 run:
 	go run ./cmd/api
+
+# Binários de cmd/* em bin/ (ignorado pelo git).
+build:
+	go build -o bin/ ./cmd/...
 
 # Unidade + integração (Postgres real via testcontainers; precisa de Docker).
 test:
