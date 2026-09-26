@@ -72,6 +72,10 @@ func TestWriteError(t *testing.T) {
 			`{"error":{"code":"validation_error","message":"Dados inválidos","fields":{"cpf":"CPF inválido"}}}`,
 		},
 		{
+			"não processável com motivo", Unprocessable("token_expired", "Link expirado"), http.StatusUnprocessableEntity,
+			`{"error":{"code":"token_expired","message":"Link expirado"}}`,
+		},
+		{
 			"não autenticado", ErrUnauthorized, http.StatusUnauthorized,
 			`{"error":{"code":"unauthorized","message":"Não autenticado"}}`,
 		},

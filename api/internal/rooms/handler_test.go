@@ -14,6 +14,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/jardelkuhnen/odontoluna/api/internal/platform/logging"
+	"github.com/jardelkuhnen/odontoluna/api/internal/platform/mail"
 	"github.com/jardelkuhnen/odontoluna/api/internal/platform/testutil"
 	"github.com/jardelkuhnen/odontoluna/api/internal/server"
 )
@@ -32,7 +33,7 @@ type api struct {
 }
 
 func newAPI(t *testing.T, env testutil.Clinics) api {
-	return api{t: t, h: server.New(testutil.Config(), logging.New(io.Discard), env.Pool), token: env.A.Admin.Token}
+	return api{t: t, h: server.New(testutil.Config(), logging.New(io.Discard), env.Pool, &mail.FakeSender{}), token: env.A.Admin.Token}
 }
 
 func (a api) as(u testutil.User) api { a.token = u.Token; return a }
