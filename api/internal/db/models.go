@@ -64,6 +64,17 @@ type RefreshToken struct {
 	CreatedAt time.Time
 }
 
+type Room struct {
+	ID         uuid.UUID
+	ClinicID   uuid.UUID
+	Name       string
+	Color      string
+	Position   int32
+	ArchivedAt *time.Time
+	CreatedAt  time.Time
+	UpdatedAt  time.Time
+}
+
 type User struct {
 	ID              uuid.UUID
 	ClinicID        uuid.UUID
