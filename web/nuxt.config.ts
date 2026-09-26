@@ -37,6 +37,9 @@ export default defineNuxtConfig({
   },
 
   runtimeConfig: {
+    // NUXT_API_BASE_SERVER: endereço da API visto pelo SSR (no docker-compose,
+    // http://api:8080/api/v1). Vazio usa o público.
+    apiBaseServer: '',
     public: {
       // NUXT_PUBLIC_API_BASE (docker-compose.yml)
       apiBase: 'http://localhost:8080/api/v1'

@@ -1,14 +1,29 @@
 <script setup lang="ts">
+import type { Role } from '~/types/api'
+
 interface NavItem {
   label: string
   icon: string
   to: string
+  /** Papéis que veem o item; sem `roles`, todos veem. */
+  roles?: Role[]
 }
 
 // Cada tarefa de tela adiciona uma entrada (docs/plan/mvp-tasks.md).
-const navItems: NavItem[] = [
+const allNavItems: NavItem[] = [
   { label: 'Início', icon: 'i-lucide-house', to: '/' }
 ]
+
+const ROLE_LABEL: Record<Role, string> = {
+  admin: 'Administrador',
+  dentist: 'Dentista',
+  reception: 'Recepção'
+}
+
+const auth = useAuth()
+const navItems = computed(() =>
+  allNavItems.filter(item => !item.roles || auth.hasRole(...item.roles))
+)
 
 const { init: initDensity } = useDensity()
 const route = useRoute()
@@ -52,7 +67,7 @@ function isActive(to: string): boolean {
   if (to === '/') return route.path === '/'
   if (route.path === to) return true
   if (!route.path.startsWith(to + '/')) return false
-  return !navItems.some(item =>
+  return !navItems.value.some(item =>
     item.to.length > to.length && route.path.startsWith(item.to)
   )
 }
@@ -114,6 +129,29 @@ function navClass(to: string): string {
           </span>
         </NuxtLink>
       </nav>
+
+      <div
+        v-if="auth.user.value"
+        class="px-3 py-3 border-t border-subtle flex items-center gap-3"
+        :class="isSidebarCollapsed ? 'justify-center' : ''"
+      >
+        <UAvatar
+          :alt="auth.user.value.name"
+          size="sm"
+          class="shrink-0"
+        />
+        <div
+          v-if="!isSidebarCollapsed"
+          class="flex-1 min-w-0"
+        >
+          <p class="text-ui text-default truncate">
+            {{ auth.user.value.name }}
+          </p>
+          <p class="text-caption text-subtle truncate">
+            {{ ROLE_LABEL[auth.user.value.role] }}
+          </p>
+        </div>
+      </div>
     </aside>
 
     <!-- Gaveta de navegação no celular -->
@@ -166,6 +204,25 @@ function navClass(to: string): string {
               <span class="truncate">{{ item.label }}</span>
             </NuxtLink>
           </nav>
+
+          <div
+            v-if="auth.user.value"
+            class="px-3 py-3 border-t border-subtle flex items-center gap-3"
+          >
+            <UAvatar
+              :alt="auth.user.value.name"
+              size="sm"
+              class="shrink-0"
+            />
+            <div class="flex-1 min-w-0">
+              <p class="text-ui text-default truncate">
+                {{ auth.user.value.name }}
+              </p>
+              <p class="text-caption text-subtle truncate">
+                {{ ROLE_LABEL[auth.user.value.role] }}
+              </p>
+            </div>
+          </div>
         </div>
       </template>
     </USlideover>
@@ -196,11 +253,35 @@ function navClass(to: string): string {
           @click="toggleSidebar"
         />
 
+        <div
+          v-if="auth.clinic.value"
+          class="ml-3 sm:ml-4 flex items-center gap-2 min-w-0"
+        >
+          <UIcon
+            name="i-lucide-building-2"
+            class="w-4 h-4 text-subtle shrink-0"
+          />
+          <span class="text-ui text-muted truncate">
+            {{ auth.clinic.value.trade_name }}
+          </span>
+        </div>
+
         <div class="flex-1" />
 
         <div class="flex items-center gap-1">
           <DensityToggle />
           <UColorModeButton />
+          <UButton
+            v-if="auth.isAuthenticated.value"
+            variant="ghost"
+            color="neutral"
+            size="sm"
+            icon="i-lucide-log-out"
+            aria-label="Sair"
+            @click="auth.logout()"
+          >
+            <span class="hidden sm:inline">Sair</span>
+          </UButton>
         </div>
       </header>
 

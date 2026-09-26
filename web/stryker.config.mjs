@@ -8,6 +8,9 @@ export default {
   buildCommand: 'npx nuxt prepare',
   // Os testes importam pelo alias `~` do Nuxt, que o `related` não resolve.
   vitest: { related: false },
+  // Por teste, o Stryker às vezes não atribui os testes do ambiente `nuxt`
+  // ao mutante (falso "sem cobertura"); rodar todos custa o mesmo tempo aqui.
+  coverageAnalysis: 'all',
   mutate: [
     'app/utils/**/*.ts',
     'app/composables/**/*.ts'
