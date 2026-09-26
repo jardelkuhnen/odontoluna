@@ -11,8 +11,25 @@ if command -v jq >/dev/null && [ "$(jq -r '.stop_hook_active // false')" = "true
   exit 0
 fi
 
+# Em worktree do Orca, a tarefa só termina com PR aberto (AGENTS.md §14, Fluxo de entrega).
+require_pr() {
+  [ -n "${ORCA_WORKTREE_ID:-}" ] && command -v gh >/dev/null || return 0
+  local branch prs
+  branch=$(git rev-parse --abbrev-ref HEAD)
+  [ "$branch" != "main" ] && [ "$branch" != "HEAD" ] || return 0
+  if [ -z "$(git status --porcelain)" ] && [ "$(git rev-list --count origin/main..HEAD 2>/dev/null || echo 0)" = "0" ]; then
+    return 0
+  fi
+  # Sem rede/gh autenticado: não bloqueia.
+  prs=$(gh pr list --head "$branch" --state open --json number -q length 2>/dev/null) || return 0
+  if [ "$prs" = "0" ]; then
+    printf 'A branch %s tem trabalho sem PR aberto. Conclua o Fluxo de entrega (AGENTS.md §14): commit, push, gh pr create, anexar o PR na issue do Linear, comentário de conclusão e mover para In Review. Se estiver bloqueado, comente o bloqueio na issue e encerre.\n' "$branch" >&2
+    exit 2
+  fi
+}
+
 changed=$(git status --porcelain --untracked-files=all | awk '{print $NF}')
-[ -n "$changed" ] || exit 0
+[ -n "$changed" ] || { require_pr; exit 0; }
 
 out=""
 run() { local o; if ! o=$("$@" 2>&1); then out+="\$ ${*}"$'\n'"$(printf '%s' "$o" | tail -n 60)"$'\n\n'; fi; }
@@ -39,4 +56,5 @@ if [ -n "$out" ]; then
   printf 'Verificações falhando na parte alterada (AGENTS.md §13). Corrija antes de encerrar:\n\n%s' "$out" >&2
   exit 2
 fi
+require_pr
 exit 0

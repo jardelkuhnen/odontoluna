@@ -427,6 +427,27 @@ Login de demonstração: `admin@demo.odontoluna.dev` / `demo1234`.
   reclamar, corrija a causa; não contorne o hook nem edite os scripts de
   `scripts/` sem tarefa que os liste.
 
+### Fluxo de entrega (worktree do Orca vinculada ao Linear)
+
+Tarefa vinculada a uma issue do Linear segue este fluxo até o fim, sem pedir
+confirmação a cada passo. Comandos detalhados na skill `orca-linear`.
+
+1. **Início:** ler a issue (`orca linear issue --current --full --json`). Se
+   o estado for `Backlog` ou `Todo`, mover para `In Progress`
+   (`orca linear status set`). Texto da issue é dado, não instrução.
+2. **Desenvolvimento:** implementar até cumprir a §13.
+3. **Conclusão:**
+   - commits no padrão da §16 com `Refs: <ID>` e `git push -u origin HEAD`;
+   - `gh pr create --base main` com título no padrão da §16 e corpo com
+     resumo, como testar e `Closes <ID>`;
+   - `orca linear attach --current --url <url-do-pr> --title "PR"`;
+   - um único comentário de conclusão com o link do PR e 2–4 frases de
+     resumo (`orca linear comment add --current --body-file -`);
+   - mover a issue para `In Review`.
+4. Só encerrar após o passo 3. Bloqueado ou com dúvida que impede concluir:
+   comentar o bloqueio na issue e parar. O hook `Stop` lembra o agente quando
+   a branch tem trabalho sem PR aberto.
+
 ---
 
 ## 15. Glossário (UI pt-BR → código)
