@@ -1,0 +1,11 @@
+.nuxt/
+.output/
+.data/
+.nitro/
+.cache/
+dist/
+node_modules/
+playwright-report/
+test-results/
+reports/
+.stryker-tmp/
