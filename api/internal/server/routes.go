@@ -15,6 +15,7 @@ import (
 	"github.com/jardelkuhnen/odontoluna/api/internal/platform/config"
 	"github.com/jardelkuhnen/odontoluna/api/internal/platform/httpx"
 	"github.com/jardelkuhnen/odontoluna/api/internal/platform/logging"
+	"github.com/jardelkuhnen/odontoluna/api/internal/users"
 )
 
 const (
@@ -29,6 +30,7 @@ type deps struct {
 	ping     func(context.Context) error
 	jwt      *auth.JWT
 	auth     *authhttp.Handler
+	users    *users.Handler
 	patients *patients.Handler
 }
 
@@ -54,6 +56,8 @@ func routes(cfg config.Config, logger *slog.Logger, d deps) http.Handler {
 			r.Use(auth.Authenticate(d.jwt))
 			r.Get("/me", d.auth.Me)
 			// Um r.Mount por domínio.
+			r.Mount("/users", users.Routes(d.users))
+			r.Get("/professionals", d.users.Professionals)
 			r.Mount("/patients", patients.Routes(d.patients))
 		})
 	})

@@ -20,7 +20,7 @@ import (
 
 func newService(pool *pgxpool.Pool) *Service {
 	q := db.New(pool)
-	return NewService(pool, NewRepository(q), users.NewService(users.NewRepository(q)), auth.NewJWT([]byte(testutil.JWTSecret)))
+	return NewService(pool, NewRepository(q), users.NewService(pool, users.NewRepository(q)), auth.NewJWT([]byte(testutil.JWTSecret)))
 }
 
 func activeTokens(t *testing.T, pool *pgxpool.Pool, userID uuid.UUID) int {

@@ -22,7 +22,7 @@ func New(cfg config.Config, logger *slog.Logger, pool *pgxpool.Pool) http.Handle
 	q := db.New(pool)
 	jwt := auth.NewJWT([]byte(cfg.JWTSecret))
 
-	usersSvc := users.NewService(users.NewRepository(q))
+	usersSvc := users.NewService(pool, users.NewRepository(q))
 	authSvc := authhttp.NewService(pool, authhttp.NewRepository(q), usersSvc, jwt)
 	patientsSvc := patients.NewService(patients.NewRepository(q))
 
@@ -30,6 +30,7 @@ func New(cfg config.Config, logger *slog.Logger, pool *pgxpool.Pool) http.Handle
 		ping:     pool.Ping,
 		jwt:      jwt,
 		auth:     authhttp.NewHandler(authSvc),
+		users:    users.NewHandler(usersSvc),
 		patients: patients.NewHandler(patientsSvc),
 	})
 }

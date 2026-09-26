@@ -12,6 +12,24 @@ import (
 	"github.com/google/uuid"
 )
 
+const countUsers = `-- name: CountUsers :one
+select count(*) from users
+where clinic_id = $1
+  and ($2::text = '' or name ilike '%' || $2 || '%' or email ilike '%' || $2 || '%')
+`
+
+type CountUsersParams struct {
+	ClinicID uuid.UUID
+	Q        string
+}
+
+func (q *Queries) CountUsers(ctx context.Context, arg CountUsersParams) (int64, error) {
+	row := q.db.QueryRow(ctx, countUsers, arg.ClinicID, arg.Q)
+	var count int64
+	err := row.Scan(&count)
+	return count, err
+}
+
 const createUser = `-- name: CreateUser :one
 insert into users (clinic_id, name, email, password_hash, role, cro, email_verified_at)
 values ($1, $2, lower($3::text), $4, $5, $6, $7)
@@ -117,6 +135,199 @@ where id = $1
 // tenancy: exempt refresh: o usuário vem do refresh token, antes de haver access token
 func (q *Queries) GetUserByID(ctx context.Context, id uuid.UUID) (User, error) {
 	row := q.db.QueryRow(ctx, getUserByID, id)
+	var i User
+	err := row.Scan(
+		&i.ID,
+		&i.ClinicID,
+		&i.Name,
+		&i.Email,
+		&i.PasswordHash,
+		&i.Role,
+		&i.Cro,
+		&i.EmailVerifiedAt,
+		&i.Active,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+	)
+	return i, err
+}
+
+const listProfessionals = `-- name: ListProfessionals :many
+select id, clinic_id, name, email, password_hash, role, cro, email_verified_at, active, created_at, updated_at from users
+where clinic_id = $1 and role = 'dentist' and active
+order by name, id
+`
+
+func (q *Queries) ListProfessionals(ctx context.Context, clinicID uuid.UUID) ([]User, error) {
+	rows, err := q.db.Query(ctx, listProfessionals, clinicID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []User
+	for rows.Next() {
+		var i User
+		if err := rows.Scan(
+			&i.ID,
+			&i.ClinicID,
+			&i.Name,
+			&i.Email,
+			&i.PasswordHash,
+			&i.Role,
+			&i.Cro,
+			&i.EmailVerifiedAt,
+			&i.Active,
+			&i.CreatedAt,
+			&i.UpdatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listUsers = `-- name: ListUsers :many
+select id, clinic_id, name, email, password_hash, role, cro, email_verified_at, active, created_at, updated_at from users
+where clinic_id = $1
+  and ($2::text = '' or name ilike '%' || $2 || '%' or email ilike '%' || $2 || '%')
+order by active desc, name, id
+limit $4 offset $3
+`
+
+type ListUsersParams struct {
+	ClinicID   uuid.UUID
+	Q          string
+	PageOffset int32
+	PageLimit  int32
+}
+
+// Ativos primeiro; a busca olha nome e e-mail.
+func (q *Queries) ListUsers(ctx context.Context, arg ListUsersParams) ([]User, error) {
+	rows, err := q.db.Query(ctx, listUsers,
+		arg.ClinicID,
+		arg.Q,
+		arg.PageOffset,
+		arg.PageLimit,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []User
+	for rows.Next() {
+		var i User
+		if err := rows.Scan(
+			&i.ID,
+			&i.ClinicID,
+			&i.Name,
+			&i.Email,
+			&i.PasswordHash,
+			&i.Role,
+			&i.Cro,
+			&i.EmailVerifiedAt,
+			&i.Active,
+			&i.CreatedAt,
+			&i.UpdatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const lockActiveAdmins = `-- name: LockActiveAdmins :many
+select id from users
+where clinic_id = $1 and role = 'admin' and active
+for update
+`
+
+// Trava os admins ativos da clínica: duas remoções simultâneas não deixam
+// a clínica sem admin.
+func (q *Queries) LockActiveAdmins(ctx context.Context, clinicID uuid.UUID) ([]uuid.UUID, error) {
+	rows, err := q.db.Query(ctx, lockActiveAdmins, clinicID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []uuid.UUID
+	for rows.Next() {
+		var id uuid.UUID
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const setUserActive = `-- name: SetUserActive :one
+update users
+set active = $1, updated_at = now()
+where id = $2 and clinic_id = $3
+returning id, clinic_id, name, email, password_hash, role, cro, email_verified_at, active, created_at, updated_at
+`
+
+type SetUserActiveParams struct {
+	Active   bool
+	ID       uuid.UUID
+	ClinicID uuid.UUID
+}
+
+func (q *Queries) SetUserActive(ctx context.Context, arg SetUserActiveParams) (User, error) {
+	row := q.db.QueryRow(ctx, setUserActive, arg.Active, arg.ID, arg.ClinicID)
+	var i User
+	err := row.Scan(
+		&i.ID,
+		&i.ClinicID,
+		&i.Name,
+		&i.Email,
+		&i.PasswordHash,
+		&i.Role,
+		&i.Cro,
+		&i.EmailVerifiedAt,
+		&i.Active,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+	)
+	return i, err
+}
+
+const updateUser = `-- name: UpdateUser :one
+update users
+set name = $1, email = lower($2::text), role = $3, cro = $4, updated_at = now()
+where id = $5 and clinic_id = $6
+returning id, clinic_id, name, email, password_hash, role, cro, email_verified_at, active, created_at, updated_at
+`
+
+type UpdateUserParams struct {
+	Name     string
+	Email    string
+	Role     string
+	Cro      *string
+	ID       uuid.UUID
+	ClinicID uuid.UUID
+}
+
+func (q *Queries) UpdateUser(ctx context.Context, arg UpdateUserParams) (User, error) {
+	row := q.db.QueryRow(ctx, updateUser,
+		arg.Name,
+		arg.Email,
+		arg.Role,
+		arg.Cro,
+		arg.ID,
+		arg.ClinicID,
+	)
 	var i User
 	err := row.Scan(
 		&i.ID,
