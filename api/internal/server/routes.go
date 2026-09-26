@@ -15,6 +15,7 @@ import (
 	"github.com/jardelkuhnen/odontoluna/api/internal/platform/config"
 	"github.com/jardelkuhnen/odontoluna/api/internal/platform/httpx"
 	"github.com/jardelkuhnen/odontoluna/api/internal/platform/logging"
+	"github.com/jardelkuhnen/odontoluna/api/internal/rooms"
 	"github.com/jardelkuhnen/odontoluna/api/internal/users"
 )
 
@@ -32,6 +33,7 @@ type deps struct {
 	auth     *authhttp.Handler
 	users    *users.Handler
 	patients *patients.Handler
+	rooms    *rooms.Handler
 }
 
 func routes(cfg config.Config, logger *slog.Logger, d deps) http.Handler {
@@ -59,6 +61,7 @@ func routes(cfg config.Config, logger *slog.Logger, d deps) http.Handler {
 			r.Mount("/users", users.Routes(d.users))
 			r.Get("/professionals", d.users.Professionals)
 			r.Mount("/patients", patients.Routes(d.patients))
+			r.Mount("/rooms", rooms.Routes(d.rooms))
 		})
 	})
 	return r
