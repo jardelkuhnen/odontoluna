@@ -1,0 +1,122 @@
+@import "tailwindcss";
+@import "@nuxt/ui";
+@import "@fontsource-variable/inter";
+@import "./tokens.css";
+@import "./typography.css";
+
+@theme static {
+  --font-sans: 'Inter Variable', 'Inter', -apple-system, system-ui, 'Segoe UI', Helvetica, Arial, sans-serif;
+}
+
+/* ============================================================================
+   Base
+   ============================================================================ */
+
+html {
+  background-color: var(--color-canvas);
+  color: var(--color-text);
+  font-feature-settings: "cv11", "ss01", "tnum";
+  text-rendering: optimizeLegibility;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+body {
+  background-color: var(--color-canvas);
+  color: var(--color-text);
+}
+
+/* Reduced motion — honor system setting */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    transition-duration: 0.01ms !important;
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+body {
+  font-size: var(--density-body-size, 14px);
+}
+
+/* ============================================================================
+   Utilities — token-backed surface & text classes
+   ============================================================================ */
+
+@layer utilities {
+  .bg-canvas { background-color: var(--color-canvas); }
+  .bg-surface { background-color: var(--color-surface); }
+  .bg-surface-muted { background-color: var(--color-surface-muted); }
+  .bg-surface-sunken { background-color: var(--color-surface-sunken); }
+
+  .text-default { color: var(--color-text); }
+  .text-muted { color: var(--color-text-muted); }
+  .text-subtle { color: var(--color-text-subtle); }
+  .text-disabled { color: var(--color-text-disabled); }
+
+  .border-subtle { border-color: var(--color-border-subtle); }
+  .border-default { border-color: var(--color-border); }
+  .border-strong { border-color: var(--color-border-strong); }
+
+  .ring-subtle { --tw-ring-color: var(--color-border-subtle); }
+  .ring-default { --tw-ring-color: var(--color-border); }
+
+  .shadow-token-xs { box-shadow: var(--shadow-xs); }
+  .shadow-token-sm { box-shadow: var(--shadow-sm); }
+  .shadow-token-md { box-shadow: var(--shadow-md); }
+  .shadow-token-lg { box-shadow: var(--shadow-lg); }
+
+  .icon-density {
+    width: var(--density-icon-size, 18px);
+    height: var(--density-icon-size, 18px);
+  }
+
+  .rounded-token-xs { border-radius: var(--radius-xs); }
+  .rounded-token-sm { border-radius: var(--radius-sm); }
+  .rounded-token-md { border-radius: var(--radius-md); }
+  .rounded-token-lg { border-radius: var(--radius-lg); }
+  .rounded-token-xl { border-radius: var(--radius-xl); }
+  .rounded-token-pill { border-radius: var(--radius-pill); }
+
+  /* Semantic alert surface anatomy (DESIGN §2.4) — soft bg + text */
+  .alert-surface-danger {
+    background-color: var(--color-danger-soft);
+    color: var(--color-danger-text);
+    border-left: 3px solid var(--color-danger-accent);
+  }
+  .alert-surface-warning {
+    background-color: var(--color-warning-soft);
+    color: var(--color-warning-text);
+    border-left: 3px solid var(--color-warning-accent);
+  }
+  .alert-surface-info {
+    background-color: var(--color-info-soft);
+    color: var(--color-info-text);
+    border-left: 3px solid var(--color-info-accent);
+  }
+  .alert-surface-success {
+    background-color: var(--color-success-soft);
+    color: var(--color-success-text);
+    border-left: 3px solid var(--color-success-accent);
+  }
+  .alert-surface-primary {
+    background-color: var(--color-primary-soft);
+    color: var(--color-primary-soft-text);
+    border-left: 3px solid var(--color-primary);
+  }
+
+  /* Alert "critical" modifier — 1 px outer border in accent (DESIGN §7.1) */
+  .alert-critical-danger { outline: 1px solid var(--color-danger-accent); }
+  .alert-critical-warning { outline: 1px solid var(--color-warning-accent); }
+}
+
+/* Ensure select/dropdown content appears above other elements */
+[data-reka-select-content],
+[data-radix-select-content],
+[data-reka-popper-content-wrapper],
+[data-radix-popper-content-wrapper] {
+  z-index: 9999 !important;
+}

@@ -1,0 +1,59 @@
+//go:build integration
+
+package seed_test
+
+import (
+	"context"
+	"testing"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+
+	"github.com/jardelkuhnen/odontoluna/api/cmd/cli/seed"
+	"github.com/jardelkuhnen/odontoluna/api/internal/authhttp"
+	"github.com/jardelkuhnen/odontoluna/api/internal/db"
+	"github.com/jardelkuhnen/odontoluna/api/internal/platform/auth"
+	"github.com/jardelkuhnen/odontoluna/api/internal/platform/testutil"
+	"github.com/jardelkuhnen/odontoluna/api/internal/users"
+)
+
+func TestDemoIdempotentAndLogin(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	pool := testutil.NewDB(t)
+
+	first, err := seed.Demo(ctx, pool)
+	require.NoError(t, err)
+	second, err := seed.Demo(ctx, pool)
+	require.NoError(t, err)
+	assert.Equal(t, first, second)
+
+	var clinics, members int
+	require.NoError(t, pool.QueryRow(ctx, "select count(*) from clinics").Scan(&clinics))
+	require.NoError(t, pool.QueryRow(ctx, "select count(*) from users where clinic_id = $1", first).Scan(&members))
+	assert.Equal(t, 1, clinics)
+	assert.Equal(t, 3, members)
+
+	c, err := db.New(pool).GetClinic(ctx, first)
+	require.NoError(t, err)
+	assert.Equal(t, "São Paulo", *c.City)
+	assert.Equal(t, "America/Sao_Paulo", c.Timezone)
+
+	q := db.New(pool)
+	svc := authhttp.NewService(pool, authhttp.NewRepository(q),
+		users.NewService(pool, users.NewRepository(q)), auth.NewJWT([]byte(testutil.JWTSecret)))
+	for email, role := range map[string]auth.Role{
+		"admin@demo.odontoluna.dev":    auth.Admin,
+		"dentista@demo.odontoluna.dev": auth.Dentist,
+		"recepcao@demo.odontoluna.dev": auth.Reception,
+	} {
+		s, err := svc.Login(ctx, email, seed.Password)
+		require.NoError(t, err, email)
+		assert.Equal(t, role, s.User.Role, email)
+		assert.Equal(t, first, s.User.ClinicID, email)
+
+		u, err := q.GetUserByEmail(ctx, email)
+		require.NoError(t, err)
+		assert.NotNil(t, u.EmailVerifiedAt, email)
+	}
+}

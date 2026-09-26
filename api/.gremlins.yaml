@@ -1,0 +1,8 @@
+# Teste de mutação (AGENTS.md §11, ADR 0002). Os limites ficam aqui porque a
+# flag --threshold-efficacy não tem efeito no gremlins v0.6.0.
+unleash:
+  threshold:
+    # O gremlins reprova com eficácia <= limite; 79.99 aprova a partir de 80%.
+    efficacy: 79.99
+  # Com o padrão, os mutantes estouram o tempo só compilando os testes.
+  timeout-coefficient: 20

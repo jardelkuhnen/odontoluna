@@ -5,8 +5,12 @@ export
 # Mesmas versões da CI (.github/workflows/ci.yml).
 SQLC_VERSION          := v1.29.0
 GOLANGCI_LINT_VERSION := v2.14.0
+GREMLINS_VERSION      := v0.6.0
 
-.PHONY: run build test lint migrate sqlc seed tools
+# Base do teste de mutação; a CI passa origin/<base do PR>.
+MUTATION_BASE ?= main
+
+.PHONY: run build test test-unit mutation lint migrate sqlc seed tools
 
 run:
 	go run ./cmd/api
@@ -15,8 +19,29 @@ run:
 build:
 	go build -o bin/ ./cmd/...
 
+# Unidade + integração (Postgres real via testcontainers; precisa de Docker).
 test:
+	go test -tags integration ./...
+
+# Só unidade, sem banco: base do teste de mutação.
+test-unit:
 	go test ./...
+
+# Mutação no código alterado desde MUTATION_BASE (limites em .gremlins.yaml).
+# O gremlins compara caminhos relativos ao módulo; diff.relative faz o git
+# diff, rodado de dentro de api/, sair sem o prefixo api/.
+# Sem nenhum mutante coberto por teste de unidade (mudança só em SQL,
+# repository, seed) o gremlins calcula eficácia 0% e reprova; pelo ADR 0002
+# mutante não coberto não conta, então esse caso passa.
+mutation:
+	@log=$$(mktemp); \
+	GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=diff.relative GIT_CONFIG_VALUE_0=true \
+		gremlins unleash --config .gremlins.yaml --diff $(MUTATION_BASE) . >$$log 2>&1; \
+	status=$$?; cat $$log; \
+	if [ $$status -eq 10 ] && grep -q 'Killed: 0, Lived: 0,' $$log; then \
+		echo "mutation: nenhum mutante coberto por teste de unidade no código alterado"; status=0; \
+	fi; \
+	rm -f $$log; exit $$status
 
 lint:
 	golangci-lint run ./...
@@ -24,14 +49,14 @@ lint:
 migrate:
 	go run ./cmd/cli migrate up
 
-# Sem queries o sqlc falha; até a primeira (T-03) não há o que gerar.
 sqlc:
-	@if ls db/queries/*.sql >/dev/null 2>&1; then sqlc generate; else echo "sqlc: nenhuma query em db/queries"; fi
+	sqlc generate
 
 seed:
 	go run ./cmd/cli seed demo
 
-# Instala sqlc e golangci-lint em $(go env GOPATH)/bin.
+# Instala sqlc, golangci-lint e gremlins em $(go env GOPATH)/bin.
 tools:
 	go install github.com/sqlc-dev/sqlc/cmd/sqlc@$(SQLC_VERSION)
 	go install github.com/golangci/golangci-lint/v2/cmd/golangci-lint@$(GOLANGCI_LINT_VERSION)
+	go install github.com/go-gremlins/gremlins/cmd/gremlins@$(GREMLINS_VERSION)

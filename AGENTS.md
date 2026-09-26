@@ -254,8 +254,9 @@ o pior bug possível no produto.
   (`"total_cents": 150000`). Nunca `float`.
 - **Datas:** instantes em RFC 3339 UTC (`created_at`); datas sem hora em
   `YYYY-MM-DD` (`birth_date`). Exibição no fuso `America/Sao_Paulo`.
-- **Documentos:** CPF, CNPJ e CEP guardados só com dígitos; formatação no
-  frontend.
+- **Documentos:** CPF, CNPJ e CEP guardados sem pontuação (normalizados por
+  `platform/br`); formatação no frontend. CPF e CEP só têm dígitos; o CNPJ
+  pode ser alfanumérico (IN RFB 2.229/2024), guardado em maiúsculas.
 - IDs: UUID.
 
 ---

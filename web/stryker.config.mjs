@@ -1,0 +1,19 @@
+// @ts-check
+// Teste de mutação (AGENTS.md §11, docs/adr/0002-testes-de-mutacao.md).
+/** @type {import('@stryker-mutator/api/core').PartialStrykerOptions} */
+export default {
+  testRunner: 'vitest',
+  plugins: ['@stryker-mutator/vitest-runner'],
+  // O sandbox não copia o .nuxt/ (ignorado pelo git); gera de novo lá dentro.
+  buildCommand: 'npx nuxt prepare',
+  // Os testes importam pelo alias `~` do Nuxt, que o `related` não resolve.
+  vitest: { related: false },
+  mutate: [
+    'app/utils/**/*.ts',
+    'app/composables/**/*.ts'
+  ],
+  incremental: true,
+  incrementalFile: 'reports/stryker-incremental.json',
+  reporters: ['clear-text', 'progress'],
+  thresholds: { high: 90, low: 80, break: 80 }
+}
