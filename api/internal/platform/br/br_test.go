@@ -26,6 +26,21 @@ func runNormalize(t *testing.T, fn func(string) (string, bool), tests []normaliz
 	}
 }
 
+func TestDigits(t *testing.T) {
+	t.Parallel()
+	runNormalize(t, Digits, []normalizeCase{
+		{"529.982.247-25", "52998224725", true},
+		{"(11) 98765-4321", "11987654321", true},
+		{"+55 11 3456", "55113456", true},
+		{"123", "123", true},
+		{"maria", "", false},
+		{"maria 123", "", false},
+		{"12a", "", false},
+		{"", "", false},
+		{" - ", "", false},
+	})
+}
+
 func TestNormalizeCPF(t *testing.T) {
 	t.Parallel()
 	runNormalize(t, NormalizeCPF, []normalizeCase{

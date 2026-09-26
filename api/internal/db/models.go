@@ -31,6 +31,30 @@ type Clinic struct {
 	UpdatedAt      time.Time
 }
 
+type Patient struct {
+	ID         uuid.UUID
+	ClinicID   uuid.UUID
+	FullName   string
+	SocialName *string
+	Cpf        *string
+	BirthDate  *time.Time
+	Sex        *string
+	Phone      *string
+	Whatsapp   *string
+	Email      *string
+	ZipCode    *string
+	Street     *string
+	Number     *string
+	Complement *string
+	District   *string
+	City       *string
+	State      *string
+	Notes      *string
+	ArchivedAt *time.Time
+	CreatedAt  time.Time
+	UpdatedAt  time.Time
+}
+
 type RefreshToken struct {
 	ID        uuid.UUID
 	UserID    uuid.UUID

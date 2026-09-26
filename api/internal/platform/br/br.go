@@ -10,6 +10,13 @@ import "strings"
 // caractere fica, para a validação recusar o valor.
 var stripSeparators = strings.NewReplacer(".", "", "-", "", "/", "", " ", "", "(", "", ")", "", "+", "").Replace
 
+// Digits tira a pontuação de máscara e diz se sobraram só dígitos (ex.: o
+// termo de busca "529.982.247-25" ou "(11) 98765-4321").
+func Digits(s string) (string, bool) {
+	d := stripSeparators(s)
+	return d, isDigits(d)
+}
+
 func isDigits(s string) bool {
 	for _, c := range s {
 		if c < '0' || c > '9' {
