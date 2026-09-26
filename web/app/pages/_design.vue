@@ -6,6 +6,8 @@ if (!import.meta.dev) {
   throw createError({ statusCode: 404, statusMessage: 'Página não encontrada', fatal: true })
 }
 
+definePageMeta({ public: true })
+
 useSeoMeta({ title: 'Design system · OdontoLuna' })
 
 const roles: SemanticRole[] = ['primary', 'success', 'info', 'warning', 'danger', 'neutral']
