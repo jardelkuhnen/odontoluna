@@ -10,6 +10,7 @@ import (
 	"github.com/go-chi/chi/v5/middleware"
 
 	"github.com/jardelkuhnen/odontoluna/api/internal/authhttp"
+	"github.com/jardelkuhnen/odontoluna/api/internal/clinics"
 	"github.com/jardelkuhnen/odontoluna/api/internal/patients"
 	"github.com/jardelkuhnen/odontoluna/api/internal/platform/auth"
 	"github.com/jardelkuhnen/odontoluna/api/internal/platform/config"
@@ -32,6 +33,7 @@ type deps struct {
 	ping     func(context.Context) error
 	jwt      *auth.JWT
 	auth     *authhttp.Handler
+	clinics  *clinics.Handler
 	users    *users.Handler
 	patients *patients.Handler
 	rooms    *rooms.Handler
@@ -64,6 +66,7 @@ func routes(cfg config.Config, logger *slog.Logger, d deps) http.Handler {
 			r.Use(auth.Authenticate(d.jwt))
 			r.Get("/me", d.auth.Me)
 			// Um r.Mount por domínio.
+			r.Mount("/clinic", clinics.Routes(d.clinics))
 			r.Mount("/users", users.Routes(d.users))
 			r.Get("/professionals", d.users.Professionals)
 			r.Mount("/patients", patients.Routes(d.patients))

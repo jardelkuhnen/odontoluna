@@ -110,3 +110,76 @@ func (q *Queries) GetClinic(ctx context.Context, clinicID uuid.UUID) (Clinic, er
 	)
 	return i, err
 }
+
+const updateClinic = `-- name: UpdateClinic :one
+update clinics set
+  legal_name = $1, trade_name = $2, document_type = $3,
+  document = $4, cro_responsible = $5, email = $6, phone = $7,
+  zip_code = $8, street = $9, number = $10, complement = $11,
+  district = $12, city = $13, state = $14, timezone = $15,
+  updated_at = now()
+where id = $16
+returning id, legal_name, trade_name, document_type, document, cro_responsible, email, phone, zip_code, street, number, complement, district, city, state, timezone, created_at, updated_at
+`
+
+type UpdateClinicParams struct {
+	LegalName      *string
+	TradeName      string
+	DocumentType   string
+	Document       string
+	CroResponsible *string
+	Email          *string
+	Phone          *string
+	ZipCode        *string
+	Street         *string
+	Number         *string
+	Complement     *string
+	District       *string
+	City           *string
+	State          *string
+	Timezone       string
+	ClinicID       uuid.UUID
+}
+
+func (q *Queries) UpdateClinic(ctx context.Context, arg UpdateClinicParams) (Clinic, error) {
+	row := q.db.QueryRow(ctx, updateClinic,
+		arg.LegalName,
+		arg.TradeName,
+		arg.DocumentType,
+		arg.Document,
+		arg.CroResponsible,
+		arg.Email,
+		arg.Phone,
+		arg.ZipCode,
+		arg.Street,
+		arg.Number,
+		arg.Complement,
+		arg.District,
+		arg.City,
+		arg.State,
+		arg.Timezone,
+		arg.ClinicID,
+	)
+	var i Clinic
+	err := row.Scan(
+		&i.ID,
+		&i.LegalName,
+		&i.TradeName,
+		&i.DocumentType,
+		&i.Document,
+		&i.CroResponsible,
+		&i.Email,
+		&i.Phone,
+		&i.ZipCode,
+		&i.Street,
+		&i.Number,
+		&i.Complement,
+		&i.District,
+		&i.City,
+		&i.State,
+		&i.Timezone,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+	)
+	return i, err
+}
