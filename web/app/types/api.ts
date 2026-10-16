@@ -57,3 +57,38 @@ export interface Me {
   user: User
   clinic: Clinic
 }
+
+// patients
+
+export type Sex = 'female' | 'male' | 'other'
+
+/** `data` de GET/POST/PUT /patients. Documentos e telefones sem pontuação. */
+export interface Patient {
+  id: string
+  full_name: string
+  social_name: string | null
+  cpf: string | null
+  /** YYYY-MM-DD */
+  birth_date: string | null
+  sex: Sex | null
+  phone: string | null
+  whatsapp: string | null
+  email: string | null
+  zip_code: string | null
+  street: string | null
+  number: string | null
+  complement: string | null
+  district: string | null
+  city: string | null
+  state: string | null
+  notes: string | null
+  archived_at: string | null
+  created_at: string
+  updated_at: string
+}
+
+/** Corpo de POST e PUT /patients. Documentos e telefones com ou sem máscara. */
+export type PatientInput = Pick<Patient,
+  'full_name' | 'social_name' | 'cpf' | 'birth_date' | 'sex' | 'phone' | 'whatsapp'
+  | 'email' | 'zip_code' | 'street' | 'number' | 'complement' | 'district' | 'city'
+  | 'state' | 'notes'>
