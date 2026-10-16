@@ -307,7 +307,10 @@ Testes de unidade não substituem esta verificação.
    ambiente (`TEST_EMAIL`, `TEST_PASSWORD`), nunca fixo no script.
 3. Em cada tela alterada, conferir: carrega sem erro no console, mostra os
    dados esperados, a ação principal funciona (salvar, filtrar, mudar
-   estado) e menus e botões respeitam o papel.
+   estado) e menus e botões respeitam o papel. Depois de cada `goto`,
+   esperar `page.waitForLoadState('networkidle')` antes de interagir: sem
+   isso, o clique chega antes da hidratação do Nuxt e o formulário não é
+   tratado pelo app.
 4. Capturar a tela em desktop (1440×900) e celular (390×844).
 5. Scripts e capturas ficam fora do repositório (em `/tmp`, como manda a
    skill).
