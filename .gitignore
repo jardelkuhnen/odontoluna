@@ -23,3 +23,7 @@ web/.data/
 web/dist/
 web/playwright-report/
 web/test-results/
+
+# Skill playwright-skill (dependências e scripts temporários gerados ao rodar)
+.claude/skills/playwright-skill/package-lock.json
+.claude/skills/playwright-skill/.temp-execution-*.js
