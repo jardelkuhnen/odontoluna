@@ -1,13 +1,12 @@
-# DentalPin Design System
+# OdontoLuna Design System
 
-This document is the **single source of truth** for visual design in DentalPin. It defines tokens, components and patterns that any contributor (human or agent) must follow when adding or modifying UI.
+This document is the **single source of truth** for visual design in OdontoLuna. It defines tokens, components and patterns that any contributor (human or agent) must follow when adding or modifying UI. It was copied from the DentalPin design system and adapted.
 
-DentalPin is clinical software used by dentists, hygienists, assistants and receptionists for **8+ hour shifts**. The design system optimises for **calm, legibility and clinical safety** in that order. Aesthetics serve those goals — they never override them.
+OdontoLuna is clinical software used by dentists, assistants and receptionists for **8+ hour shifts**. The design system optimises for **calm, legibility and clinical safety** in that order. Aesthetics serve those goals — they never override them.
 
 > **Companion docs**
-> - Implementation plan: `docs/technical/ui-redesign-calm.md`
-> - Module / feature UX briefs: `docs/features/*.md`
-> - Module / feature tech plans: `docs/technical/*.md`
+> - Project conventions (frontend §10): `AGENTS.md`
+> - Feature inventory: `docs/features.md`
 
 ---
 
@@ -221,7 +220,7 @@ Two global modes, persisted in `localStorage` as `ui:density = comfortable | com
 
 ## 6. Components
 
-Components in DentalPin are built on **Nuxt UI 4** (Radix Vue under the hood). Customisation happens centrally via `app.config.ts`, not per-call.
+Components in OdontoLuna are built on **Nuxt UI 4** (Radix Vue under the hood). Customisation happens centrally via `app.config.ts`, not per-call.
 
 ### 6.1 Buttons (`UButton`)
 
@@ -408,14 +407,14 @@ Non-negotiable:
 
 ### 10.1 Files
 
-- `frontend/app/assets/css/main.css` — token definitions (`:root` + `.dark`), font loading, base resets.
-- `frontend/app/assets/css/typography.css` — typography utilities (`.text-display`, `.text-h1`, …) and `font-feature-settings`.
-- `frontend/app/app.config.ts` — Nuxt UI theme: `primary: 'sky'`, `neutral: 'stone'`, component slot overrides.
-- `frontend/nuxt.config.ts` — register `@fontsource-variable/inter`.
-- `frontend/app/composables/useDensity.ts` — density toggle + persistence.
-- `frontend/app/components/shared/DensityToggle.vue` — UI control in header.
-- `frontend/app/components/shared/PageHeader.vue` — standard page header.
-- `frontend/app/components/shared/EmptyState.vue` — standard empty state.
+- `web/app/assets/css/tokens.css` — token definitions (`:root` + `.dark`).
+- `web/app/assets/css/main.css` — imports Tailwind, Nuxt UI, `@fontsource-variable/inter`, tokens and typography; base resets.
+- `web/app/assets/css/typography.css` — typography utilities (`.text-display`, `.text-h1`, …) and `font-feature-settings`.
+- `web/app/app.config.ts` — Nuxt UI theme: `primary: 'sky'`, `neutral: 'stone'`, component slot overrides.
+- `web/app/composables/useDensity.ts` — density toggle + persistence.
+- `web/app/components/ui/DensityToggle.vue` — UI control in header.
+- `web/app/components/ui/PageHeader.vue` — standard page header.
+- `web/app/components/ui/EmptyState.vue` — standard empty state.
 
 ### 10.2 Nuxt UI configuration
 
