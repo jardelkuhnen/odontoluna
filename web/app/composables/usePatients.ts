@@ -43,9 +43,20 @@ export function patientAge(birthDate: string | null, today: string): number | nu
   return years < 0 ? null : years
 }
 
-/** Link do WhatsApp para um telefone brasileiro guardado só com dígitos. */
+/** Telefone com o código do país (`5511987654321`, como a API guarda). */
+function withCountryCode(phone: string): string {
+  const digits = phone.replace(/\D/g, '')
+  return digits.length <= 11 ? `55${digits}` : digits
+}
+
+/** Link do WhatsApp para um telefone brasileiro. */
 export function whatsappUrl(phone: string): string {
-  return `https://wa.me/55${phone.replace(/\D/g, '')}`
+  return `https://wa.me/${withCountryCode(phone)}`
+}
+
+/** Link para ligar (`tel:+5511987654321`). */
+export function telUrl(phone: string): string {
+  return `tel:+${withCountryCode(phone)}`
 }
 
 /** Endereço em linhas: logradouro, bairro, cidade/UF e CEP. */

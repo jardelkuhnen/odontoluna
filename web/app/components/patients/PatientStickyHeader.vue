@@ -100,7 +100,7 @@ const actionItems = computed(() => [
             :text="formatPhone(patient.phone)"
           >
             <a
-              :href="`tel:+55${patient.phone}`"
+              :href="telUrl(patient.phone)"
               class="inline-flex items-center justify-center w-7 h-7 rounded-token-sm text-primary-accent hover:bg-surface-muted transition-colors"
               :aria-label="`Telefone: ${formatPhone(patient.phone)}`"
             >

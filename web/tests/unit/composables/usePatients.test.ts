@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import {
   emptyPatientForm, formToPatientInput, parsePatientListQuery, patientAddressLines, patientAge,
-  patientDisplayName, patientInitials, patientListRouteQuery, patientToForm, todayInSaoPaulo,
+  patientDisplayName, patientInitials, patientListRouteQuery, patientToForm, telUrl, todayInSaoPaulo,
   whatsappUrl
 } from '~/composables/usePatients'
 import type { Patient } from '~/types/api'
@@ -55,7 +55,11 @@ describe('patientAge', () => {
     ['2027-01-01', '2026-03-12', null], // futuro
     [null, '2026-03-12', null],
     ['12/03/1988', '2026-03-12', null],
-    ['1988-03-12', 'hoje', null]
+    ['1988-03-12', 'hoje', null],
+    ['x1988-03-12', '2026-03-12', null],
+    ['1988-03-12x', '2026-03-12', null],
+    ['1988-03-12', 'x2026-03-12', null],
+    ['1988-03-12', '2026-03-12x', null]
   ])('%s em %s → %s', (birth, today, expected) => {
     expect(patientAge(birth, today)).toBe(expected)
   })
@@ -64,9 +68,20 @@ describe('patientAge', () => {
 describe('whatsappUrl', () => {
   it.each([
     ['11987654321', 'https://wa.me/5511987654321'],
-    ['(11) 98765-4321', 'https://wa.me/5511987654321']
+    ['(11) 98765-4321', 'https://wa.me/5511987654321'],
+    ['5511987654321', 'https://wa.me/5511987654321'],
+    ['551134567890', 'https://wa.me/551134567890']
   ])('%s → %s', (phone, expected) => {
     expect(whatsappUrl(phone)).toBe(expected)
+  })
+})
+
+describe('telUrl', () => {
+  it.each([
+    ['1134567890', 'tel:+551134567890'],
+    ['5511987654321', 'tel:+5511987654321']
+  ])('%s → %s', (phone, expected) => {
+    expect(telUrl(phone)).toBe(expected)
   })
 })
 
@@ -98,7 +113,7 @@ describe('formulário', () => {
   it('patientToForm mascara documentos e troca null por vazio', () => {
     const form = patientToForm({
       ...base, social_name: 'Mia', cpf: '52998224725', birth_date: '1988-03-12', sex: 'female',
-      phone: '1134567890', whatsapp: '11987654321', email: 'mia@ex.com', zip_code: '01310100',
+      phone: '551134567890', whatsapp: '5511987654321', email: 'mia@ex.com', zip_code: '01310100',
       street: 'Rua A', number: '1', complement: 'casa', district: 'Centro', city: 'SP', state: 'SP',
       notes: 'alergia'
     })

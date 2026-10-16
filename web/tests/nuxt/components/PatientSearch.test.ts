@@ -10,7 +10,7 @@ mockNuxtImport('$fetch', () => fetchMock)
 
 const maria = {
   id: 'p1', full_name: 'Maria da Silva', social_name: 'Mia', cpf: '52998224725', phone: null,
-  whatsapp: '11987654321', email: null
+  whatsapp: '5511987654321', email: null
 } as Patient
 
 const debounce = () => new Promise(resolve => setTimeout(resolve, 350))

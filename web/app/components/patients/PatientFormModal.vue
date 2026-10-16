@@ -357,6 +357,7 @@ async function save() {
             <UButton
               type="submit"
               form="patient-form"
+              color="primary"
               :loading="isSubmitting"
             >
               Salvar

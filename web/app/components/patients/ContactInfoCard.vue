@@ -51,7 +51,7 @@ const address = computed(() => patientAddressLines(props.patient))
         label="Telefone"
         :value="formatPhone(patient.phone)"
         :copy-value="patient.phone"
-        :href="patient.phone ? `tel:+55${patient.phone}` : undefined"
+        :href="patient.phone ? telUrl(patient.phone) : undefined"
       />
       <CopyableField
         icon="i-lucide-message-circle"

@@ -286,7 +286,7 @@ function navClass(to: string): string {
         </div>
       </header>
 
-      <main class="flex-1 p-3 sm:p-4 md:p-6 min-w-0 overflow-x-hidden">
+      <main class="flex-1 p-3 sm:p-4 md:p-6 min-w-0 overflow-x-clip">
         <slot />
       </main>
     </div>
