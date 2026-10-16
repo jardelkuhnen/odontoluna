@@ -293,6 +293,26 @@ o pior bug possível no produto.
 - Formatação sempre por `app/utils/format.ts`: `formatMoney(cents)`,
   `formatCPF`, `formatPhone`, `formatDate`.
 
+### Verificação no navegador (obrigatória)
+
+Toda mudança que altera tela (`web/app/pages`, `components`, `layouts`,
+`middleware`, `assets/css`, `app.config.ts`) é verificada no navegador com a
+skill `playwright-skill` (`.claude/skills/playwright-skill/`) antes do PR.
+Testes de unidade não substituem esta verificação.
+
+1. Subir o ambiente (`docker compose up -d`, `make -C api migrate seed`) e
+   usar `TARGET_URL=http://localhost:3000` (o app web; a API em `:8080` não
+   é alvo).
+2. Entrar com o login de demonstração (§12) passado por variável de
+   ambiente (`TEST_EMAIL`, `TEST_PASSWORD`), nunca fixo no script.
+3. Em cada tela alterada, conferir: carrega sem erro no console, mostra os
+   dados esperados, a ação principal funciona (salvar, filtrar, mudar
+   estado) e menus e botões respeitam o papel.
+4. Capturar a tela em desktop (1440×900) e celular (390×844).
+5. Scripts e capturas ficam fora do repositório (em `/tmp`, como manda a
+   skill).
+6. No PR, em "Como testar", listar as telas verificadas e o resultado.
+
 ### Design system
 
 Copiado do DentalPin (tokens, `app.config.ts`, componentes base) para
@@ -399,6 +419,8 @@ Login de demonstração: `admin@demo.odontoluna.dev` / `demo1234`.
 - [ ] Migração com `Down` funcional; `make sqlc` rodado.
 - [ ] Tela nova usa o design system e foi comparada (captura Playwright) com
       a tela equivalente do DentalPin.
+- [ ] Tela alterada verificada no navegador com a skill `playwright-skill`
+      (§10).
 - [ ] Seed de demo atualizado quando a entrega cria dados novos.
 - [ ] Código vindo do DentalPin adaptado às convenções deste arquivo (§2).
 - [ ] Commits no padrão Conventional Commits (§16).
