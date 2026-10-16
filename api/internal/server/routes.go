@@ -15,6 +15,7 @@ import (
 	"github.com/jardelkuhnen/odontoluna/api/internal/platform/config"
 	"github.com/jardelkuhnen/odontoluna/api/internal/platform/httpx"
 	"github.com/jardelkuhnen/odontoluna/api/internal/platform/logging"
+	"github.com/jardelkuhnen/odontoluna/api/internal/procedures"
 	"github.com/jardelkuhnen/odontoluna/api/internal/rooms"
 	"github.com/jardelkuhnen/odontoluna/api/internal/signup"
 	"github.com/jardelkuhnen/odontoluna/api/internal/users"
@@ -29,13 +30,14 @@ var errUnavailable = &httpx.Error{Status: http.StatusServiceUnavailable, Code: "
 
 // deps são os handlers de cada domínio, montados em server.New.
 type deps struct {
-	ping     func(context.Context) error
-	jwt      *auth.JWT
-	auth     *authhttp.Handler
-	users    *users.Handler
-	patients *patients.Handler
-	rooms    *rooms.Handler
-	signup   *signup.Handler
+	ping       func(context.Context) error
+	jwt        *auth.JWT
+	auth       *authhttp.Handler
+	users      *users.Handler
+	patients   *patients.Handler
+	rooms      *rooms.Handler
+	procedures *procedures.Handler
+	signup     *signup.Handler
 }
 
 func routes(cfg config.Config, logger *slog.Logger, d deps) http.Handler {
@@ -68,6 +70,8 @@ func routes(cfg config.Config, logger *slog.Logger, d deps) http.Handler {
 			r.Get("/professionals", d.users.Professionals)
 			r.Mount("/patients", patients.Routes(d.patients))
 			r.Mount("/rooms", rooms.Routes(d.rooms))
+			r.Mount("/procedure-categories", procedures.CategoryRoutes(d.procedures))
+			r.Mount("/procedures", procedures.Routes(d.procedures))
 		})
 	})
 	return r

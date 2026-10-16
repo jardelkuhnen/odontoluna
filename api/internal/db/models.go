@@ -55,6 +55,30 @@ type Patient struct {
 	UpdatedAt  time.Time
 }
 
+type Procedure struct {
+	ID              uuid.UUID
+	ClinicID        uuid.UUID
+	CategoryID      uuid.UUID
+	Code            *string
+	Name            string
+	Description     *string
+	PriceCents      int64
+	DurationMinutes int32
+	ArchivedAt      *time.Time
+	CreatedAt       time.Time
+	UpdatedAt       time.Time
+}
+
+type ProcedureCategory struct {
+	ID         uuid.UUID
+	ClinicID   uuid.UUID
+	Name       string
+	Position   int32
+	ArchivedAt *time.Time
+	CreatedAt  time.Time
+	UpdatedAt  time.Time
+}
+
 type RefreshToken struct {
 	ID        uuid.UUID
 	UserID    uuid.UUID
