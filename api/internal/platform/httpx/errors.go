@@ -44,6 +44,12 @@ func Unauthorized(code, message string) *Error {
 	return &Error{Status: http.StatusUnauthorized, Code: code, Message: message}
 }
 
+// Unprocessable cria um erro 422 com código próprio, para pedido bem
+// formado que não pode ser atendido (ex.: "token_expired").
+func Unprocessable(code, message string) *Error {
+	return &Error{Status: http.StatusUnprocessableEntity, Code: code, Message: message}
+}
+
 // ValidationError cria um erro 422 com a mensagem de cada campo, chaveado
 // pelo nome JSON (ex.: {"cpf": "CPF inválido"}).
 func ValidationError(fields map[string]string) *Error {

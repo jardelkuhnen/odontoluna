@@ -16,6 +16,14 @@ type Config struct {
 	// AppURL é a origem do frontend, a única liberada no CORS.
 	AppURL    string `env:"APP_URL" envDefault:"http://localhost:3000"`
 	JWTSecret string `env:"JWT_SECRET,required,notEmpty"`
+
+	// SMTP de saída dos e-mails; o padrão é o mailpit local. Sem usuário,
+	// envia sem autenticação.
+	SMTPHost     string `env:"SMTP_HOST" envDefault:"localhost"`
+	SMTPPort     int    `env:"SMTP_PORT" envDefault:"1025"`
+	SMTPUsername string `env:"SMTP_USERNAME"`
+	SMTPPassword string `env:"SMTP_PASSWORD"`
+	MailFrom     string `env:"MAIL_FROM" envDefault:"OdontoLuna <nao-responda@odontoluna.dev>"`
 }
 
 // Load falha se faltar variável obrigatória; a API não sobe sem ela.

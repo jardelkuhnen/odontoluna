@@ -12,6 +12,7 @@ import (
 
 	"github.com/jardelkuhnen/odontoluna/api/internal/platform/config"
 	"github.com/jardelkuhnen/odontoluna/api/internal/platform/logging"
+	"github.com/jardelkuhnen/odontoluna/api/internal/platform/mail"
 	"github.com/jardelkuhnen/odontoluna/api/internal/platform/testutil"
 )
 
@@ -21,7 +22,7 @@ func TestHealthzWithDatabase(t *testing.T) {
 	pool := testutil.NewDB(t)
 
 	w := httptest.NewRecorder()
-	New(config.Config{AppURL: appURL}, logging.New(io.Discard), pool).
+	New(config.Config{AppURL: appURL}, logging.New(io.Discard), pool, &mail.FakeSender{}).
 		ServeHTTP(w, httptest.NewRequest("GET", "/healthz", nil))
 
 	assert.Equal(t, http.StatusOK, w.Code)

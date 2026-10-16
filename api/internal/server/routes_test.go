@@ -13,6 +13,7 @@ import (
 	"github.com/jardelkuhnen/odontoluna/api/internal/platform/config"
 	"github.com/jardelkuhnen/odontoluna/api/internal/platform/database"
 	"github.com/jardelkuhnen/odontoluna/api/internal/platform/logging"
+	"github.com/jardelkuhnen/odontoluna/api/internal/platform/mail"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -76,7 +77,7 @@ func TestHealthzWithUnreachableDatabase(t *testing.T) {
 	t.Cleanup(pool.Close)
 
 	cfg := config.Config{AppURL: appURL, JWTSecret: "0123456789abcdef0123456789abcdef"}
-	w := serve(New(cfg, logging.New(io.Discard), pool), httptest.NewRequest("GET", "/healthz", nil))
+	w := serve(New(cfg, logging.New(io.Discard), pool, &mail.FakeSender{}), httptest.NewRequest("GET", "/healthz", nil))
 
 	assert.Equal(t, http.StatusServiceUnavailable, w.Code)
 }

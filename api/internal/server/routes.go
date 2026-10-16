@@ -16,6 +16,7 @@ import (
 	"github.com/jardelkuhnen/odontoluna/api/internal/platform/httpx"
 	"github.com/jardelkuhnen/odontoluna/api/internal/platform/logging"
 	"github.com/jardelkuhnen/odontoluna/api/internal/rooms"
+	"github.com/jardelkuhnen/odontoluna/api/internal/signup"
 	"github.com/jardelkuhnen/odontoluna/api/internal/users"
 )
 
@@ -34,6 +35,7 @@ type deps struct {
 	users    *users.Handler
 	patients *patients.Handler
 	rooms    *rooms.Handler
+	signup   *signup.Handler
 }
 
 func routes(cfg config.Config, logger *slog.Logger, d deps) http.Handler {
@@ -51,7 +53,11 @@ func routes(cfg config.Config, logger *slog.Logger, d deps) http.Handler {
 	r.Get("/healthz", healthz(d.ping))
 
 	r.Route("/api/v1", func(r chi.Router) {
-		r.Mount("/auth", authhttp.Routes(d.auth))
+		// /auth reúne sessão (authhttp) e cadastro (signup); o chi não monta
+		// dois routers no mesmo prefixo.
+		authRoutes := authhttp.Routes(d.auth)
+		authRoutes.Mount("/", signup.Routes(d.signup))
+		r.Mount("/auth", authRoutes)
 
 		// Rotas autenticadas: o clinic_id vem só do token (AGENTS.md §6).
 		r.Group(func(r chi.Router) {
