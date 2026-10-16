@@ -9,6 +9,7 @@ import (
 	"github.com/go-chi/chi/v5"
 	"github.com/go-chi/chi/v5/middleware"
 
+	"github.com/jardelkuhnen/odontoluna/api/internal/appointments"
 	"github.com/jardelkuhnen/odontoluna/api/internal/authhttp"
 	"github.com/jardelkuhnen/odontoluna/api/internal/patients"
 	"github.com/jardelkuhnen/odontoluna/api/internal/platform/auth"
@@ -29,13 +30,14 @@ var errUnavailable = &httpx.Error{Status: http.StatusServiceUnavailable, Code: "
 
 // deps são os handlers de cada domínio, montados em server.New.
 type deps struct {
-	ping     func(context.Context) error
-	jwt      *auth.JWT
-	auth     *authhttp.Handler
-	users    *users.Handler
-	patients *patients.Handler
-	rooms    *rooms.Handler
-	signup   *signup.Handler
+	ping         func(context.Context) error
+	jwt          *auth.JWT
+	auth         *authhttp.Handler
+	users        *users.Handler
+	patients     *patients.Handler
+	rooms        *rooms.Handler
+	signup       *signup.Handler
+	appointments *appointments.Handler
 }
 
 func routes(cfg config.Config, logger *slog.Logger, d deps) http.Handler {
@@ -68,6 +70,8 @@ func routes(cfg config.Config, logger *slog.Logger, d deps) http.Handler {
 			r.Get("/professionals", d.users.Professionals)
 			r.Mount("/patients", patients.Routes(d.patients))
 			r.Mount("/rooms", rooms.Routes(d.rooms))
+			r.Mount("/appointments", appointments.Routes(d.appointments))
+			r.Get("/patients/{id}/appointments", d.appointments.ListByPatient)
 		})
 	})
 	return r

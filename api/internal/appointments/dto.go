@@ -1,0 +1,159 @@
+package appointments
+
+import (
+	"net/url"
+	"time"
+
+	"github.com/google/uuid"
+
+	"github.com/jardelkuhnen/odontoluna/api/internal/platform/httpx"
+)
+
+// scheduleRequest é o corpo de PUT /{id} (mover ou redimensionar).
+// Instantes em RFC 3339.
+type scheduleRequest struct {
+	DentistID string  `json:"dentist_id" validate:"required,uuid"`
+	RoomID    string  `json:"room_id" validate:"required,uuid"`
+	StartsAt  string  `json:"starts_at" validate:"required,datetime=2006-01-02T15:04:05Z07:00"`
+	EndsAt    string  `json:"ends_at" validate:"required,datetime=2006-01-02T15:04:05Z07:00"`
+	Reason    *string `json:"reason" validate:"omitempty,max=500"`
+}
+
+// createRequest é o corpo de POST: o paciente e os campos de scheduleRequest.
+type createRequest struct {
+	PatientID string  `json:"patient_id" validate:"required,uuid"`
+	DentistID string  `json:"dentist_id" validate:"required,uuid"`
+	RoomID    string  `json:"room_id" validate:"required,uuid"`
+	StartsAt  string  `json:"starts_at" validate:"required,datetime=2006-01-02T15:04:05Z07:00"`
+	EndsAt    string  `json:"ends_at" validate:"required,datetime=2006-01-02T15:04:05Z07:00"`
+	Reason    *string `json:"reason" validate:"omitempty,max=500"`
+}
+
+type statusRequest struct {
+	Status string  `json:"status" validate:"required,oneof=scheduled confirmed checked_in in_treatment completed cancelled no_show"`
+	Reason *string `json:"reason" validate:"omitempty,max=500"`
+}
+
+type appointmentResponse struct {
+	ID                 uuid.UUID `json:"id"`
+	PatientID          uuid.UUID `json:"patient_id"`
+	PatientName        string    `json:"patient_name"`
+	DentistID          uuid.UUID `json:"dentist_id"`
+	DentistName        string    `json:"dentist_name"`
+	RoomID             uuid.UUID `json:"room_id"`
+	RoomName           string    `json:"room_name"`
+	StartsAt           time.Time `json:"starts_at"`
+	EndsAt             time.Time `json:"ends_at"`
+	Status             Status    `json:"status"`
+	StatusChangedAt    time.Time `json:"status_changed_at"`
+	Reason             *string   `json:"reason"`
+	CancellationReason *string   `json:"cancellation_reason"`
+	CreatedAt          time.Time `json:"created_at"`
+	UpdatedAt          time.Time `json:"updated_at"`
+}
+
+// conflictResponse é o corpo do 409 de conflito de horário: o envelope de
+// erro (AGENTS.md §8) com a consulta conflitante.
+type conflictResponse struct {
+	Error struct {
+		Code     string              `json:"code"`
+		Message  string              `json:"message"`
+		Conflict appointmentResponse `json:"conflict"`
+	} `json:"error"`
+}
+
+// toSchedule converte o corpo já validado pelo Bind.
+func (r scheduleRequest) toSchedule() Schedule {
+	starts, _ := time.Parse(time.RFC3339, r.StartsAt)
+	ends, _ := time.Parse(time.RFC3339, r.EndsAt)
+	return Schedule{
+		DentistID: uuid.MustParse(r.DentistID), RoomID: uuid.MustParse(r.RoomID),
+		StartsAt: starts, EndsAt: ends, Reason: r.Reason,
+	}
+}
+
+func (r createRequest) toSchedule() Schedule {
+	return scheduleRequest{
+		DentistID: r.DentistID, RoomID: r.RoomID, StartsAt: r.StartsAt, EndsAt: r.EndsAt, Reason: r.Reason,
+	}.toSchedule()
+}
+
+// parseListFilter lê ?from=&to= (obrigatórios, RFC 3339) e os filtros
+// opcionais room_id, dentist_id e patient_id.
+func parseListFilter(q url.Values) (ListFilter, error) {
+	var f ListFilter
+	fields := map[string]string{}
+	parseTime := func(name string, dst *time.Time) {
+		v := q.Get(name)
+		if v == "" {
+			fields[name] = "Campo obrigatório"
+			return
+		}
+		t, err := time.Parse(time.RFC3339, v)
+		if err != nil {
+			fields[name] = "Data inválida"
+			return
+		}
+		*dst = t
+	}
+	parseID := func(name string, dst **uuid.UUID) {
+		v := q.Get(name)
+		if v == "" {
+			return
+		}
+		id, err := uuid.Parse(v)
+		if err != nil {
+			fields[name] = "Identificador inválido"
+			return
+		}
+		*dst = &id
+	}
+	parseTime("from", &f.From)
+	parseTime("to", &f.To)
+	parseID("room_id", &f.RoomID)
+	parseID("dentist_id", &f.DentistID)
+	parseID("patient_id", &f.PatientID)
+	if len(fields) > 0 {
+		return ListFilter{}, httpx.ValidationError(fields)
+	}
+	return f, nil
+}
+
+// parseScope: vazio ou "upcoming" lista as próximas; "past", as anteriores.
+func parseScope(s string) (upcoming bool, err error) {
+	switch s {
+	case "", "upcoming":
+		return true, nil
+	case "past":
+		return false, nil
+	}
+	return false, httpx.ValidationError(map[string]string{"scope": "Deve ser upcoming ou past"})
+}
+
+// toResponse: instantes em UTC (AGENTS.md §8).
+func toResponse(a Appointment) appointmentResponse {
+	return appointmentResponse{
+		ID: a.ID, PatientID: a.PatientID, PatientName: a.PatientName,
+		DentistID: a.DentistID, DentistName: a.DentistName, RoomID: a.RoomID, RoomName: a.RoomName,
+		StartsAt: a.StartsAt.UTC(), EndsAt: a.EndsAt.UTC(), Status: a.Status,
+		StatusChangedAt: a.StatusChangedAt.UTC(), Reason: a.Reason,
+		CancellationReason: a.CancellationReason,
+		CreatedAt:          a.CreatedAt.UTC(), UpdatedAt: a.UpdatedAt.UTC(),
+	}
+}
+
+func toResponses(as []Appointment) []appointmentResponse {
+	out := make([]appointmentResponse, len(as))
+	for i, a := range as {
+		out[i] = toResponse(a)
+	}
+	return out
+}
+
+func toConflictResponse(e *ConflictError) conflictResponse {
+	var res conflictResponse
+	res.Error.Code = "schedule_conflict"
+	res.Error.Message = e.Message
+	res.Error.Conflict = toResponse(e.Conflict)
+	return res
+}

@@ -10,6 +10,41 @@ import (
 	"github.com/google/uuid"
 )
 
+type Appointment struct {
+	ID                 uuid.UUID
+	ClinicID           uuid.UUID
+	PatientID          uuid.UUID
+	DentistID          uuid.UUID
+	RoomID             uuid.UUID
+	StartsAt           time.Time
+	EndsAt             time.Time
+	Status             string
+	StatusChangedAt    time.Time
+	Reason             *string
+	CancellationReason *string
+	CreatedAt          time.Time
+	UpdatedAt          time.Time
+}
+
+type AppointmentDetail struct {
+	ID                 uuid.UUID
+	ClinicID           uuid.UUID
+	PatientID          uuid.UUID
+	DentistID          uuid.UUID
+	RoomID             uuid.UUID
+	StartsAt           time.Time
+	EndsAt             time.Time
+	Status             string
+	StatusChangedAt    time.Time
+	Reason             *string
+	CancellationReason *string
+	CreatedAt          time.Time
+	UpdatedAt          time.Time
+	PatientName        string
+	DentistName        string
+	RoomName           string
+}
+
 type Clinic struct {
 	ID             uuid.UUID
 	LegalName      *string
