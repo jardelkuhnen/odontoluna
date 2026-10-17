@@ -71,6 +71,8 @@ func routes(cfg config.Config, logger *slog.Logger, d deps) http.Handler {
 			r.Mount("/patients", patients.Routes(d.patients))
 			r.Mount("/rooms", rooms.Routes(d.rooms))
 			r.Mount("/appointments", appointments.Routes(d.appointments))
+			// Fora de patients.Routes porque patients não importa appointments
+			// (AGENTS.md §5). O chi prefere esta rota ao "/patients/*" do Mount.
 			r.Get("/patients/{id}/appointments", d.appointments.ListByPatient)
 		})
 	})
