@@ -151,8 +151,27 @@ watch(() => formState.password, () => {
         >
           Entrar
         </UButton>
+
+        <p class="text-center text-caption">
+          <ULink
+            to="/forgot-password"
+            class="text-muted hover:text-default"
+          >
+            Esqueci minha senha
+          </ULink>
+        </p>
       </form>
     </UCard>
+
+    <p class="text-center text-caption text-muted mt-4">
+      Ainda não tem conta?
+      <ULink
+        to="/signup"
+        class="text-primary font-medium"
+      >
+        Criar conta
+      </ULink>
+    </p>
 
     <p class="text-center text-caption text-subtle mt-6">
       &copy; {{ new Date().getFullYear() }} OdontoLuna
