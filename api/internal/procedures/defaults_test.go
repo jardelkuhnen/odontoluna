@@ -41,6 +41,21 @@ func TestDefaultCatalogIsValid(t *testing.T) {
 	}
 }
 
+// Cada categoria usa um só prefixo de código (DX-, PREV-, PROT-...), e
+// categorias diferentes não dividem prefixo.
+func TestDefaultCatalogCodePrefixes(t *testing.T) {
+	t.Parallel()
+	owner := map[string]string{}
+	for _, c := range defaultCatalog {
+		prefix, _, _ := strings.Cut(c.procedures[0].code, "-")
+		for _, p := range c.procedures {
+			assert.True(t, strings.HasPrefix(p.code, prefix+"-"), "%s em %s não usa o prefixo %s-", p.code, c.name, prefix)
+		}
+		assert.Empty(t, owner[prefix], "prefixo %s em %s e %s", prefix, owner[prefix], c.name)
+		owner[prefix] = c.name
+	}
+}
+
 func TestDefaultProcedureData(t *testing.T) {
 	t.Parallel()
 	cat := uuid.New()

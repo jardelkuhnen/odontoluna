@@ -9,8 +9,10 @@ import (
 // Catálogo padrão de uma clínica nova (SeedDefaults). Portado do DentalPin
 // (backend/app/modules/catalog/seed.py), sem IVA, com nomes em pt-BR e
 // preços de referência em reais; a clínica ajusta depois. Coroas, pontes e
-// pilares ficam em Prótese, como é usual no Brasil. Preço por dente ou por
-// face vai no nome: o catálogo guarda só o preço unitário.
+// pilares ficam em Prótese, como é usual no Brasil, e por isso trocam o
+// prefixo REST- do DentalPin por PROT-: cada categoria tem um só prefixo.
+// Preço por dente ou por face vai no nome: o catálogo guarda só o preço
+// unitário.
 
 type defaultCategory struct {
 	name       string
@@ -123,21 +125,21 @@ var defaultCatalog = []defaultCategory{
 		{"SURG-PERIIMP", "Tratamento de peri-implantite", reais(1200), 75},
 	}},
 	{"Prótese", []defaultProcedure{
-		{"REST-CROWN-MC", "Coroa metalocerâmica (por dente)", reais(1500), 90},
-		{"REST-CROWN-ZIR", "Coroa de zircônia (por dente)", reais(2000), 90},
-		{"REST-CROWN-DISI", "Coroa de dissilicato de lítio (por dente)", reais(2200), 90},
-		{"REST-CROWN-METAL", "Coroa metálica (por dente)", reais(900), 90},
-		{"REST-CROWN-PROV", "Coroa provisória (por dente)", reais(300), 45},
-		{"REST-CROWN-POST-ENDO", "Coroa em dente tratado endodonticamente", reais(1700), 90},
-		{"REST-CROWN-RECEMENT", "Recimentação de coroa (por dente)", reais(150), 20},
-		{"REST-CROWN-IMPL-MC", "Coroa metalocerâmica sobre implante", reais(2200), 90},
-		{"REST-CROWN-IMPL-ZIR", "Coroa de zircônia sobre implante", reais(2800), 90},
-		{"REST-CROWN-IMPL-PROV", "Coroa provisória sobre implante", reais(450), 45},
-		{"REST-HEAL-ABUT", "Cicatrizador (por implante)", reais(300), 30},
-		{"REST-DEF-ABUT", "Pilar protético (por implante)", reais(700), 30},
-		{"REST-BRIDGE-MC", "Ponte fixa metalocerâmica (por elemento)", reais(1500), 120},
-		{"REST-BRIDGE-ZIR", "Ponte fixa de zircônia (por elemento)", reais(2000), 120},
-		{"REST-BRIDGE-MARY", "Prótese adesiva (Maryland) (por elemento)", reais(1200), 90},
+		{"PROT-CROWN-MC", "Coroa metalocerâmica (por dente)", reais(1500), 90},
+		{"PROT-CROWN-ZIR", "Coroa de zircônia (por dente)", reais(2000), 90},
+		{"PROT-CROWN-DISI", "Coroa de dissilicato de lítio (por dente)", reais(2200), 90},
+		{"PROT-CROWN-METAL", "Coroa metálica (por dente)", reais(900), 90},
+		{"PROT-CROWN-PROV", "Coroa provisória (por dente)", reais(300), 45},
+		{"PROT-CROWN-POST-ENDO", "Coroa em dente tratado endodonticamente", reais(1700), 90},
+		{"PROT-CROWN-RECEMENT", "Recimentação de coroa (por dente)", reais(150), 20},
+		{"PROT-CROWN-IMPL-MC", "Coroa metalocerâmica sobre implante", reais(2200), 90},
+		{"PROT-CROWN-IMPL-ZIR", "Coroa de zircônia sobre implante", reais(2800), 90},
+		{"PROT-CROWN-IMPL-PROV", "Coroa provisória sobre implante", reais(450), 45},
+		{"PROT-HEAL-ABUT", "Cicatrizador (por implante)", reais(300), 30},
+		{"PROT-DEF-ABUT", "Pilar protético (por implante)", reais(700), 30},
+		{"PROT-BRIDGE-MC", "Ponte fixa metalocerâmica (por elemento)", reais(1500), 120},
+		{"PROT-BRIDGE-ZIR", "Ponte fixa de zircônia (por elemento)", reais(2000), 120},
+		{"PROT-BRIDGE-MARY", "Prótese adesiva (Maryland) (por elemento)", reais(1200), 90},
 		{"PROT-FULL-SUP", "Prótese total superior", reais(2500), 90},
 		{"PROT-FULL-INF", "Prótese total inferior", reais(2500), 90},
 		{"PROT-PART-METAL", "Prótese parcial removível (PPR) metálica", reais(2200), 90},
