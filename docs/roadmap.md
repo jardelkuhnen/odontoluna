@@ -6,7 +6,7 @@ valor, este plano parte de um **MVP pequeno** e cresce em **entregas curtas**,
 adicionando complexidade só quando uma necessidade real a justificar.
 
 **Decisões tomadas** (ver [RFC](./rfc/0001-produto.md)): mercado
-**somente Brasil**; produto **SaaS**; frontend **Nuxt 3 + Nuxt UI novo**, fiel
+**somente Brasil**; produto **SaaS**; frontend **Nuxt 4 + Nuxt UI 4**, fiel
 ao visual do DentalPin; validação inicial com **dados de demonstração pt-BR**.
 Código, design, textos e dados do DentalPin **podem ser copiados**, sempre
 adaptados às convenções do [`AGENTS.md`](../AGENTS.md).
@@ -73,7 +73,7 @@ adaptados às convenções do [`AGENTS.md`](../AGENTS.md).
 | Logs | `log/slog` |
 | Testes | `testing` + `testify` + `testcontainers-go` |
 | Lint | `golangci-lint` |
-| Frontend | **Nuxt 3 + Nuxt UI + TypeScript em um único app** (sem layers por módulo), com design system e componentes copiados do DentalPin e adaptados |
+| Frontend | **Nuxt 4 + Nuxt UI 4 + TypeScript em um único app** (sem layers por módulo), com design system e componentes copiados do DentalPin e adaptados |
 | E-mail | Provedor SMTP transacional |
 | Deploy | Contêineres (api, frontend) + PostgreSQL gerenciado com backup |
 | Monitoramento | Captura de erros e verificação de disponibilidade |
