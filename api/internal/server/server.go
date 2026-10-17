@@ -19,6 +19,7 @@ import (
 	"github.com/jardelkuhnen/odontoluna/api/internal/rooms"
 	"github.com/jardelkuhnen/odontoluna/api/internal/signup"
 	"github.com/jardelkuhnen/odontoluna/api/internal/users"
+	"github.com/jardelkuhnen/odontoluna/api/internal/visitnotes"
 )
 
 // New devolve o handler HTTP da API. Cada domínio cria aqui seu repository,
@@ -34,6 +35,7 @@ func New(cfg config.Config, logger *slog.Logger, pool *pgxpool.Pool, sender mail
 	patientsSvc := patients.NewService(patients.NewRepository(q))
 	roomsSvc := rooms.NewService(rooms.NewRepository(q))
 	appointmentsSvc := appointments.NewService(appointments.NewRepository(q), patientsSvc, roomsSvc, usersSvc)
+	visitNotesSvc := visitnotes.NewService(visitnotes.NewRepository(q), appointmentsSvc, patientsSvc)
 	signupSvc := signup.NewService(pool, signup.NewRepository(q), usersSvc, sender, cfg.AppURL)
 
 	return routes(cfg, logger, deps{
@@ -46,5 +48,6 @@ func New(cfg config.Config, logger *slog.Logger, pool *pgxpool.Pool, sender mail
 		rooms:        rooms.NewHandler(roomsSvc),
 		signup:       signup.NewHandler(signupSvc),
 		appointments: appointments.NewHandler(appointmentsSvc),
+		visitNotes:   visitnotes.NewHandler(visitNotesSvc),
 	})
 }
