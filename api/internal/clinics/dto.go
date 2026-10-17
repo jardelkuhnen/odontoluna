@@ -7,22 +7,24 @@ import (
 )
 
 // clinicRequest é o corpo do PUT: substitui todos os campos editáveis.
-// Documento, telefone e CEP podem vir com ou sem máscara.
+// Documento, telefone e CEP podem vir com ou sem máscara. Formatos (CNPJ/CPF,
+// telefone, CEP, UF, e-mail) são validados no service, depois de tirar os
+// espaços: aqui só obrigatoriedade e tamanho.
 type clinicRequest struct {
 	LegalName      *string `json:"legal_name" validate:"omitempty,max=200"`
 	TradeName      string  `json:"trade_name" validate:"required,max=200"`
 	DocumentType   string  `json:"document_type" validate:"required,oneof=cnpj cpf"`
 	Document       string  `json:"document" validate:"required,max=30"`
 	CROResponsible *string `json:"cro_responsible" validate:"omitempty,max=30"`
-	Email          *string `json:"email" validate:"omitempty,email,max=254"`
-	Phone          *string `json:"phone" validate:"omitempty,phone"`
-	ZipCode        *string `json:"zip_code" validate:"omitempty,cep"`
+	Email          *string `json:"email" validate:"omitempty,max=254"`
+	Phone          *string `json:"phone" validate:"omitempty,max=30"`
+	ZipCode        *string `json:"zip_code" validate:"omitempty,max=20"`
 	Street         *string `json:"street" validate:"omitempty,max=200"`
 	Number         *string `json:"number" validate:"omitempty,max=20"`
 	Complement     *string `json:"complement" validate:"omitempty,max=200"`
 	District       *string `json:"district" validate:"omitempty,max=200"`
 	City           *string `json:"city" validate:"omitempty,max=200"`
-	State          *string `json:"state" validate:"omitempty,uf"`
+	State          *string `json:"state" validate:"omitempty,max=10"`
 	Timezone       string  `json:"timezone" validate:"required"`
 }
 

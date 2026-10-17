@@ -61,6 +61,20 @@ func TestNormalizeOptionalNil(t *testing.T) {
 	assert.Equal(t, Data{TradeName: "X", DocumentType: DocumentCPF, Document: "52998224725", Timezone: "America/Manaus"}, got)
 }
 
+// Campo opcional vazio ou só com espaços é ausência: vira nil antes da
+// validação de formato, em vez de erro.
+func TestNormalizeBlankOptional(t *testing.T) {
+	t.Parallel()
+	for _, blank := range []string{"", "   "} {
+		got, err := normalize(Data{
+			TradeName: "X", DocumentType: DocumentCNPJ, Document: "11222333000181", Timezone: "America/Sao_Paulo",
+			Email: ptr(blank), Phone: ptr(blank), ZipCode: ptr(blank), State: ptr(blank),
+		})
+		require.NoError(t, err, "%q", blank)
+		assert.Equal(t, Data{TradeName: "X", DocumentType: DocumentCNPJ, Document: "11222333000181", Timezone: "America/Sao_Paulo"}, got)
+	}
+}
+
 func TestNormalizeErrors(t *testing.T) {
 	t.Parallel()
 	valid := Data{TradeName: "X", DocumentType: DocumentCNPJ, Document: "11222333000181", Timezone: "America/Sao_Paulo"}
@@ -76,6 +90,11 @@ func TestNormalizeErrors(t *testing.T) {
 		{"CNPJ no lugar de CPF", func(d *Data) { d.DocumentType = DocumentCPF }, map[string]string{"document": "CPF inválido"}},
 		{"fuso fora do Brasil", func(d *Data) { d.Timezone = "Europe/Madrid" }, map[string]string{"timezone": "Fuso horário inválido"}},
 		{"fuso vazio", func(d *Data) { d.Timezone = "" }, map[string]string{"timezone": "Fuso horário inválido"}},
+		{"tipo de documento desconhecido", func(d *Data) { d.DocumentType = "rg" }, map[string]string{"document_type": "Opção inválida"}},
+		{"telefone inválido", func(d *Data) { d.Phone = ptr("(00) 1234-5678") }, map[string]string{"phone": "Telefone inválido"}},
+		{"CEP inválido", func(d *Data) { d.ZipCode = ptr("1234-567") }, map[string]string{"zip_code": "CEP inválido"}},
+		{"UF inválida", func(d *Data) { d.State = ptr("XX") }, map[string]string{"state": "UF inválida"}},
+		{"e-mail inválido", func(d *Data) { d.Email = ptr(" contato ") }, map[string]string{"email": "E-mail inválido"}},
 		{"vários campos", func(d *Data) { d.TradeName, d.Document, d.Timezone = "", "1", "UTC" }, map[string]string{
 			"trade_name": "Campo obrigatório", "document": "CNPJ inválido", "timezone": "Fuso horário inválido",
 		}},
@@ -95,23 +114,27 @@ func TestNormalizeErrors(t *testing.T) {
 func TestNormalizeDocument(t *testing.T) {
 	t.Parallel()
 	tests := []struct {
-		name    string
-		docType DocumentType
-		doc     string
-		want    string
-		wantMsg string
+		name      string
+		docType   DocumentType
+		doc       string
+		want      string
+		wantField string
+		wantMsg   string
 	}{
-		{"CNPJ com máscara", DocumentCNPJ, "11.222.333/0001-81", "11222333000181", ""},
-		{"CNPJ alfanumérico", DocumentCNPJ, "12.abc.345/01de-35", "12ABC34501DE35", ""},
-		{"CNPJ inválido", DocumentCNPJ, "11222333000180", "", "CNPJ inválido"},
-		{"CPF com máscara", DocumentCPF, "529.982.247-25", "52998224725", ""},
-		{"CPF repetido", DocumentCPF, "111.111.111-11", "", "CPF inválido"},
+		{"CNPJ com máscara", DocumentCNPJ, "11.222.333/0001-81", "11222333000181", "", ""},
+		{"CNPJ alfanumérico", DocumentCNPJ, "12.abc.345/01de-35", "12ABC34501DE35", "", ""},
+		{"CNPJ inválido", DocumentCNPJ, "11222333000180", "", "document", "CNPJ inválido"},
+		{"CPF com máscara", DocumentCPF, "529.982.247-25", "52998224725", "", ""},
+		{"CPF repetido", DocumentCPF, "111.111.111-11", "", "document", "CPF inválido"},
+		{"tipo vazio", "", "11222333000181", "", "document_type", "Opção inválida"},
+		{"tipo desconhecido", "rg", "52998224725", "", "document_type", "Opção inválida"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
-			got, msg := normalizeDocument(tt.docType, tt.doc)
+			got, field, msg := normalizeDocument(tt.docType, tt.doc)
 			assert.Equal(t, tt.want, got)
+			assert.Equal(t, tt.wantField, field)
 			assert.Equal(t, tt.wantMsg, msg)
 		})
 	}
@@ -122,5 +145,24 @@ func TestTimezonesLoad(t *testing.T) {
 	for _, tz := range timezones {
 		_, err := time.LoadLocation(tz)
 		assert.NoError(t, err, tz)
+	}
+}
+
+func TestNormalizeEmail(t *testing.T) {
+	t.Parallel()
+	tests := []struct {
+		in, want string
+		ok       bool
+	}{
+		{"Contato@Sorriso.COM", "contato@sorriso.com", true},
+		{"a@b.co", "a@b.co", true},
+		{"contato", "contato", false},
+		{"contato@", "contato@", false},
+		{"@sorriso.com", "@sorriso.com", false},
+	}
+	for _, tt := range tests {
+		got, ok := normalizeEmail(tt.in)
+		assert.Equal(t, tt.want, got, tt.in)
+		assert.Equal(t, tt.ok, ok, tt.in)
 	}
 }

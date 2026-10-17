@@ -132,6 +132,18 @@ func TestGetAndUpdate(t *testing.T) {
 	assert.Nil(t, cleared.City)
 	assert.Nil(t, cleared.Email)
 	assert.Equal(t, "America/Manaus", cleared.Timezone)
+
+	// Campo opcional vazio ou só com espaços vira null em vez de 422: o
+	// formulário pode mandar o objeto inteiro com campos em branco.
+	w = a.do("PUT", `{"trade_name":"Sorriso","document_type":"cpf","document":"52998224725","timezone":"America/Manaus",
+		"legal_name":"","cro_responsible":" ","email":"","phone":"  ","zip_code":"","street":" ","number":"",
+		"complement":"","district":"","city":" ","state":""}`)
+	require.Equal(t, http.StatusOK, w.Code, w.Body.String())
+	blank := decode[clinic](t, w)
+	assert.Equal(t, clinic{
+		ID: got.ID, TradeName: "Sorriso", DocumentType: "cpf", Document: "52998224725",
+		Timezone: "America/Manaus", CreatedAt: got.CreatedAt, UpdatedAt: blank.UpdatedAt,
+	}, blank)
 }
 
 func TestValidation(t *testing.T) {
@@ -155,6 +167,7 @@ func TestValidation(t *testing.T) {
 		{"UF inválida", `{` + base + `,"state":"XX"}`, "state", "UF inválida"},
 		{"telefone inválido", `{` + base + `,"phone":"(00) 1234-5678"}`, "phone", "Telefone inválido"},
 		{"e-mail inválido", `{` + base + `,"email":"contato"}`, "email", "E-mail inválido"},
+		{"CEP longo", `{` + base + `,"zip_code":"` + strings.Repeat("1", 21) + `"}`, "zip_code", "Deve ter no máximo 20 caracteres"},
 		{"sem fuso", `{"trade_name":"X","document_type":"cnpj","document":"11222333000181"}`, "timezone", "Campo obrigatório"},
 		{"fuso fora do Brasil", `{"trade_name":"X","document_type":"cnpj","document":"11222333000181","timezone":"Europe/Madrid"}`, "timezone", "Fuso horário inválido"},
 	}
