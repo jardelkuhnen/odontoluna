@@ -4,7 +4,8 @@ definePageMeta({
   public: true
 })
 
-useSeoMeta({ title: 'Nova senha · OdontoLuna' })
+// O token vai na URL: não repassar a URL em Referer.
+useSeoMeta({ title: 'Nova senha · OdontoLuna', referrer: 'no-referrer' })
 
 const { resetPassword } = useSignup()
 const route = useRoute()
@@ -26,9 +27,11 @@ async function onSubmit() {
     await resetPassword(token.value, form.password)
     done.value = true
   } catch (error: unknown) {
-    const err = toApiError(error)
-    if (Object.keys(err.fields).length) errors.value = err.fields
-    else failure.value = err.message
+    // Sem erro na senha (token recusado, campo que a tela não tem), só
+    // resta pedir outro link.
+    const { fields, message } = apiFormErrors(toApiError(error), ['password'])
+    errors.value = fields
+    failure.value = message
   } finally {
     isLoading.value = false
   }

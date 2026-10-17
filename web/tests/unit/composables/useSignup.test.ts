@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { ApiError } from '~/composables/useApi'
 import {
+  apiFormErrors,
   emailError,
   passwordErrors,
   signupFieldErrors,
@@ -109,5 +110,27 @@ describe('signupFieldErrors', () => {
 
   it('outros erros não têm campos', () => {
     expect(signupFieldErrors(new ApiError(500, 'server_error', 'Erro no servidor'))).toEqual({})
+  })
+})
+
+describe('apiFormErrors', () => {
+  it('fica só com os campos que a tela mostra', () => {
+    const err = new ApiError(422, 'validation_error', 'Dados inválidos', { password: 'Senha longa demais', token: 'Campo obrigatório' })
+    expect(apiFormErrors(err, ['password'])).toEqual({ fields: { password: 'Senha longa demais' }, message: '' })
+  })
+
+  it('sem campo exibido, usa a mensagem da API', () => {
+    const err = new ApiError(422, 'validation_error', 'Dados inválidos', { token: 'Campo obrigatório' })
+    expect(apiFormErrors(err, ['password'])).toEqual({ fields: {}, message: 'Dados inválidos' })
+  })
+
+  it('erro sem fields (ex.: 429) vira mensagem', () => {
+    const err = new ApiError(429, 'too_many_requests', 'Muitas tentativas. Aguarde um pouco.')
+    expect(apiFormErrors(err, ['email'])).toEqual({ fields: {}, message: 'Muitas tentativas. Aguarde um pouco.' })
+  })
+
+  it('campo com mensagem vazia não conta', () => {
+    const err = new ApiError(422, 'validation_error', 'Dados inválidos', { email: '' })
+    expect(apiFormErrors(err, ['email'])).toEqual({ fields: {}, message: 'Dados inválidos' })
   })
 })

@@ -10,10 +10,13 @@ const { forgotPassword } = useSignup()
 
 const email = ref('')
 const emailErr = ref('')
+// Erro da API que não é do campo de e-mail.
+const errorMessage = ref('')
 const isLoading = ref(false)
 const sent = ref(false)
 
 async function onSubmit() {
+  errorMessage.value = ''
   emailErr.value = emailError(email.value)
   if (emailErr.value) return
   isLoading.value = true
@@ -21,7 +24,9 @@ async function onSubmit() {
     await forgotPassword(email.value)
     sent.value = true
   } catch (error: unknown) {
-    emailErr.value = toApiError(error).fields.email ?? ''
+    const { fields, message } = apiFormErrors(toApiError(error), ['email'])
+    emailErr.value = fields.email ?? ''
+    errorMessage.value = message
   } finally {
     isLoading.value = false
   }
@@ -29,6 +34,7 @@ async function onSubmit() {
 
 watch(email, () => {
   emailErr.value = ''
+  errorMessage.value = ''
 })
 </script>
 
@@ -74,6 +80,21 @@ watch(email, () => {
         novalidate
         @submit.prevent="onSubmit"
       >
+        <!-- Erro em tom suave (docs/design-system.md §2.4) -->
+        <div
+          v-if="errorMessage"
+          class="alert-surface-danger rounded-token-md px-3 py-2 flex items-start gap-2"
+          role="alert"
+        >
+          <UIcon
+            name="i-lucide-circle-alert"
+            class="w-4 h-4 mt-0.5 shrink-0"
+            :style="{ color: 'var(--color-danger-accent)' }"
+          />
+          <span class="text-body">
+            {{ errorMessage }}
+          </span>
+        </div>
         <UFormField
           label="E-mail"
           name="email"

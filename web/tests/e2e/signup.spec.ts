@@ -142,3 +142,63 @@ test('esqueci a senha e nova senha', async ({ page }) => {
   await page.goto('/reset-password')
   await expect(page.getByRole('alert')).toHaveText('Link inválido. Solicite um novo.')
 })
+
+test('erro da API sem campo aparece na tela', async ({ page }) => {
+  const tooMany = { status: 429, body: { error: { code: 'too_many_requests', message: 'Muitas tentativas. Aguarde um pouco.' } } }
+  await mockApi(page, {
+    '/auth/forgot-password': () => tooMany,
+    '/auth/verify-email': () => ({ status: 422, body: { error: { code: 'token_used', message: 'Este link já foi usado.' } } }),
+    '/auth/resend-verification': () => tooMany,
+    '/auth/reset-password': () => ({ status: 422, body: { error: { code: 'validation_error', message: 'Dados inválidos', fields: { token: 'Campo obrigatório' } } } })
+  })
+
+  await page.goto('/forgot-password')
+  await hydrated(page)
+  await page.getByLabel('E-mail').fill('ana@clinica.com.br')
+  await page.getByRole('button', { name: 'Enviar link' }).click()
+  await expect(page.getByRole('alert')).toHaveText('Muitas tentativas. Aguarde um pouco.')
+
+  await page.goto('/verify-email?token=velho')
+  await expect(page.getByRole('alert')).toHaveText('Este link já foi usado.')
+  await hydrated(page)
+  await page.getByLabel('E-mail').fill('ana@clinica.com.br')
+  await page.getByRole('button', { name: 'Reenviar link' }).click()
+  await expect(page.getByRole('alert').filter({ hasText: 'Muitas tentativas' })).toBeVisible()
+
+  // Campo que a tela não tem: vira falha do link, não some.
+  await page.goto('/reset-password?token=ok')
+  await hydrated(page)
+  await page.getByLabel('Senha nova').fill('segredo123')
+  await page.getByLabel('Confirmar senha').fill('segredo123')
+  await page.getByRole('button', { name: 'Salvar senha' }).click()
+  await expect(page.getByRole('alert')).toHaveText('Dados inválidos')
+  await expect(page.getByRole('link', { name: 'Solicitar novo link' })).toBeVisible()
+})
+
+test('páginas com token não repassam a URL em Referer', async ({ page }) => {
+  await mockApi(page, { '/auth/verify-email': () => ({ status: 204 }) })
+  for (const path of ['/verify-email?token=ok', '/reset-password?token=ok']) {
+    await page.goto(path)
+    await expect(page.locator('meta[name="referrer"]')).toHaveAttribute('content', 'no-referrer')
+  }
+})
+
+test('quem já entrou não vê cadastro nem esqueci a senha', async ({ page }) => {
+  const user = { id: 'u1', name: 'Ana Admin', email: 'admin@demo.odontoluna.dev', role: 'admin', cro: null }
+  await mockApi(page, {
+    '/auth/login': () => ({ status: 200, body: { data: { access_token: 'a', refresh_token: 'r', expires_in: 900, user } } }),
+    '/me': () => ({ status: 200, body: { data: { user, clinic: { id: 'c1', trade_name: 'Clínica Demo' } } } })
+  })
+  await page.goto('/login')
+  await hydrated(page)
+  await page.getByLabel('E-mail').fill(user.email)
+  await page.getByLabel('Senha').fill('demo1234')
+  await page.getByRole('button', { name: 'Entrar' }).click()
+  await expect(page).toHaveURL(/\/$/)
+
+  // Navegação no cliente: o middleware roda sem SSR (a API simulada não chega ao servidor).
+  for (const path of ['/signup', '/forgot-password']) {
+    await page.evaluate(p => (window as unknown as { useNuxtApp: () => { $router: { push: (p: string) => Promise<void> } } }).useNuxtApp().$router.push(p), path)
+    await expect(page).toHaveURL(/\/$/)
+  }
+})

@@ -4,7 +4,8 @@ definePageMeta({
   public: true
 })
 
-useSeoMeta({ title: 'Confirmar e-mail · OdontoLuna' })
+// O token vai na URL: não repassar a URL em Referer.
+useSeoMeta({ title: 'Confirmar e-mail · OdontoLuna', referrer: 'no-referrer' })
 
 const { verifyEmail, resendVerification } = useSignup()
 const route = useRoute()
@@ -16,6 +17,8 @@ const failure = ref('')
 // Reenvio de link quando o atual falhou.
 const email = ref('')
 const emailErr = ref('')
+// Erro da API que não é do campo de e-mail.
+const resendError = ref('')
 const isResending = ref(false)
 const resent = ref(false)
 
@@ -37,6 +40,7 @@ onMounted(async () => {
 })
 
 async function onResend() {
+  resendError.value = ''
   emailErr.value = emailError(email.value)
   if (emailErr.value) return
   isResending.value = true
@@ -44,8 +48,9 @@ async function onResend() {
     await resendVerification(email.value)
     resent.value = true
   } catch (error: unknown) {
-    const err = toApiError(error)
-    emailErr.value = err.fields.email ?? ''
+    const { fields, message } = apiFormErrors(toApiError(error), ['email'])
+    emailErr.value = fields.email ?? ''
+    resendError.value = message
   } finally {
     isResending.value = false
   }
@@ -53,6 +58,7 @@ async function onResend() {
 
 watch(email, () => {
   emailErr.value = ''
+  resendError.value = ''
 })
 </script>
 
@@ -140,6 +146,20 @@ watch(email, () => {
           novalidate
           @submit.prevent="onResend"
         >
+          <div
+            v-if="resendError"
+            class="alert-surface-danger rounded-token-md px-3 py-2 flex items-start gap-2"
+            role="alert"
+          >
+            <UIcon
+              name="i-lucide-circle-alert"
+              class="w-4 h-4 mt-0.5 shrink-0"
+              :style="{ color: 'var(--color-danger-accent)' }"
+            />
+            <span class="text-body">
+              {{ resendError }}
+            </span>
+          </div>
           <p class="text-body text-muted">
             Informe seu e-mail para receber um novo link de confirmação.
           </p>

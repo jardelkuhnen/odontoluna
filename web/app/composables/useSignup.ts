@@ -74,6 +74,20 @@ export function signupFieldErrors(err: ApiError): FieldErrors {
   return err.fields
 }
 
+/**
+ * Separa o erro da API entre os campos que a tela mostra e uma mensagem
+ * geral. Sem nenhum desses campos (429, 4xx sem `fields`, campo que a tela
+ * não tem), a mensagem da API vai para a tela em vez de sumir.
+ */
+export function apiFormErrors(err: ApiError, shown: string[]): { fields: FieldErrors, message: string } {
+  const fields: FieldErrors = {}
+  for (const field of shown) {
+    const msg = err.fields[field]
+    if (msg) fields[field] = msg
+  }
+  return { fields, message: Object.keys(fields).length ? '' : err.message }
+}
+
 /** Cadastro, confirmação de e-mail e recuperação de senha: rotas públicas. */
 export function useSignup() {
   const { post } = useApi()

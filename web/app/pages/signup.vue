@@ -33,6 +33,7 @@ const isLoading = ref(false)
 // troca o formulário pelo aviso de "confira sua caixa de entrada".
 const sentTo = ref('')
 const isResending = ref(false)
+const resendError = ref('')
 
 const documentPlaceholder = computed(() =>
   form.documentType === 'cnpj' ? '00.000.000/0000-00' : '000.000.000-00')
@@ -57,12 +58,13 @@ async function onSubmit() {
 }
 
 async function onResend() {
+  resendError.value = ''
   isResending.value = true
   try {
     await resendVerification(sentTo.value)
     toast.add({ title: 'E-mail reenviado', description: `Enviamos um novo link para ${sentTo.value}.`, color: 'success' })
-  } catch {
-    // useApi já avisa falta de conexão e erro do servidor.
+  } catch (error: unknown) {
+    resendError.value = toApiError(error).message
   } finally {
     isResending.value = false
   }
@@ -72,6 +74,7 @@ async function onResend() {
 const fieldSources: Record<string, () => unknown> = {
   'clinic.trade_name': () => form.tradeName,
   'clinic.document': () => [form.documentType, form.document],
+  'clinic.document_type': () => form.documentType,
   'admin.name': () => form.name,
   'admin.email': () => form.email,
   'admin.password': () => form.password,
@@ -120,6 +123,20 @@ for (const [field, source] of Object.entries(fieldSources)) {
           <strong class="text-default">{{ sentTo }}</strong>.
           Abra o e-mail e clique no link para ativar sua conta.
         </p>
+        <div
+          v-if="resendError"
+          class="alert-surface-danger rounded-token-md px-3 py-2 flex items-start gap-2 text-left"
+          role="alert"
+        >
+          <UIcon
+            name="i-lucide-circle-alert"
+            class="w-4 h-4 mt-0.5 shrink-0"
+            :style="{ color: 'var(--color-danger-accent)' }"
+          />
+          <span class="text-body">
+            {{ resendError }}
+          </span>
+        </div>
         <UButton
           color="neutral"
           variant="ghost"
