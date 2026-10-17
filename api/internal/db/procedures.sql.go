@@ -151,7 +151,9 @@ type CreateProcedureCategoryParams struct {
 	Position *int32
 }
 
-// Sem posição, a categoria vai para o fim da lista.
+// Sem posição, a categoria vai para o fim da lista. Posição repetida é
+// permitida (criação simultânea ou escolha do admin): a listagem desempata
+// pelo nome.
 func (q *Queries) CreateProcedureCategory(ctx context.Context, arg CreateProcedureCategoryParams) (ProcedureCategory, error) {
 	row := q.db.QueryRow(ctx, createProcedureCategory, arg.ClinicID, arg.Name, arg.Position)
 	var i ProcedureCategory
@@ -279,23 +281,25 @@ func (q *Queries) ListProcedures(ctx context.Context, arg ListProceduresParams) 
 	return items, nil
 }
 
-const procedureCategoryIsActive = `-- name: ProcedureCategoryIsActive :one
-select exists (
-  select 1 from procedure_categories
-  where id = $1 and clinic_id = $2 and archived_at is null
-)
+const lockProcedureCategory = `-- name: LockProcedureCategory :one
+select (archived_at is null)::bool as active from procedure_categories
+where id = $1 and clinic_id = $2
+for update
 `
 
-type ProcedureCategoryIsActiveParams struct {
+type LockProcedureCategoryParams struct {
 	ID       uuid.UUID
 	ClinicID uuid.UUID
 }
 
-func (q *Queries) ProcedureCategoryIsActive(ctx context.Context, arg ProcedureCategoryIsActiveParams) (bool, error) {
-	row := q.db.QueryRow(ctx, procedureCategoryIsActive, arg.ID, arg.ClinicID)
-	var exists bool
-	err := row.Scan(&exists)
-	return exists, err
+// Trava a categoria até o fim da transação e diz se está ativa. Serializa
+// arquivar a categoria com criar ou mover procedimento para ela: a FK não
+// olha archived_at nem conflita com o UPDATE que arquiva.
+func (q *Queries) LockProcedureCategory(ctx context.Context, arg LockProcedureCategoryParams) (bool, error) {
+	row := q.db.QueryRow(ctx, lockProcedureCategory, arg.ID, arg.ClinicID)
+	var active bool
+	err := row.Scan(&active)
+	return active, err
 }
 
 const updateProcedure = `-- name: UpdateProcedure :one

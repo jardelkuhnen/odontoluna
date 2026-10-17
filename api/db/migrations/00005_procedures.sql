@@ -16,6 +16,7 @@ create index procedure_categories_clinic_id_position_idx on procedure_categories
 create unique index procedure_categories_clinic_id_name_key
   on procedure_categories (clinic_id, lower(name)) where archived_at is null;
 
+-- limites de preço (até R$ 1.000.000,00) e duração iguais aos do DTO
 create table procedures (
   id               uuid primary key default gen_random_uuid(),
   clinic_id        uuid not null references clinics (id),
@@ -23,8 +24,8 @@ create table procedures (
   code             text check (btrim(code) <> ''),
   name             text not null check (btrim(name) <> ''),
   description      text,
-  price_cents      bigint not null check (price_cents >= 0),
-  duration_minutes integer not null check (duration_minutes > 0),
+  price_cents      bigint not null check (price_cents between 0 and 100000000),
+  duration_minutes integer not null check (duration_minutes between 5 and 480),
   archived_at      timestamptz,
   created_at       timestamptz not null default now(),
   updated_at       timestamptz not null default now(),

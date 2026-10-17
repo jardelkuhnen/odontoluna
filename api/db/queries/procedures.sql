@@ -4,7 +4,9 @@ where clinic_id = @clinic_id and archived_at is null
 order by position, lower(name), id;
 
 -- name: CreateProcedureCategory :one
--- Sem posição, a categoria vai para o fim da lista.
+-- Sem posição, a categoria vai para o fim da lista. Posição repetida é
+-- permitida (criação simultânea ou escolha do admin): a listagem desempata
+-- pelo nome.
 insert into procedure_categories (clinic_id, name, position)
 values (
   @clinic_id, @name,
@@ -24,11 +26,13 @@ returning *;
 update procedure_categories set archived_at = now(), updated_at = now()
 where id = @id and clinic_id = @clinic_id and archived_at is null;
 
--- name: ProcedureCategoryIsActive :one
-select exists (
-  select 1 from procedure_categories
-  where id = @id and clinic_id = @clinic_id and archived_at is null
-);
+-- name: LockProcedureCategory :one
+-- Trava a categoria até o fim da transação e diz se está ativa. Serializa
+-- arquivar a categoria com criar ou mover procedimento para ela: a FK não
+-- olha archived_at nem conflita com o UPDATE que arquiva.
+select (archived_at is null)::bool as active from procedure_categories
+where id = @id and clinic_id = @clinic_id
+for update;
 
 -- name: HasProcedureCategories :one
 -- Conta também as arquivadas: o catálogo padrão só entra em clínica sem

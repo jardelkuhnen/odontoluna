@@ -4,16 +4,19 @@ import (
 	"context"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/jardelkuhnen/odontoluna/api/internal/db"
+	"github.com/jardelkuhnen/odontoluna/api/internal/platform/database"
 )
 
 type Service struct {
+	pool *pgxpool.Pool
 	repo *Repository
 }
 
-func NewService(repo *Repository) *Service {
-	return &Service{repo: repo}
+func NewService(pool *pgxpool.Pool, repo *Repository) *Service {
+	return &Service{pool: pool, repo: repo}
 }
 
 func (s *Service) ListCategories(ctx context.Context, clinicID uuid.UUID) ([]Category, error) {
@@ -38,16 +41,28 @@ func (s *Service) UpdateCategory(ctx context.Context, clinicID, id uuid.UUID, d 
 }
 
 // ArchiveCategory tira a categoria da lista. Com procedimento ativo nela é
-// conflito: o procedimento ficaria sem categoria visível.
+// conflito: o procedimento ficaria sem categoria visível. A categoria fica
+// travada entre a contagem e o arquivamento, para que nenhum procedimento
+// entre nela no meio (ver Create e Update).
 func (s *Service) ArchiveCategory(ctx context.Context, clinicID, id uuid.UUID) error {
-	n, err := s.repo.CountActiveInCategory(ctx, clinicID, id)
-	if err != nil {
-		return err
-	}
-	if n > 0 {
-		return ErrCategoryInUse
-	}
-	return s.repo.ArchiveCategory(ctx, clinicID, id)
+	return database.WithTx(ctx, s.pool, func(q *db.Queries) error {
+		repo := NewRepository(q)
+		active, err := repo.LockCategory(ctx, clinicID, id)
+		if err != nil {
+			return err
+		}
+		if !active {
+			return ErrCategoryNotFound
+		}
+		n, err := repo.CountActiveInCategory(ctx, clinicID, id)
+		if err != nil {
+			return err
+		}
+		if n > 0 {
+			return ErrCategoryInUse
+		}
+		return repo.ArchiveCategory(ctx, clinicID, id)
+	})
 }
 
 // List devolve a página de procedimentos ativos, na ordem das categorias, e
@@ -57,20 +72,30 @@ func (s *Service) List(ctx context.Context, clinicID uuid.UUID, f ListFilter) ([
 }
 
 func (s *Service) Create(ctx context.Context, clinicID uuid.UUID, d Data) (Procedure, error) {
-	d, err := s.validate(ctx, clinicID, d)
+	d, err := normalize(d)
 	if err != nil {
 		return Procedure{}, err
 	}
-	return s.repo.Create(ctx, clinicID, d)
+	var p Procedure
+	err = s.inCategory(ctx, clinicID, d.CategoryID, func(repo *Repository) (err error) {
+		p, err = repo.Create(ctx, clinicID, d)
+		return err
+	})
+	return p, err
 }
 
 // Update substitui os campos editáveis.
 func (s *Service) Update(ctx context.Context, clinicID, id uuid.UUID, d Data) (Procedure, error) {
-	d, err := s.validate(ctx, clinicID, d)
+	d, err := normalize(d)
 	if err != nil {
 		return Procedure{}, err
 	}
-	return s.repo.Update(ctx, clinicID, id, d)
+	var p Procedure
+	err = s.inCategory(ctx, clinicID, d.CategoryID, func(repo *Repository) (err error) {
+		p, err = repo.Update(ctx, clinicID, id, d)
+		return err
+	})
+	return p, err
 }
 
 // Archive tira o procedimento do catálogo; o código fica livre.
@@ -102,19 +127,19 @@ func (s *Service) SeedDefaults(ctx context.Context, q *db.Queries, clinicID uuid
 	return nil
 }
 
-// validate normaliza os campos e confere que a categoria é ativa e desta
-// clínica.
-func (s *Service) validate(ctx context.Context, clinicID uuid.UUID, d Data) (Data, error) {
-	d, err := normalize(d)
-	if err != nil {
-		return Data{}, err
-	}
-	ok, err := s.repo.CategoryIsActive(ctx, clinicID, d.CategoryID)
-	if err != nil {
-		return Data{}, err
-	}
-	if !ok {
-		return Data{}, ErrInvalidCategory
-	}
-	return d, nil
+// inCategory roda fn numa transação com a categoria travada, depois de
+// conferir que ela é ativa e desta clínica. Assim um procedimento não entra
+// numa categoria que está sendo arquivada.
+func (s *Service) inCategory(ctx context.Context, clinicID, categoryID uuid.UUID, fn func(*Repository) error) error {
+	return database.WithTx(ctx, s.pool, func(q *db.Queries) error {
+		repo := NewRepository(q)
+		active, err := repo.LockCategory(ctx, clinicID, categoryID)
+		if err != nil {
+			return err
+		}
+		if !active {
+			return ErrInvalidCategory
+		}
+		return fn(repo)
+	})
 }

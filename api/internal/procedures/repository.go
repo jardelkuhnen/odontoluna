@@ -62,8 +62,14 @@ func (r *Repository) ArchiveCategory(ctx context.Context, clinicID, id uuid.UUID
 	return nil
 }
 
-func (r *Repository) CategoryIsActive(ctx context.Context, clinicID, id uuid.UUID) (bool, error) {
-	return r.q.ProcedureCategoryIsActive(ctx, db.ProcedureCategoryIsActiveParams{ID: id, ClinicID: clinicID})
+// LockCategory trava a categoria até o fim da transação e diz se ela é
+// ativa; categoria inexistente (ou de outra clínica) é inativa.
+func (r *Repository) LockCategory(ctx context.Context, clinicID, id uuid.UUID) (bool, error) {
+	active, err := r.q.LockProcedureCategory(ctx, db.LockProcedureCategoryParams{ID: id, ClinicID: clinicID})
+	if errors.Is(err, pgx.ErrNoRows) {
+		return false, nil
+	}
+	return active, err
 }
 
 // HasCategories diz se a clínica tem alguma categoria, mesmo arquivada.
