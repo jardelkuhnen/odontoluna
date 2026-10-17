@@ -29,6 +29,8 @@ type createRequest struct {
 	Reason    *string `json:"reason" validate:"omitempty,max=500"`
 }
 
+// statusRequest é o corpo de POST /{id}/status. reason é o motivo do
+// cancelamento: com outro status, reason preenchido é 422.
 type statusRequest struct {
 	Status string  `json:"status" validate:"required,oneof=scheduled confirmed checked_in in_treatment completed cancelled no_show"`
 	Reason *string `json:"reason" validate:"omitempty,max=500"`

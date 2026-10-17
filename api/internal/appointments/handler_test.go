@@ -429,6 +429,18 @@ func TestStatusTransitions(t *testing.T) {
 	assert.Equal(t, "Paciente viajou", *got.CancellationReason)
 	assert.GreaterOrEqual(t, got.StatusChangedAt, other.StatusChangedAt)
 
+	// Motivo só no cancelamento: em outra mudança é 422 e nada muda; em
+	// branco é o mesmo que ausente.
+	withReason := a.create(180, 240)
+	w = a.api.do("POST", "/api/v1/appointments/"+withReason.ID+"/status", `{"status":"confirmed","reason":"Confirmou"}`)
+	require.Equal(t, http.StatusUnprocessableEntity, w.Code, w.Body.String())
+	assert.Equal(t, map[string]string{"reason": "Só é aceito no cancelamento"}, errorBody(t, w).Fields)
+	w = a.api.do("GET", "/api/v1/appointments/"+withReason.ID, "")
+	assert.Equal(t, "scheduled", decode[appointment](t, w).Status)
+	w = a.api.do("POST", "/api/v1/appointments/"+withReason.ID+"/status", `{"status":"confirmed","reason":"  "}`)
+	require.Equal(t, http.StatusOK, w.Code, w.Body.String())
+	assert.Nil(t, decode[appointment](t, w).CancellationReason)
+
 	// Transições não permitidas a partir de scheduled.
 	third := a.create(120, 180)
 	for _, s := range []string{"scheduled", "in_treatment", "completed"} {

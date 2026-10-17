@@ -97,9 +97,13 @@ func (s *Service) Update(ctx context.Context, clinicID, id uuid.UUID, sch Schedu
 	return s.repo.Get(ctx, clinicID, id)
 }
 
-// SetStatus muda o status conforme as transições permitidas. reason é
-// guardado como motivo do cancelamento.
+// SetStatus muda o status conforme as transições permitidas. reason é o
+// motivo do cancelamento e só é aceito nele.
 func (s *Service) SetStatus(ctx context.Context, clinicID, id uuid.UUID, to Status, reason *string) (Appointment, error) {
+	reason, err := cancellationReason(to, reason)
+	if err != nil {
+		return Appointment{}, err
+	}
 	cur, err := s.repo.Get(ctx, clinicID, id)
 	if err != nil {
 		return Appointment{}, err
@@ -107,7 +111,7 @@ func (s *Service) SetStatus(ctx context.Context, clinicID, id uuid.UUID, to Stat
 	if !cur.Status.CanTransitionTo(to) {
 		return Appointment{}, ErrInvalidTransition
 	}
-	if err := s.repo.SetStatus(ctx, clinicID, id, cur.Status, to, cancellationReason(to, reason)); err != nil {
+	if err := s.repo.SetStatus(ctx, clinicID, id, cur.Status, to, reason); err != nil {
 		return Appointment{}, err
 	}
 	return s.repo.Get(ctx, clinicID, id)

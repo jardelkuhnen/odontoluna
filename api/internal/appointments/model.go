@@ -137,12 +137,15 @@ func activeDentist(role auth.Role, active bool) bool {
 	return role == auth.Dentist && active
 }
 
-// cancellationReason guarda o motivo só no cancelamento.
-func cancellationReason(to Status, reason *string) *string {
-	if to != StatusCancelled {
-		return nil
+// cancellationReason limpa o motivo da mudança de status. Ele só existe no
+// cancelamento; em outra mudança é erro de validação, em vez de ser
+// descartado sem aviso. Motivo em branco é o mesmo que ausente.
+func cancellationReason(to Status, reason *string) (*string, error) {
+	r := clean(reason)
+	if r != nil && to != StatusCancelled {
+		return nil, httpx.ValidationError(map[string]string{"reason": "Só é aceito no cancelamento"})
 	}
-	return clean(reason)
+	return r, nil
 }
 
 // clean tira espaços das pontas; texto vazio vira nil.

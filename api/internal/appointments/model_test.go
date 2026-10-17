@@ -141,8 +141,32 @@ func TestActiveDentist(t *testing.T) {
 
 func TestCancellationReason(t *testing.T) {
 	t.Parallel()
-	assert.Equal(t, ptr("Paciente viajou"), cancellationReason(StatusCancelled, ptr(" Paciente viajou ")))
-	assert.Nil(t, cancellationReason(StatusCancelled, ptr("  ")))
-	assert.Nil(t, cancellationReason(StatusCancelled, nil))
-	assert.Nil(t, cancellationReason(StatusConfirmed, ptr("ignorado")))
+	tests := []struct {
+		name    string
+		to      Status
+		reason  *string
+		want    *string
+		wantErr bool
+	}{
+		{"cancelamento com motivo", StatusCancelled, ptr(" Paciente viajou "), ptr("Paciente viajou"), false},
+		{"cancelamento com motivo em branco", StatusCancelled, ptr("  "), nil, false},
+		{"cancelamento sem motivo", StatusCancelled, nil, nil, false},
+		{"outra mudança sem motivo", StatusConfirmed, nil, nil, false},
+		{"outra mudança com motivo em branco", StatusNoShow, ptr(" "), nil, false},
+		{"outra mudança com motivo", StatusConfirmed, ptr("Confirmou por telefone"), nil, true},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			got, err := cancellationReason(tt.to, tt.reason)
+			if tt.wantErr {
+				var e *httpx.Error
+				require.True(t, errors.As(err, &e))
+				assert.Equal(t, "Só é aceito no cancelamento", e.Fields["reason"])
+				return
+			}
+			require.NoError(t, err)
+			assert.Equal(t, tt.want, got)
+		})
+	}
 }
