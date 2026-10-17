@@ -10,6 +10,7 @@ import (
 
 	"github.com/jardelkuhnen/odontoluna/api/internal/appointments"
 	"github.com/jardelkuhnen/odontoluna/api/internal/authhttp"
+	"github.com/jardelkuhnen/odontoluna/api/internal/clinics"
 	"github.com/jardelkuhnen/odontoluna/api/internal/db"
 	"github.com/jardelkuhnen/odontoluna/api/internal/patients"
 	"github.com/jardelkuhnen/odontoluna/api/internal/platform/auth"
@@ -29,6 +30,7 @@ func New(cfg config.Config, logger *slog.Logger, pool *pgxpool.Pool, sender mail
 
 	usersSvc := users.NewService(pool, users.NewRepository(q))
 	authSvc := authhttp.NewService(pool, authhttp.NewRepository(q), usersSvc, jwt)
+	clinicsSvc := clinics.NewService(clinics.NewRepository(q))
 	patientsSvc := patients.NewService(patients.NewRepository(q))
 	roomsSvc := rooms.NewService(rooms.NewRepository(q))
 	appointmentsSvc := appointments.NewService(appointments.NewRepository(q), patientsSvc, roomsSvc, usersSvc)
@@ -38,6 +40,7 @@ func New(cfg config.Config, logger *slog.Logger, pool *pgxpool.Pool, sender mail
 		ping:         pool.Ping,
 		jwt:          jwt,
 		auth:         authhttp.NewHandler(authSvc),
+		clinics:      clinics.NewHandler(clinicsSvc),
 		users:        users.NewHandler(usersSvc),
 		patients:     patients.NewHandler(patientsSvc),
 		rooms:        rooms.NewHandler(roomsSvc),
