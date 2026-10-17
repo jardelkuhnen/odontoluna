@@ -7,6 +7,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -98,4 +99,29 @@ func TestServiceIsolation(t *testing.T) {
 	got, err = svc.List(ctx, env.A.Clinic.ID)
 	require.NoError(t, err)
 	assert.Equal(t, a, got)
+}
+
+// O banco também barra a sobreposição (clinic_hours_no_overlap), para
+// gravações que não passem pelo service; encostar e outra clínica podem.
+func TestNoOverlapConstraint(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	env := testutil.TwoClinics(t)
+	insert := func(clinicID any, weekday int, opens, closes string) error {
+		_, err := env.Pool.Exec(ctx,
+			`insert into clinic_hours (clinic_id, weekday, opens_at, closes_at) values ($1, $2, $3, $4)`,
+			clinicID, weekday, opens, closes)
+		return err
+	}
+	require.NoError(t, insert(env.A.Clinic.ID, 1, "08:00", "12:00"))
+	require.NoError(t, insert(env.A.Clinic.ID, 1, "12:00", "13:00"), "encostada")
+	require.NoError(t, insert(env.A.Clinic.ID, 2, "08:00", "12:00"), "outro dia")
+	require.NoError(t, insert(env.B.Clinic.ID, 1, "08:00", "12:00"), "outra clínica")
+
+	for _, tt := range []struct{ opens, closes string }{{"11:59", "14:00"}, {"09:00", "10:00"}, {"07:00", "18:00"}} {
+		err := insert(env.A.Clinic.ID, 1, tt.opens, tt.closes)
+		var pgErr *pgconn.PgError
+		require.ErrorAs(t, err, &pgErr, "%s–%s", tt.opens, tt.closes)
+		assert.Equal(t, "clinic_hours_no_overlap", pgErr.ConstraintName)
+	}
 }
