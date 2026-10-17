@@ -8,6 +8,7 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/jardelkuhnen/odontoluna/api/internal/appointments"
 	"github.com/jardelkuhnen/odontoluna/api/internal/authhttp"
 	"github.com/jardelkuhnen/odontoluna/api/internal/clinics"
 	"github.com/jardelkuhnen/odontoluna/api/internal/db"
@@ -32,16 +33,18 @@ func New(cfg config.Config, logger *slog.Logger, pool *pgxpool.Pool, sender mail
 	clinicsSvc := clinics.NewService(clinics.NewRepository(q))
 	patientsSvc := patients.NewService(patients.NewRepository(q))
 	roomsSvc := rooms.NewService(rooms.NewRepository(q))
+	appointmentsSvc := appointments.NewService(appointments.NewRepository(q), patientsSvc, roomsSvc, usersSvc)
 	signupSvc := signup.NewService(pool, signup.NewRepository(q), usersSvc, sender, cfg.AppURL)
 
 	return routes(cfg, logger, deps{
-		ping:     pool.Ping,
-		jwt:      jwt,
-		auth:     authhttp.NewHandler(authSvc),
-		clinics:  clinics.NewHandler(clinicsSvc),
-		users:    users.NewHandler(usersSvc),
-		patients: patients.NewHandler(patientsSvc),
-		rooms:    rooms.NewHandler(roomsSvc),
-		signup:   signup.NewHandler(signupSvc),
+		ping:         pool.Ping,
+		jwt:          jwt,
+		auth:         authhttp.NewHandler(authSvc),
+		clinics:      clinics.NewHandler(clinicsSvc),
+		users:        users.NewHandler(usersSvc),
+		patients:     patients.NewHandler(patientsSvc),
+		rooms:        rooms.NewHandler(roomsSvc),
+		signup:       signup.NewHandler(signupSvc),
+		appointments: appointments.NewHandler(appointmentsSvc),
 	})
 }
