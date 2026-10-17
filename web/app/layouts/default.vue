@@ -11,7 +11,8 @@ interface NavItem {
 
 // Cada tarefa de tela adiciona uma entrada (docs/plan/mvp-tasks.md).
 const allNavItems: NavItem[] = [
-  { label: 'Início', icon: 'i-lucide-house', to: '/' }
+  { label: 'Início', icon: 'i-lucide-house', to: '/' },
+  { label: 'Pacientes', icon: 'i-lucide-users', to: '/patients' }
 ]
 
 const ROLE_LABEL: Record<Role, string> = {
@@ -285,7 +286,7 @@ function navClass(to: string): string {
         </div>
       </header>
 
-      <main class="flex-1 p-3 sm:p-4 md:p-6 min-w-0 overflow-x-hidden">
+      <main class="flex-1 p-3 sm:p-4 md:p-6 min-w-0 overflow-x-clip">
         <slot />
       </main>
     </div>
