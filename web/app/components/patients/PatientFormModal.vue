@@ -80,7 +80,11 @@ async function save() {
     close()
     emit('saved', saved)
   } catch (err) {
-    if (!(err instanceof ApiError)) throw err
+    if (!(err instanceof ApiError)) {
+      // Falha fora da API (bug): avisa o usuário e deixa o erro chegar ao log.
+      toast.add({ title: 'Erro', description: 'Não foi possível salvar o paciente.', color: 'error' })
+      throw err
+    }
     fieldErrors.value = err.fields
     // 403/5xx/rede já viram aviso no useApi; aqui fica o que é do formulário.
     if (!Object.keys(err.fields).length) formError.value = err.message

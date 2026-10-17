@@ -59,6 +59,17 @@ export function telUrl(phone: string): string {
   return `tel:+${withCountryCode(phone)}`
 }
 
+/**
+ * Link `mailto:`. Só a parte antes do último @ é codificada: `?`, `#` e `%`
+ * são válidos ali e, crus, virariam parâmetro do link; `%40` no lugar do @
+ * não funciona em todo cliente de e-mail.
+ */
+export function mailtoUrl(email: string): string {
+  const at = email.lastIndexOf('@')
+  if (at < 0) return `mailto:${encodeURIComponent(email)}`
+  return `mailto:${encodeURIComponent(email.slice(0, at))}${email.slice(at)}`
+}
+
 /** Endereço em linhas: logradouro, bairro, cidade/UF e CEP. */
 export function patientAddressLines(p: Pick<Patient,
   'street' | 'number' | 'complement' | 'district' | 'city' | 'state' | 'zip_code'>): string[] {

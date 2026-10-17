@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import {
   emptyPatientForm, formToPatientInput, parsePatientListQuery, patientAddressLines, patientAge,
   patientDisplayName, patientInitials, patientListRouteQuery, patientToForm, telUrl, todayInSaoPaulo,
-  whatsappUrl
+  mailtoUrl, whatsappUrl
 } from '~/composables/usePatients'
 import type { Patient } from '~/types/api'
 
@@ -82,6 +82,19 @@ describe('telUrl', () => {
     ['5511987654321', 'tel:+5511987654321']
   ])('%s → %s', (phone, expected) => {
     expect(telUrl(phone)).toBe(expected)
+  })
+})
+
+describe('mailtoUrl', () => {
+  it.each([
+    ['maria@exemplo.com.br', 'mailto:maria@exemplo.com.br'],
+    // `?`, `#` e `%` são válidos antes do @ e não podem virar parâmetro do link.
+    ['a?b#c%d@exemplo.com', 'mailto:a%3Fb%23c%25d@exemplo.com'],
+    ['a@b@exemplo.com', 'mailto:a%40b@exemplo.com'],
+    ['sem-arroba?', 'mailto:sem-arroba%3F'],
+    ['@exemplo.com', 'mailto:@exemplo.com']
+  ])('%s → %s', (email, expected) => {
+    expect(mailtoUrl(email)).toBe(expected)
   })
 })
 

@@ -65,7 +65,7 @@ const address = computed(() => patientAddressLines(props.patient))
         icon="i-lucide-mail"
         label="E-mail"
         :value="patient.email"
-        :href="patient.email ? `mailto:${patient.email}` : undefined"
+        :href="patient.email ? mailtoUrl(patient.email) : undefined"
       />
 
       <div class="flex items-start gap-3 py-2">
