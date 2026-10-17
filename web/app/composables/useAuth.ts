@@ -51,6 +51,11 @@ export function useAuth() {
     clinic.value = null
   }
 
+  /** Atualiza a clínica da sessão depois de editá-la (useClinic). */
+  function setClinic(value: Clinic) {
+    clinic.value = value
+  }
+
   async function fetchMe() {
     const me = await request<ApiResponse<Me>>('/me')
     user.value = me.data.user
@@ -127,6 +132,7 @@ export function useAuth() {
     accessToken: readonly(accessToken),
     isAuthenticated,
     hasRole,
+    setClinic,
     login,
     logout,
     refresh,
