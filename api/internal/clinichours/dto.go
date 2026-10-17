@@ -11,7 +11,7 @@ import (
 const clockLayout = "15:04"
 
 // putRequest traz a semana inteira; lista vazia deixa a clínica sem
-// horário cadastrado. Até 10 faixas por dia.
+// horário cadastrado. No máximo 70 faixas na semana, sem limite por dia.
 type putRequest struct {
 	Hours []hourRange `json:"hours" validate:"required,max=70,dive"`
 }

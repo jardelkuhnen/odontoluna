@@ -3,7 +3,9 @@
 -- (America/Sao_Paulo). weekday segue time.Weekday e extract(dow):
 -- 0 = domingo. Um dia pode ter várias faixas (ex.: 08–12 e 13–18); a
 -- não sobreposição é verificada pelo service, que troca a semana inteira
--- numa transação com a clínica travada.
+-- numa transação com a clínica travada. Como a semana é apagada e
+-- regravada a cada troca, created_at e updated_at são sempre iguais e
+-- marcam a última vez que a semana foi salva (AGENTS.md §9 exige os dois).
 create table clinic_hours (
   id         uuid primary key default gen_random_uuid(),
   clinic_id  uuid not null references clinics (id),
