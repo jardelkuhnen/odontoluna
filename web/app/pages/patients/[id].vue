@@ -27,7 +27,7 @@ const { data: patient, status, error } = await useAsyncData(
   }
 )
 
-const notFound = computed(() => !error.value)
+const notFound = computed(() => patient.value === null && !error.value)
 
 useSeoMeta({
   title: () => patient.value ? `${patientDisplayName(patient.value)} · OdontoLuna` : 'Paciente · OdontoLuna'
