@@ -1,8 +1,7 @@
 <script setup lang="ts">
 /**
- * Ficha do paciente: cabeçalho fixo, dados pessoais e contato. As colunas
- * "Próxima consulta", "Orçamentos" e "Pagamentos" são preenchidas pelas
- * entregas da agenda, dos orçamentos e dos pagamentos.
+ * Ficha do paciente: cabeçalho fixo, dados pessoais, contato, próxima consulta
+ * e notas. "Orçamentos" e "Pagamentos" são preenchidos pelas entregas deles.
  */
 import type { Patient } from '~/types/api'
 import { ApiError } from '~/composables/useApi'
@@ -11,6 +10,7 @@ const route = useRoute()
 const router = useRouter()
 const patients = usePatients()
 const toast = useToast()
+const auth = useAuth()
 
 const patientId = computed(() => String(route.params.id))
 
@@ -163,16 +163,13 @@ function goBack() {
           </div>
         </div>
 
-        <!-- Preenchidos pelas próximas entregas (agenda, orçamentos, pagamentos). -->
+        <!-- Orçamentos e pagamentos: preenchidos pelas próximas entregas. -->
         <div class="space-y-3 lg:space-y-4 min-w-0">
-          <SectionCard
-            icon="i-lucide-calendar-clock"
-            title="Próxima consulta"
-          >
-            <p class="text-body text-muted">
-              Disponível quando a agenda for liberada.
-            </p>
-          </SectionCard>
+          <NextAppointmentCard :patient-id="patient.id" />
+          <PatientNotesCard
+            v-if="auth.hasRole(...NOTE_ROLES)"
+            :patient-id="patient.id"
+          />
           <SectionCard
             icon="i-lucide-file-text"
             title="Orçamentos"
