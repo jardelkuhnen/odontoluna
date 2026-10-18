@@ -5,7 +5,9 @@
 #   - toda "create table" de negócio tem coluna clinic_id e um índice
 #     (ou unique/primary key) começando por clinic_id no mesmo arquivo;
 #   - com BASE_REF definido (CI), migrações existentes em BASE_REF não
-#     podem ser alteradas, renomeadas nem apagadas.
+#     podem ser alteradas, renomeadas nem apagadas, e toda migração nova
+#     tem versão maior que a maior de BASE_REF (o goose recusa migração
+#     fora de ordem).
 # Tabela sem clinic_id por decisão: comentário na linha anterior à
 #   create table:  -- tenancy: exempt <motivo>
 #
@@ -24,6 +26,20 @@ if [ -n "${BASE_REF:-}" ]; then
     echo "$changed" >&2
     errors=1
   fi
+
+  # Versão = número antes do primeiro "_"; compara como inteiro, como o goose.
+  version() { local v="${1##*/}"; v="${v%%_*}"; echo "$((10#$v))"; }
+  max=0
+  while IFS= read -r f; do
+    case "$f" in *.sql) v=$(version "$f"); [ "$v" -gt "$max" ] && max=$v ;; esac
+  done < <(git ls-tree --name-only "$BASE_REF" api/db/migrations/)
+  while IFS= read -r f; do
+    case "$f" in *.sql) ;; *) continue ;; esac
+    if [ "$(version "$f")" -le "$max" ]; then
+      echo "$f: versão não é maior que a maior de $BASE_REF ($max); recrie com \"make -C api migration name=<nome>\" (AGENTS.md §9)" >&2
+      errors=1
+    fi
+  done < <(git diff --name-only --diff-filter=A "$BASE_REF"...HEAD -- api/db/migrations)
 fi
 
 if [ "$#" -gt 0 ]; then

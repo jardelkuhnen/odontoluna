@@ -18,9 +18,9 @@ func migration(table string) *fstest.MapFile {
 	return &fstest.MapFile{Data: []byte("-- +goose Up\ncreate table " + table + " (id int);\n\n-- +goose Down\ndrop table " + table + ";\n")}
 }
 
-// Uma migração de número menor que chega depois de uma maior já aplicada
-// (as reservadas 00002–00010 depois da 00011) é aplicada, não recusada.
-func TestMigrateUpOutOfOrder(t *testing.T) {
+// Uma migração de versão menor que chega depois de uma maior já aplicada é
+// recusada, não aplicada fora de ordem.
+func TestMigrateUpRejectsOutOfOrder(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
 	pool := testutil.NewDB(t)
@@ -40,7 +40,7 @@ func TestMigrateUpOutOfOrder(t *testing.T) {
 	require.NoError(t, err)
 	results, err := both.Up(ctx)
 
-	require.NoError(t, err)
-	require.Len(t, results, 1)
-	assert.Equal(t, int64(2), results[0].Source.Version)
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "missing")
+	assert.Empty(t, results)
 }
