@@ -12,14 +12,20 @@ import (
 	"github.com/jardelkuhnen/odontoluna/api/internal/platform/database"
 )
 
-// Demo grava a clínica demo e sua equipe numa transação só e devolve o id
+// Demo grava a clínica demo, a equipe, o catálogo e os pacientes numa
+// transação só e devolve o id
 // da clínica.
 func Demo(ctx context.Context, pool *pgxpool.Pool) (uuid.UUID, error) {
 	var clinicID uuid.UUID
 	err := database.WithTx(ctx, pool, func(q *db.Queries) error {
 		var err error
-		clinicID, err = seedClinic(ctx, q)
-		return err
+		if clinicID, err = seedClinic(ctx, q); err != nil {
+			return err
+		}
+		if err = seedCatalog(ctx, pool, q, clinicID); err != nil {
+			return err
+		}
+		return seedPatients(ctx, q, clinicID)
 	})
 	return clinicID, err
 }
