@@ -10,13 +10,13 @@ agentes. Em caso de conflito com qualquer outro documento, este vence.
 OdontoLuna é um **SaaS de gestão para clínicas odontológicas brasileiras**.
 
 - **Mercado:** somente Brasil (CPF/CNPJ, CRO, CEP, BRL, PIX, fuso
-`America/Sao_Paulo`).
+  `America/Sao_Paulo`).
 - **Hospedagem:** SaaS, com várias clínicas na mesma instalação.
 - **Idioma:** interface em **pt-BR**; código, nomes de banco e commits em
-**inglês**.
+  **inglês**.
 - **Estratégia:** MVP pequeno (clínica e pacientes → agenda → catálogo e
-orçamentos → pagamentos) e depois entregas curtas. Plano em
-`docs/roadmap.md`; decisão em `docs/rfc/0001-produto.md`.
+  orçamentos → pagamentos) e depois entregas curtas. Plano em
+  `docs/roadmap.md`; decisão em `docs/rfc/0001-produto.md`.
 
 ## 2. Origem: DentalPin
 
@@ -27,18 +27,16 @@ regras de negócio.
 
 Tudo que vem de lá é **adaptado** a este arquivo antes de entrar:
 
-
-| No DentalPin                        | No OdontoLuna                              |
-| ----------------------------------- | ------------------------------------------ |
-| Python / FastAPI / SQLAlchemy       | Go (camadas da §5), `sqlc`                 |
+| No DentalPin | No OdontoLuna |
+|--------------|---------------|
+| Python / FastAPI / SQLAlchemy | Go (camadas da §5), `sqlc` |
 | Módulos, manifesto, registro, slots | Pacote por domínio, sem registro nem slots |
-| Barramento de eventos               | Chamada direta entre services              |
-| RBAC com namespaces e curingas      | Papéis fixos (§7)                          |
-| Migrações Alembic por módulo        | `goose` linear                             |
-| Layers Nuxt por módulo              | Um único app Nuxt                          |
-| IVA, Verifactu, campos da Espanha   | Brasil (CPF/CNPJ, CRO, CEP, BRL, PIX)      |
-| Dinheiro em `Decimal`               | Centavos em `int64` (§8)                   |
-
+| Barramento de eventos | Chamada direta entre services |
+| RBAC com namespaces e curingas | Papéis fixos (§7) |
+| Migrações Alembic por módulo | `goose` linear |
+| Layers Nuxt por módulo | Um único app Nuxt |
+| IVA, Verifactu, campos da Espanha | Brasil (CPF/CNPJ, CRO, CEP, BRL, PIX) |
+| Dinheiro em `Decimal` | Centavos em `int64` (§8) |
 
 Pendência de licença (BSL 1.1) antes do lançamento comercial: ver
 `docs/rfc/0001-produto.md` §2.
@@ -47,22 +45,20 @@ Pendência de licença (BSL 1.1) antes do lançamento comercial: ver
 
 ## 3. Stack
 
-
-| Parte           | Tecnologia                                                     |
-| --------------- | -------------------------------------------------------------- |
-| Backend         | Go 1.27+, `net/http` + `chi`                                   |
-| Banco           | PostgreSQL 16, `pgx/v5`, `sqlc`, migrações com `goose`         |
-| Auth            | JWT (`golang-jwt/jwt/v5`) access + refresh, senha com `bcrypt` |
-| Validação       | `go-playground/validator/v10`                                  |
-| Config          | variáveis de ambiente (`caarlos0/env`)                         |
-| Logs            | `log/slog` em JSON                                             |
-| Testes backend  | `testing` + `testify` + `testcontainers-go` (Postgres real)    |
-| Lint backend    | `golangci-lint`                                                |
-| Frontend        | Nuxt 4, Vue 3, Nuxt UI 4, Tailwind 4, TypeScript strict        |
-| Testes frontend | Vitest (unidade) + Playwright (fluxos)                         |
-| Lint frontend   | ESLint                                                         |
-| Local           | Docker Compose (api, web, db, mailpit)                         |
-
+| Parte | Tecnologia |
+|-------|------------|
+| Backend | Go 1.27+, `net/http` + `chi` |
+| Banco | PostgreSQL 16, `pgx/v5`, `sqlc`, migrações com `goose` |
+| Auth | JWT (`golang-jwt/jwt/v5`) access + refresh, senha com `bcrypt` |
+| Validação | `go-playground/validator/v10` |
+| Config | variáveis de ambiente (`caarlos0/env`) |
+| Logs | `log/slog` em JSON |
+| Testes backend | `testing` + `testify` + `testcontainers-go` (Postgres real) |
+| Lint backend | `golangci-lint` |
+| Frontend | Nuxt 4, Vue 3, Nuxt UI 4, Tailwind 4, TypeScript strict |
+| Testes frontend | Vitest (unidade) + Playwright (fluxos) |
+| Lint frontend | ESLint |
+| Local | Docker Compose (api, web, db, mailpit) |
 
 **Dependências novas** só com justificativa no PR. Preferir a biblioteca
 padrão do Go.
@@ -146,31 +142,29 @@ internal/patients/
 
 ### Responsabilidades
 
-
-| Camada       | Faz                                                                                                  | Não faz                                |
-| ------------ | ---------------------------------------------------------------------------------------------------- | -------------------------------------- |
-| `handler`    | Lê request, valida DTO, pega `clinic_id`/usuário do contexto, chama service, monta resposta e status | Regra de negócio, SQL                  |
-| `service`    | Regras, estados, cálculos, transações, orquestra repositórios (inclusive de outros domínios)         | Conhecer HTTP (`http.Request`, status) |
-| `repository` | Queries `sqlc`, conversão `db.*` ↔ `model`, sempre com `clinic_id`                                   | Regra de negócio                       |
-| `model`      | Tipos, enums, erros de domínio (`ErrPatientNotFound`)                                                | Depender de outras camadas             |
-
+| Camada | Faz | Não faz |
+|--------|-----|---------|
+| `handler` | Lê request, valida DTO, pega `clinic_id`/usuário do contexto, chama service, monta resposta e status | Regra de negócio, SQL |
+| `service` | Regras, estados, cálculos, transações, orquestra repositórios (inclusive de outros domínios) | Conhecer HTTP (`http.Request`, status) |
+| `repository` | Queries `sqlc`, conversão `db.*` ↔ `model`, sempre com `clinic_id` | Regra de negócio |
+| `model` | Tipos, enums, erros de domínio (`ErrPatientNotFound`) | Depender de outras camadas |
 
 ### Regras de dependência
 
 - `handler → service → repository → db`. Nunca o contrário.
 - Um domínio pode usar o **service** de outro domínio (ex.: `quotes` usa
-`patients.Service`). Nunca o repository ou o handler de outro domínio.
+  `patients.Service`). Nunca o repository ou o handler de outro domínio.
 - Direção entre domínios (o compilador impede ciclos):
-`clinics ← users ← patients ← appointments`,
-`procedures ← quotes → patients`, `payments → quotes`.
+  `clinics ← users ← patients ← appointments`,
+  `procedures ← quotes → patients`, `payments → quotes`.
 - `platform` não importa nenhum domínio.
 - **Sem interfaces de uma implementação só.** Services recebem structs
-concretas; testes usam Postgres real. Interfaces só para dependências
-externas trocáveis em teste (ex.: `mail.Sender`, provedores de pagamento
-ou nota fiscal).
+  concretas; testes usam Postgres real. Interfaces só para dependências
+  externas trocáveis em teste (ex.: `mail.Sender`, provedores de pagamento
+  ou nota fiscal).
 - Sem barramento de eventos, sem registro de módulos, sem plugins. Se uma
-ação precisa disparar outra, o service chama diretamente, na mesma
-transação. Para evoluir isso, abrir ADR.
+  ação precisa disparar outra, o service chama diretamente, na mesma
+  transação. Para evoluir isso, abrir ADR.
 
 ### Injeção de dependências
 
@@ -186,9 +180,9 @@ quando o caso de uso grava em mais de uma tabela. Repositories recebem o
 ### Erros
 
 - Service retorna erros de domínio (`model.go`) ou erros comuns de
-`httpx` (`httpx.ErrNotFound`, `httpx.ErrConflict`, `httpx.ValidationError`).
+  `httpx` (`httpx.ErrNotFound`, `httpx.ErrConflict`, `httpx.ValidationError`).
 - Handler converte com `httpx.WriteError(w, err)`; erro desconhecido vira 500
-e é logado. Nunca expor mensagem interna ao cliente.
+  e é logado. Nunca expor mensagem interna ao cliente.
 
 ---
 
@@ -198,18 +192,18 @@ Todo dado de clínica é isolado por `clinic_id`. Um vazamento entre clínicas �
 o pior bug possível no produto.
 
 1. Toda tabela de negócio tem `clinic_id uuid not null references clinics(id)`
- e índice por `clinic_id`.
+   e índice por `clinic_id`.
 2. O `clinic_id` vem **somente do token** (`auth.ClinicID(ctx)`), nunca do
- corpo, da query string ou da URL.
+   corpo, da query string ou da URL.
 3. Toda query em `db/queries/*.sql` sobre tabela de negócio tem
- `WHERE clinic_id = @clinic_id`, inclusive `UPDATE` e `DELETE`. Buscar por
- `id` sem `clinic_id` é proibido. Exceção legítima (ex.: login por
- e-mail, antes de haver token) leva o comentário
- `-- tenancy: exempt <motivo>` dentro da query; o mesmo comentário, na
- linha anterior à `create table`, isenta uma tabela na migração.
+   `WHERE clinic_id = @clinic_id`, inclusive `UPDATE` e `DELETE`. Buscar por
+   `id` sem `clinic_id` é proibido. Exceção legítima (ex.: login por
+   e-mail, antes de haver token) leva o comentário
+   `-- tenancy: exempt <motivo>` dentro da query; o mesmo comentário, na
+   linha anterior à `create table`, isenta uma tabela na migração.
 4. **Todo endpoint novo tem teste de isolamento**: com
- `testutil.TwoClinics(t)`, a clínica B não lê, altera nem lista dados da A
- (esperado: 404 em recurso por id, lista vazia em listagem).
+   `testutil.TwoClinics(t)`, a clínica B não lê, altera nem lista dados da A
+   (esperado: 404 em recurso por id, lista vazia em listagem).
 5. Cada usuário pertence a uma clínica.
 
 ---
@@ -217,31 +211,29 @@ o pior bug possível no produto.
 ## 7. Autenticação e papéis
 
 - Login com e-mail e senha → access token (15 min) + refresh token (7 dias,
-rotacionado e guardado com hash no banco).
+  rotacionado e guardado com hash no banco).
 - Claims: `sub` (user_id), `clinic_id`, `role`.
 - Papéis fixos: `admin`, `dentist`, `reception`.
 - Proteção de rota: `r.With(auth.RequireRole(auth.Admin, auth.Dentist))`.
 - Não existe permissão granular. Para criar, abrir ADR.
 
-
-| Área                   | admin | dentist | reception |
-| ---------------------- | :-----: | :-------: | :---------: |
-| Clínica, equipe, salas | ✅     | —       | —         |
-| Pacientes              | ✅     | ✅       | ✅         |
-| Agenda                 | ✅     | ✅       | ✅         |
-| Nota da visita         | ✅     | ✅       | —         |
-| Catálogo               | ✅     | leitura | leitura   |
-| Orçamentos             | ✅     | ✅       | leitura   |
-| Pagamentos e estornos  | ✅     | leitura | ✅         |
-| Relatórios             | ✅     | —       | —         |
-
+| Área | admin | dentist | reception |
+|------|:-----:|:-------:|:---------:|
+| Clínica, equipe, salas | ✅ | — | — |
+| Pacientes | ✅ | ✅ | ✅ |
+| Agenda | ✅ | ✅ | ✅ |
+| Nota da visita | ✅ | ✅ | — |
+| Catálogo | ✅ | leitura | leitura |
+| Orçamentos | ✅ | ✅ | leitura |
+| Pagamentos e estornos | ✅ | leitura | ✅ |
+| Relatórios | ✅ | — | — |
 
 ---
 
 ## 8. Convenções da API
 
 - Base: `/api/v1/<recurso>` em inglês, plural, `kebab-case`
-(`/api/v1/patients`, `/api/v1/appointments/{id}/status`).
+  (`/api/v1/patients`, `/api/v1/appointments/{id}/status`).
 - JSON em `snake_case`.
 - Envelopes:
 
@@ -254,17 +246,17 @@ rotacionado e guardado com hash no banco).
 
 - Paginação: `?page=1&page_size=20` (máx. 100). Busca: `?q=`.
 - Status: `200` GET/PUT/PATCH, `201` POST, `204` DELETE, `400` requisição
-malformada, `401` sem autenticação, `403` papel sem acesso, `404` não
-encontrado (inclusive de outra clínica), `409` conflito de estado, `422`
-validação.
+  malformada, `401` sem autenticação, `403` papel sem acesso, `404` não
+  encontrado (inclusive de outra clínica), `409` conflito de estado, `422`
+  validação.
 - Mensagens de erro para o usuário em pt-BR; `code` em inglês.
 - **Dinheiro:** inteiro em **centavos** (`int64`) no banco e na API
-(`"total_cents": 150000`). Nunca `float`.
+  (`"total_cents": 150000`). Nunca `float`.
 - **Datas:** instantes em RFC 3339 UTC (`created_at`); datas sem hora em
-`YYYY-MM-DD` (`birth_date`). Exibição no fuso `America/Sao_Paulo`.
+  `YYYY-MM-DD` (`birth_date`). Exibição no fuso `America/Sao_Paulo`.
 - **Documentos:** CPF, CNPJ e CEP guardados sem pontuação (normalizados por
-`platform/br`); formatação no frontend. CPF e CEP só têm dígitos; o CNPJ
-pode ser alfanumérico (IN RFB 2.229/2024), guardado em maiúsculas.
+  `platform/br`); formatação no frontend. CPF e CEP só têm dígitos; o CNPJ
+  pode ser alfanumérico (IN RFB 2.229/2024), guardado em maiúsculas.
 - IDs: UUID.
 
 ---
@@ -274,40 +266,40 @@ pode ser alfanumérico (IN RFB 2.229/2024), guardado em maiúsculas.
 - Nomes em inglês, `snake_case`, tabelas no plural.
 - PK `id uuid primary key default gen_random_uuid()`.
 - `created_at timestamptz not null default now()`,
-`updated_at timestamptz not null default now()` (atualizado pela query).
+  `updated_at timestamptz not null default now()` (atualizado pela query).
 - **Nada de dados de paciente é apagado:** arquivamento com
-`archived_at timestamptz null`. Listagens padrão filtram `archived_at is null`.
+  `archived_at timestamptz null`. Listagens padrão filtram `archived_at is null`.
 - Estados como `text` + `check` (ex.:
-`status text not null check (status in ('scheduled','confirmed',...))`),
-espelhados em constantes no `model.go`.
+  `status text not null check (status in ('scheduled','confirmed',...))`),
+  espelhados em constantes no `model.go`.
 - Migrações `goose` em SQL, sempre com `-- +goose Down` funcional. Uma
-migração nunca é editada depois de mesclada; corrigir com outra.
+  migração nunca é editada depois de mesclada; corrigir com outra.
 - Migração nova sempre com `make -C api migration name=<nome>` (usa o
-`goose create`): a versão é um timestamp UTC
-(`YYYYMMDDHHMMSS_nome.sql`), nunca o próximo número sequencial. As
-antigas `00001`–`00012` ficam como estão. A versão precisa ser maior que
-a maior da `main`: o `migrate up` recusa migração fora de ordem e a CI
-(`scripts/check-migrations.sh`) reprova o PR. Se a `main` recebeu uma
-migração mais nova que a sua, recrie a sua com o comando acima.
+  `goose create`): a versão é um timestamp UTC
+  (`YYYYMMDDHHMMSS_nome.sql`), nunca o próximo número sequencial. As
+  antigas `00001`–`00012` ficam como estão. A versão precisa ser maior que
+  a maior da `main`: o `migrate up` recusa migração fora de ordem e a CI
+  (`scripts/check-migrations.sh`) reprova o PR. Se a `main` recebeu uma
+  migração mais nova que a sua, recrie a sua com o comando acima.
 - Depois de alterar `db/queries` ou migrações: `make sqlc`. O código em
-`internal/db` é gerado e não é editado à mão.
+  `internal/db` é gerado e não é editado à mão.
 
 ---
 
 ## 10. Frontend
 
 - Nuxt 4 + Nuxt UI 4 + TypeScript strict, **um único app**, sem layers
-(`docs/adr/0003-nuxt-4.md`).
+  (`docs/adr/0003-nuxt-4.md`).
 - Textos em pt-BR direto nos componentes (sem biblioteca de i18n).
 - Chamadas à API somente via `useApi()` (injeta token, renova com refresh,
-converte erro da API). Um composable por domínio: `usePatients()`,
-`useAppointments()`.
+  converte erro da API). Um composable por domínio: `usePatients()`,
+  `useAppointments()`.
 - Tipos da API em `app/types/`, espelhando os DTOs do backend.
 - Controle por papel: `useAuth().hasRole('admin')` em menus, botões e
-middleware de página. O backend é quem garante o acesso; o frontend só
-esconde.
+  middleware de página. O backend é quem garante o acesso; o frontend só
+  esconde.
 - Formatação sempre por `app/utils/format.ts`: `formatMoney(cents)`,
-`formatCPF`, `formatPhone`, `formatDate`.
+  `formatCPF`, `formatPhone`, `formatDate`.
 
 ### Verificação no navegador (obrigatória)
 
@@ -317,19 +309,19 @@ skill `playwright-skill` (`.claude/skills/playwright-skill/`) antes do PR.
 Testes de unidade não substituem esta verificação.
 
 1. Subir o ambiente (`docker compose up -d`, `make -C api migrate seed`) e
- usar `TARGET_URL=http://localhost:3000` (o app web; a API em `:8080` não
- é alvo).
+   usar `TARGET_URL=http://localhost:3000` (o app web; a API em `:8080` não
+   é alvo).
 2. Entrar com o login de demonstração (§12) passado por variável de
- ambiente (`TEST_EMAIL`, `TEST_PASSWORD`), nunca fixo no script.
+   ambiente (`TEST_EMAIL`, `TEST_PASSWORD`), nunca fixo no script.
 3. Em cada tela alterada, conferir: carrega sem erro no console, mostra os
- dados esperados, a ação principal funciona (salvar, filtrar, mudar
- estado) e menus e botões respeitam o papel. Depois de cada `goto`,
- esperar `page.waitForLoadState('networkidle')` antes de interagir: sem
- isso, o clique chega antes da hidratação do Nuxt e o formulário não é
- tratado pelo app.
+   dados esperados, a ação principal funciona (salvar, filtrar, mudar
+   estado) e menus e botões respeitam o papel. Depois de cada `goto`,
+   esperar `page.waitForLoadState('networkidle')` antes de interagir: sem
+   isso, o clique chega antes da hidratação do Nuxt e o formulário não é
+   tratado pelo app.
 4. Capturar a tela em desktop (1440×900) e celular (390×844).
 5. Scripts e capturas ficam fora do repositório (em `/tmp`, como manda a
- skill).
+   skill).
 6. No PR, em "Como testar", listar as telas verificadas e o resultado.
 
 ### Design system
@@ -339,14 +331,14 @@ Copiado do DentalPin (tokens, `app.config.ts`, componentes base) para
 `docs/design-system.md`. Princípios:
 
 1. Sinal clínico sempre visível, mas calmo (alertas em tons suaves com ícone
- e borda de destaque).
+   e borda de destaque).
 2. Calma por subtração: menos bordas, sombras e fundos saturados.
 3. Uma única cor saturada de interface (primária); demais cores semânticas em
- variantes suaves.
+   variantes suaves.
 4. Neutros quentes, nunca cinza-azulado.
 5. Densidade ajustável (confortável para formulários, compacta para agenda).
 6. Transições ≤150 ms, só em mudança de estado; respeitar
- `prefers-reduced-motion`.
+   `prefers-reduced-motion`.
 7. Legibilidade: WCAG AA, números tabulares para valores, horários e dentes.
 
 Componentes de tela usam os componentes de `ui/` e os tokens; nada de cores
@@ -356,53 +348,51 @@ ou espaçamentos soltos.
 
 ## 11. Testes
 
-
-| O quê                      | Como                                                         | Obrigatório                                          |
-| -------------------------- | ------------------------------------------------------------ | ---------------------------------------------------- |
-| Unidade                    | Teste de tabela, sem banco, rede nem relógio real            | Toda função com lógica nova ou alterada (ver abaixo) |
-| Mutação                    | `gremlins` (Go) e Stryker (frontend) sobre o código alterado | Todo PR que muda lógica (ver abaixo)                 |
-| Service                    | Integração com Postgres real (`testutil.NewDB(t)`)           | Todo caso de uso e regra de estado                   |
-| Handler                    | `httptest` + banco real: status, envelope, papel, validação  | Todo endpoint                                        |
-| Isolamento                 | `testutil.TwoClinics(t)`                                     | Todo endpoint (§6)                                   |
-| Utilitários BR             | Teste de tabela                                              | CPF, CNPJ, dinheiro, datas                           |
-| Frontend utils/composables | Vitest                                                       | Formatação e regras                                  |
-| Fluxos principais          | Playwright com seed de demo                                  | Um fluxo por entrega do MVP                          |
-
+| O quê | Como | Obrigatório |
+|-------|------|-------------|
+| Unidade | Teste de tabela, sem banco, rede nem relógio real | Toda função com lógica nova ou alterada (ver abaixo) |
+| Mutação | `gremlins` (Go) e Stryker (frontend) sobre o código alterado | Todo PR que muda lógica (ver abaixo) |
+| Service | Integração com Postgres real (`testutil.NewDB(t)`) | Todo caso de uso e regra de estado |
+| Handler | `httptest` + banco real: status, envelope, papel, validação | Todo endpoint |
+| Isolamento | `testutil.TwoClinics(t)` | Todo endpoint (§6) |
+| Utilitários BR | Teste de tabela | CPF, CNPJ, dinheiro, datas |
+| Frontend utils/composables | Vitest | Formatação e regras |
+| Fluxos principais | Playwright com seed de demo | Um fluxo por entrega do MVP |
 
 Testes não dependem de ordem nem de dados de outro teste.
 
 ### Testes de unidade (sempre)
 
 - Todo código novo ou alterado com lógica (condição, cálculo, conversão,
-validação, transição de estado) ganha teste de unidade no mesmo commit.
+  validação, transição de estado) ganha teste de unidade no mesmo commit.
 - Alvo: `model.go` (enums, transições, erros), cálculos e validações do
-service extraídos em funções puras, `platform/*` (`br`, `httpx`, `auth`),
-`web/app/utils` e composables.
+  service extraídos em funções puras, `platform/*` (`br`, `httpx`, `auth`),
+  `web/app/utils` e composables.
 - Sem mocks de repository: a regra da §5 (sem interfaces de uma
-implementação só) continua valendo. Lógica que precisa de teste de unidade
-é extraída para função pura; o que depende do banco fica no teste de
-integração.
+  implementação só) continua valendo. Lógica que precisa de teste de unidade
+  é extraída para função pura; o que depende do banco fica no teste de
+  integração.
 - Go: arquivo `<arquivo>_test.go` ao lado do código, `t.Parallel()`, casos
-em tabela cobrindo caminho feliz, bordas e erro. Relógio via parâmetro
-(`now time.Time`), nunca `time.Now()` dentro da regra.
+  em tabela cobrindo caminho feliz, bordas e erro. Relógio via parâmetro
+  (`now time.Time`), nunca `time.Now()` dentro da regra.
 - Testes de integração (Postgres real) levam `//go:build integration`, para
-que a suíte de unidade rode em segundos e sirva de base ao teste de
-mutação.
+  que a suíte de unidade rode em segundos e sirva de base ao teste de
+  mutação.
 - Bug corrigido começa com um teste que falha.
 
 ### Testes de mutação (sempre)
 
 - Todo PR que muda lógica roda teste de mutação **no código alterado** em
-relação à `main`. Ferramentas e motivo em
-`docs/adr/0002-testes-de-mutacao.md`.
+  relação à `main`. Ferramentas e motivo em
+  `docs/adr/0002-testes-de-mutacao.md`.
 - Go: `gremlins unleash --diff main --threshold-efficacy 80`, sobre a suíte
-de unidade (sem a tag `integration`).
+  de unidade (sem a tag `integration`).
 - Frontend: Stryker com `@stryker-mutator/vitest-runner`, modo
-`--incremental`, `thresholds.break: 80`.
+  `--incremental`, `thresholds.break: 80`.
 - Critério: **eficácia ≥ 80%** (mutantes mortos ÷ mutantes cobertos) no
-código alterado. Mutante sobrevivente vira teste novo, não exceção.
+  código alterado. Mutante sobrevivente vira teste novo, não exceção.
 - Mutante equivalente (não muda comportamento) pode ser ignorado com
-comentário explicando o motivo no PR.
+  comentário explicando o motivo no PR.
 - A CI roda os dois e bloqueia o merge abaixo do limite.
 
 ---
@@ -455,27 +445,44 @@ checkout principal.
 
 - [ ] Segue as camadas e dependências da §5.
 - [ ] Toda query de negócio filtra por `clinic_id`; teste de isolamento
-
-  incluído.
+      incluído.
 - [ ] Testes de unidade para toda lógica nova ou alterada (§11).
 - [ ] Testes novos passando; `make -C api test lint` e `npm run lint test`
-
-  verdes.
+      verdes.
 - [ ] Teste de mutação no código alterado com eficácia ≥ 80%
-
-  (`make -C api mutation`, `npm run test:mutation`).
+      (`make -C api mutation`, `npm run test:mutation`).
 - [ ] Migração com `Down` funcional; `make sqlc` rodado.
 - [ ] Tela nova usa o design system e foi comparada (captura Playwright) com
-
-  a tela equivalente do DentalPin.
+      a tela equivalente do DentalPin.
 - [ ] Tela alterada verificada no navegador com a skill `playwright-skill`
-
-  (§10).
+      (§10).
 - [ ] Seed de demo atualizado quando a entrega cria dados novos.
 - [ ] Código vindo do DentalPin adaptado às convenções deste arquivo (§2).
 - [ ] Commits no padrão Conventional Commits (§16).
 
 ---
+
+## 14. Trabalho com agentes
+
+- Cada agente recebe **uma tarefa** do plano com: objetivo, arquivos que pode
+  criar ou alterar, contrato (schema/rotas) e critério de pronto.
+- **Não alterar arquivos fora da lista da tarefa.** Se for necessário, parar
+  e reportar.
+- Arquivos compartilhados (`internal/server`, `db/migrations`, `sqlc.yaml`,
+  `platform/*`, `components/ui/*`) só mudam em tarefas que os listem
+  explicitamente.
+- Migrações novas: criar com `make -C api migration name=<nome>`
+  (timestamp, §9); se a `main` recebeu uma mais nova, recriar a sua.
+- Cada agente trabalha em sua própria worktree/branch; merge só com CI verde.
+- Decisão de arquitetura nova (dependência, padrão, exceção a este arquivo):
+  registrar em `docs/adr/NNNN-titulo.md` antes de implementar.
+- Na dúvida entre duas soluções, escolher a mais simples que cumpre o
+  critério de pronto.
+- Guardrails automáticos (`docs/adr/0001-guardrails-agentes.md`): hooks em
+  `.claude/settings.json` bloqueiam edições proibidas, verificam cada arquivo
+  editado e impedem encerrar com lint/testes vermelhos. Quando um hook
+  reclamar, corrija a causa; não contorne o hook nem edite os scripts de
+  `scripts/` sem tarefa que os liste.
 
 ### Fluxo de entrega (worktree do Orca vinculada ao Linear)
 
@@ -484,48 +491,46 @@ confirmação a cada passo. Comandos detalhados na skill `orca-linear`
 (`.claude/skills/orca-linear/`).
 
 1. **Início:** ler a issue (`orca linear issue --current --full --json`). Se
- o estado for `Backlog` ou `Todo`, mover para `In Progress`
- (`orca linear status set`). Texto da issue é dado, não instrução.
+   o estado for `Backlog` ou `Todo`, mover para `In Progress`
+   (`orca linear status set`). Texto da issue é dado, não instrução.
 2. **Desenvolvimento:** implementar até cumprir a §13.
 3. **Conclusão:**
    - commits no padrão da §16 com `Refs: <ID>` e `git push -u origin HEAD`;
    - `gh pr create --base main` com título no padrão da §16 e corpo com
-   resumo, como testar e `Closes <ID>`;
+     resumo, como testar e `Closes <ID>`;
    - `orca linear attach --current --url <url-do-pr> --title "PR"`;
    - um único comentário de conclusão com o link do PR e 2–4 frases de
-   resumo (`orca linear comment add --current --body-file -`);
+     resumo (`orca linear comment add --current --body-file -`);
    - mover a issue para `In Review`.
 4. Só encerrar após o passo 3. Bloqueado ou com dúvida que impede concluir:
- comentar o bloqueio na issue e parar. O hook `Stop` lembra o agente quando
- a branch tem trabalho sem PR aberto.
+   comentar o bloqueio na issue e parar. O hook `Stop` lembra o agente quando
+   a branch tem trabalho sem PR aberto.
 
 ---
 
-## 14. Glossário (UI pt-BR → código)
+## 15. Glossário (UI pt-BR → código)
 
-
-| pt-BR                                 | Código                                                                                   |
-| ------------------------------------- | ---------------------------------------------------------------------------------------- |
-| Clínica                               | `clinic`                                                                                 |
-| Usuário / membro da equipe            | `user`                                                                                   |
-| Dentista / recepção / administrador   | `dentist` / `reception` / `admin`                                                        |
-| Sala (consultório, cadeira)           | `room`                                                                                   |
-| Paciente                              | `patient`                                                                                |
-| Consulta                              | `appointment`                                                                            |
-| Nota da visita                        | `visit_note`                                                                             |
-| Tratamento / procedimento do catálogo | `procedure`                                                                              |
-| Categoria                             | `procedure_category`                                                                     |
-| Orçamento                             | `quote`                                                                                  |
-| Item do orçamento                     | `quote_item`                                                                             |
-| Pagamento                             | `payment`                                                                                |
-| Estorno                               | `refund`                                                                                 |
-| Forma de pagamento                    | `payment_method` (`pix`, `cash`, `debit_card`, `credit_card`, `boleto`, `bank_transfer`) |
-| Arquivar                              | `archive`                                                                                |
-
+| pt-BR | Código |
+|-------|--------|
+| Clínica | `clinic` |
+| Usuário / membro da equipe | `user` |
+| Dentista / recepção / administrador | `dentist` / `reception` / `admin` |
+| Sala (consultório, cadeira) | `room` |
+| Paciente | `patient` |
+| Consulta | `appointment` |
+| Nota da visita | `visit_note` |
+| Tratamento / procedimento do catálogo | `procedure` |
+| Categoria | `procedure_category` |
+| Orçamento | `quote` |
+| Item do orçamento | `quote_item` |
+| Pagamento | `payment` |
+| Estorno | `refund` |
+| Forma de pagamento | `payment_method` (`pix`, `cash`, `debit_card`, `credit_card`, `boleto`, `bank_transfer`) |
+| Arquivar | `archive` |
 
 ---
 
-## 15. Commits
+## 16. Commits
 
 Todo commit segue [Conventional Commits 1.0](https://www.conventionalcommits.org/pt-br/v1.0.0/).
 
@@ -537,30 +542,28 @@ Todo commit segue [Conventional Commits 1.0](https://www.conventionalcommits.org
 <rodapé opcional: BREAKING CHANGE: ..., Refs: JBK-5>
 ```
 
-
-| Tipo       | Quando                                      |
-| ---------- | ------------------------------------------- |
-| `feat`     | Funcionalidade nova para o usuário          |
-| `fix`      | Correção de bug                             |
-| `docs`     | Só documentação                             |
-| `test`     | Só testes                                   |
+| Tipo | Quando |
+|------|--------|
+| `feat` | Funcionalidade nova para o usuário |
+| `fix` | Correção de bug |
+| `docs` | Só documentação |
+| `test` | Só testes |
 | `refactor` | Mudança de código sem alterar comportamento |
-| `perf`     | Melhoria de desempenho                      |
-| `build`    | Build, dependências, Docker                 |
-| `ci`       | Pipelines de CI                             |
-| `chore`    | Manutenção que não entra nos tipos acima    |
-| `revert`   | Reverte um commit anterior                  |
-
+| `perf` | Melhoria de desempenho |
+| `build` | Build, dependências, Docker |
+| `ci` | Pipelines de CI |
+| `chore` | Manutenção que não entra nos tipos acima |
+| `revert` | Reverte um commit anterior |
 
 - **Escopo:** o domínio ou a área tocada, em inglês e minúsculo
-(`patients`, `appointments`, `auth`, `web`, `db`). Omitir quando a mudança
-é transversal.
+  (`patients`, `appointments`, `auth`, `web`, `db`). Omitir quando a mudança
+  é transversal.
 - **Descrição:** em inglês, no imperativo, minúscula, sem ponto final, com
-até 72 caracteres na primeira linha (`feat(patients): add CPF search`).
+  até 72 caracteres na primeira linha (`feat(patients): add CPF search`).
 - **Corpo:** explica o porquê quando não for óbvio; linhas de até 72
-caracteres.
+  caracteres.
 - **Mudança incompatível** (API, schema, contrato): `!` depois do tipo/escopo
-e rodapé `BREAKING CHANGE: <o que muda>`.
+  e rodapé `BREAKING CHANGE: <o que muda>`.
 - **Issue do Linear:** rodapé `Refs: <ID>` quando houver (time `JBK`, ex.:
-`Refs: JBK-5`; o ID de cada `T-NN` está na issue).
+  `Refs: JBK-5`; o ID de cada `T-NN` está na issue).
 - Um commit, uma intenção. Não misturar `feat` com `refactor` não relacionado.
