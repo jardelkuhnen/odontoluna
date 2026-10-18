@@ -9,7 +9,10 @@ import (
 	"github.com/go-chi/chi/v5"
 	"github.com/go-chi/chi/v5/middleware"
 
+	"github.com/jardelkuhnen/odontoluna/api/internal/appointments"
 	"github.com/jardelkuhnen/odontoluna/api/internal/authhttp"
+	"github.com/jardelkuhnen/odontoluna/api/internal/clinichours"
+	"github.com/jardelkuhnen/odontoluna/api/internal/clinics"
 	"github.com/jardelkuhnen/odontoluna/api/internal/patients"
 	"github.com/jardelkuhnen/odontoluna/api/internal/platform/auth"
 	"github.com/jardelkuhnen/odontoluna/api/internal/platform/config"
@@ -30,14 +33,17 @@ var errUnavailable = &httpx.Error{Status: http.StatusServiceUnavailable, Code: "
 
 // deps são os handlers de cada domínio, montados em server.New.
 type deps struct {
-	ping       func(context.Context) error
-	jwt        *auth.JWT
-	auth       *authhttp.Handler
-	users      *users.Handler
-	patients   *patients.Handler
-	rooms      *rooms.Handler
-	procedures *procedures.Handler
-	signup     *signup.Handler
+	ping         func(context.Context) error
+	jwt          *auth.JWT
+	auth         *authhttp.Handler
+	clinics      *clinics.Handler
+	hours        *clinichours.Handler
+	users        *users.Handler
+	patients     *patients.Handler
+	rooms        *rooms.Handler
+	procedures   *procedures.Handler
+	signup       *signup.Handler
+	appointments *appointments.Handler
 }
 
 func routes(cfg config.Config, logger *slog.Logger, d deps) http.Handler {
@@ -66,12 +72,19 @@ func routes(cfg config.Config, logger *slog.Logger, d deps) http.Handler {
 			r.Use(auth.Authenticate(d.jwt))
 			r.Get("/me", d.auth.Me)
 			// Um r.Mount por domínio.
+			r.Mount("/clinic", clinics.Routes(d.clinics))
+			// Rota estática: o chi a prefere ao "/clinic/*" do Mount acima.
+			r.Mount("/clinic/hours", clinichours.Routes(d.hours))
 			r.Mount("/users", users.Routes(d.users))
 			r.Get("/professionals", d.users.Professionals)
 			r.Mount("/patients", patients.Routes(d.patients))
 			r.Mount("/rooms", rooms.Routes(d.rooms))
 			r.Mount("/procedure-categories", procedures.CategoryRoutes(d.procedures))
 			r.Mount("/procedures", procedures.Routes(d.procedures))
+			r.Mount("/appointments", appointments.Routes(d.appointments))
+			// Fora de patients.Routes porque patients não importa appointments
+			// (AGENTS.md §5). O chi prefere esta rota ao "/patients/*" do Mount.
+			r.Get("/patients/{id}/appointments", d.appointments.ListByPatient)
 		})
 	})
 	return r

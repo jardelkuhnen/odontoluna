@@ -23,8 +23,10 @@ export default defineConfig({
           name: 'nuxt',
           include: ['tests/nuxt/**/*.test.ts'],
           environment: 'nuxt',
-          // A primeira montagem carrega o app Nuxt inteiro (alguns segundos a frio).
-          testTimeout: 30_000
+          // A primeira montagem carrega o app Nuxt inteiro (alguns segundos a
+          // frio, mais com vários arquivos em paralelo), inclusive no beforeAll.
+          testTimeout: 30_000,
+          hookTimeout: 30_000
         }
       })
     ]

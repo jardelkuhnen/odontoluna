@@ -55,7 +55,7 @@ Pendência de licença (BSL 1.1) antes do lançamento comercial: ver
 | Logs | `log/slog` em JSON |
 | Testes backend | `testing` + `testify` + `testcontainers-go` (Postgres real) |
 | Lint backend | `golangci-lint` |
-| Frontend | Nuxt 3, Vue 3, Nuxt UI, TypeScript strict |
+| Frontend | Nuxt 4, Vue 3, Nuxt UI 4, Tailwind 4, TypeScript strict |
 | Testes frontend | Vitest (unidade) + Playwright (fluxos) |
 | Lint frontend | ESLint |
 | Local | Docker Compose (api, web, db, mailpit) |
@@ -281,7 +281,8 @@ o pior bug possível no produto.
 
 ## 10. Frontend
 
-- Nuxt 3 + Nuxt UI + TypeScript strict, **um único app**, sem layers.
+- Nuxt 4 + Nuxt UI 4 + TypeScript strict, **um único app**, sem layers
+  (`docs/adr/0003-nuxt-4.md`).
 - Textos em pt-BR direto nos componentes (sem biblioteca de i18n).
 - Chamadas à API somente via `useApi()` (injeta token, renova com refresh,
   converte erro da API). Um composable por domínio: `usePatients()`,

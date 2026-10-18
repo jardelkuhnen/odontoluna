@@ -35,9 +35,12 @@ export function formatCEP(value: Text): string {
   return mask(value, /^(\d{5})(\d{3})$/, '$1-$2')
 }
 
-/** Celular `11987654321` → `(11) 98765-4321`; fixo `1134567890` → `(11) 3456-7890`. */
+/**
+ * Celular `11987654321` → `(11) 98765-4321`; fixo `1134567890` → `(11) 3456-7890`.
+ * A API guarda com o código do país (`5511987654321`), que não é exibido.
+ */
 export function formatPhone(value: Text): string {
-  return mask(value, /^(\d{2})(\d{4,5})(\d{4})$/, '($1) $2-$3')
+  return mask(value, /^(?:55)?(\d{2})(\d{4,5})(\d{4})$/, '($1) $2-$3')
 }
 
 const DATE_ONLY = /^(\d{4})-(\d{2})-(\d{2})$/

@@ -1,0 +1,161 @@
+// Package appointments é a agenda: consultas, seus estados e conflitos de
+// horário.
+package appointments
+
+import (
+	"strings"
+	"time"
+
+	"github.com/google/uuid"
+
+	"github.com/jardelkuhnen/odontoluna/api/internal/platform/auth"
+	"github.com/jardelkuhnen/odontoluna/api/internal/platform/httpx"
+)
+
+type Status string
+
+// Espelham o check de appointments.status (migração 00006).
+const (
+	StatusScheduled   Status = "scheduled"
+	StatusConfirmed   Status = "confirmed"
+	StatusCheckedIn   Status = "checked_in"
+	StatusInTreatment Status = "in_treatment"
+	StatusCompleted   Status = "completed"
+	StatusCancelled   Status = "cancelled"
+	StatusNoShow      Status = "no_show"
+)
+
+// transitions são as mudanças de status permitidas; status ausente é final.
+var transitions = map[Status][]Status{
+	StatusScheduled:   {StatusConfirmed, StatusCancelled, StatusNoShow, StatusCheckedIn},
+	StatusConfirmed:   {StatusCheckedIn, StatusCancelled, StatusNoShow},
+	StatusCheckedIn:   {StatusInTreatment, StatusCancelled},
+	StatusInTreatment: {StatusCompleted},
+}
+
+// CanTransitionTo diz se a consulta pode ir de s para to.
+func (s Status) CanTransitionTo(to Status) bool {
+	for _, t := range transitions[s] {
+		if t == to {
+			return true
+		}
+	}
+	return false
+}
+
+// Final diz se a consulta já terminou (concluída, cancelada ou falta) e não
+// muda mais de horário, sala ou dentista.
+func (s Status) Final() bool {
+	return len(transitions[s]) == 0
+}
+
+type Appointment struct {
+	ID        uuid.UUID
+	ClinicID  uuid.UUID
+	PatientID uuid.UUID
+	Schedule
+	Status             Status
+	StatusChangedAt    time.Time
+	CancellationReason *string
+	PatientName        string
+	DentistName        string
+	RoomName           string
+	CreatedAt          time.Time
+	UpdatedAt          time.Time
+}
+
+// Schedule são os campos que a consulta muda ao ser movida ou redimensionada.
+type Schedule struct {
+	DentistID uuid.UUID
+	RoomID    uuid.UUID
+	StartsAt  time.Time
+	EndsAt    time.Time
+	Reason    *string
+}
+
+// ListFilter: consultas que se sobrepõem a [From, To).
+type ListFilter struct {
+	From, To  time.Time
+	RoomID    *uuid.UUID
+	DentistID *uuid.UUID
+	PatientID *uuid.UUID
+}
+
+// maxListRange é o maior intervalo da listagem da agenda.
+const maxListRange = 31 * 24 * time.Hour
+
+var (
+	ErrAppointmentNotFound = httpx.NotFound("Consulta não encontrada")
+	ErrInvalidTransition   = httpx.Conflict("Esta mudança de status não é permitida")
+	ErrFinal               = httpx.Conflict("Consulta concluída, cancelada ou com falta não pode ser alterada")
+	ErrChanged             = httpx.Conflict("A consulta foi alterada por outra pessoa. Recarregue e tente de novo.")
+	// ErrSlotTaken é o conflito de horário quando a consulta conflitante não
+	// é mais encontrada (foi cancelada logo depois).
+	ErrSlotTaken = httpx.Conflict("Horário indisponível")
+)
+
+// ConflictError é o conflito de horário (409) com a consulta que ocupa a
+// sala ou o dentista no período.
+type ConflictError struct {
+	Message  string
+	Conflict Appointment
+}
+
+func (e *ConflictError) Error() string { return "schedule_conflict: " + e.Message }
+
+// newConflictError explica o conflito pela sala, se for ela, ou pelo dentista.
+func newConflictError(s Schedule, conflict Appointment) *ConflictError {
+	msg := "O dentista já tem consulta neste horário"
+	if conflict.RoomID == s.RoomID {
+		msg = "A sala já tem consulta neste horário"
+	}
+	return &ConflictError{Message: msg, Conflict: conflict}
+}
+
+// normalize limpa o motivo e confere o período.
+func (s Schedule) normalize() (Schedule, error) {
+	s.Reason = clean(s.Reason)
+	if !s.EndsAt.After(s.StartsAt) {
+		return Schedule{}, httpx.ValidationError(map[string]string{"ends_at": "Deve ser depois do início"})
+	}
+	return s, nil
+}
+
+// validate confere o período da listagem.
+func (f ListFilter) validate() error {
+	switch {
+	case !f.To.After(f.From):
+		return httpx.ValidationError(map[string]string{"to": "Deve ser depois de from"})
+	case f.To.Sub(f.From) > maxListRange:
+		return httpx.ValidationError(map[string]string{"to": "Intervalo máximo de 31 dias"})
+	}
+	return nil
+}
+
+// activeDentist: só dentista ativo atende consulta.
+func activeDentist(role auth.Role, active bool) bool {
+	return role == auth.Dentist && active
+}
+
+// cancellationReason limpa o motivo da mudança de status. Ele só existe no
+// cancelamento; em outra mudança é erro de validação, em vez de ser
+// descartado sem aviso. Motivo em branco é o mesmo que ausente.
+func cancellationReason(to Status, reason *string) (*string, error) {
+	r := clean(reason)
+	if r != nil && to != StatusCancelled {
+		return nil, httpx.ValidationError(map[string]string{"reason": "Só é aceito no cancelamento"})
+	}
+	return r, nil
+}
+
+// clean tira espaços das pontas; texto vazio vira nil.
+func clean(s *string) *string {
+	if s == nil {
+		return nil
+	}
+	v := strings.TrimSpace(*s)
+	if v == "" {
+		return nil
+	}
+	return &v
+}
