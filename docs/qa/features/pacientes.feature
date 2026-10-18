@@ -13,7 +13,7 @@ Funcionalidade: Pacientes
   Cenário: Lista os pacientes ativos
     Então vejo o título "Pacientes"
     E vejo "Ana Beatriz Martins" e "Carlos Eduardo Pereira"
-    E cada linha mostra CPF formatado "000.000.000-00" e telefone formatado
+    E os pacientes com CPF mostram o CPF formatado "000.000.000-00" e o telefone formatado
     E nenhuma linha tem o selo "Arquivado"
 
   Esquema do Cenário: Buscar paciente

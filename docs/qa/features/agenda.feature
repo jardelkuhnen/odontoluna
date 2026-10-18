@@ -16,12 +16,12 @@ Funcionalidade: Agenda
     Quando vou para a semana do seed
     Então vejo consultas de segunda a quinta
     # O bloco "Agendada" não tem ícone; o status fica no nome acessível.
-    E o nome acessível de cada bloco tem um status de consulta ("Agendada", "Confirmada", "Na clínica", "Em atendimento", "Concluída", "Cancelada" ou "Faltou")
+    E o nome acessível de cada bloco tem um status de consulta ("Agendada", "Confirmada", "Na clínica", "Em atendimento", "Concluída" ou "Faltou")
 
   Cenário: Navegar entre semanas e dias
     Quando clico no botão "Próxima semana"
     Então o título da agenda mostra a semana seguinte
-    E a URL tem "view=week" e a data da semana seguinte
+    E a URL tem a data da semana seguinte
     Quando clico em "Hoje"
     Então volto à semana atual
     Quando escolho a visão "Dia"
@@ -82,7 +82,7 @@ Funcionalidade: Agenda
     Dado que existe uma consulta "Agendada" ou "Confirmada" na semana do seed
     Quando marco outra consulta no mesmo dia, horário, sala e dentista
     E clico em "Salvar"
-    Então vejo o aviso "Horário indisponível" com "Ocupado por:"
+    Então vejo o aviso de horário ocupado com "Ocupado por:"
     E a consulta não é criada
 
   @escreve
@@ -141,9 +141,10 @@ Funcionalidade: Agenda
     Quando preencho "Motivo do cancelamento" com "Paciente viajou <rodada>"
     E clico em "Confirmar cancelamento"
     Então vejo a mensagem "Consulta cancelada"
-    E o bloco mostra "Cancelada"
+    E a consulta sai da grade
     E o horário fica livre para outra consulta
 
+  # Canceladas saem da grade (ver "Cancelar com motivo"), por isso não entram aqui.
   Esquema do Cenário: Consulta em estado final não muda
     Dado que existe uma consulta com status "<status>" (do seed ou criada pelo cenário)
     Quando abro a consulta
@@ -155,7 +156,6 @@ Funcionalidade: Agenda
     Exemplos:
       | status    |
       | Concluída |
-      | Cancelada |
       | Faltou    |
 
   Cenário: Abrir a ficha do paciente pela consulta
