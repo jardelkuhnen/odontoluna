@@ -28,6 +28,12 @@ const sections = [
     title: 'Catálogo',
     subtitle: 'Procedimentos, categorias e preços usados nos orçamentos.',
     to: '/settings/procedures'
+  },
+  {
+    icon: 'i-lucide-clock',
+    title: 'Horário de funcionamento',
+    subtitle: 'Dias e faixas de horário em que a clínica atende.',
+    to: '/settings/hours'
   }
 ]
 </script>
@@ -36,7 +42,7 @@ const sections = [
   <div>
     <PageHeader
       title="Configurações"
-      subtitle="Ajustes da clínica, da equipe e das salas."
+      subtitle="Ajustes da clínica, da equipe, das salas e do horário."
     />
     <div class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
       <SettingsSection

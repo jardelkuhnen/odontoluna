@@ -1,0 +1,6 @@
+# Ambiente isolado por worktree (AGENTS.md §12): portas e projeto do compose
+# próprios no setup; containers, volumes e rede removidos no archive.
+# `orca worktree rm --run-hooks` é quem executa o archive.
+scripts:
+  setup: ./scripts/wt-setup.sh
+  archive: ./scripts/wt-teardown.sh

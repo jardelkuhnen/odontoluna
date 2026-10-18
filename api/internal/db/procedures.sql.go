@@ -169,6 +169,35 @@ func (q *Queries) CreateProcedureCategory(ctx context.Context, arg CreateProcedu
 	return i, err
 }
 
+const getProcedure = `-- name: GetProcedure :one
+select id, clinic_id, category_id, code, name, description, price_cents, duration_minutes, archived_at, created_at, updated_at from procedures
+where id = $1 and clinic_id = $2 and archived_at is null
+`
+
+type GetProcedureParams struct {
+	ID       uuid.UUID
+	ClinicID uuid.UUID
+}
+
+func (q *Queries) GetProcedure(ctx context.Context, arg GetProcedureParams) (Procedure, error) {
+	row := q.db.QueryRow(ctx, getProcedure, arg.ID, arg.ClinicID)
+	var i Procedure
+	err := row.Scan(
+		&i.ID,
+		&i.ClinicID,
+		&i.CategoryID,
+		&i.Code,
+		&i.Name,
+		&i.Description,
+		&i.PriceCents,
+		&i.DurationMinutes,
+		&i.ArchivedAt,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+	)
+	return i, err
+}
+
 const hasProcedureCategories = `-- name: HasProcedureCategories :one
 select exists (
   select 1 from procedure_categories where clinic_id = $1
