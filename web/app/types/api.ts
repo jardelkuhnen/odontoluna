@@ -190,6 +190,46 @@ export interface RoomInput {
   position?: number
 }
 
+// catalog
+
+/** `data` de GET/POST/PUT /procedure-categories. */
+export interface ProcedureCategory {
+  id: string
+  name: string
+  position: number
+  created_at: string
+  updated_at: string
+}
+
+/** Corpo de POST /procedure-categories (sem posição, vai para o fim) e PUT /{id}. */
+export interface ProcedureCategoryInput {
+  name: string
+  position?: number
+}
+
+/** `data` de GET/POST/PUT /procedures. */
+export interface Procedure {
+  id: string
+  category_id: string
+  code: string | null
+  name: string
+  description: string | null
+  price_cents: number
+  duration_minutes: number
+  created_at: string
+  updated_at: string
+}
+
+/** Corpo de POST /procedures e PUT /procedures/{id}. */
+export interface ProcedureInput {
+  category_id: string
+  code: string | null
+  name: string
+  description: string | null
+  price_cents: number | null
+  duration_minutes: number | null
+}
+
 // appointments
 
 export type AppointmentStatus

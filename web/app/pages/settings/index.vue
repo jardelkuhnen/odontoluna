@@ -22,6 +22,12 @@ const sections = [
     title: 'Salas',
     subtitle: 'Consultórios e cadeiras usados na agenda.',
     to: '/settings/rooms'
+  },
+  {
+    icon: 'i-lucide-clipboard-list',
+    title: 'Catálogo',
+    subtitle: 'Procedimentos, categorias e preços usados nos orçamentos.',
+    to: '/settings/procedures'
   }
 ]
 </script>
