@@ -30,7 +30,8 @@ Invariantes em `scripts/`:
   `-- tenancy: exempt <motivo>` dentro da query.
 - `check-migrations.sh`: `-- +goose Down` não vazio; toda `create table` de
   negócio com `clinic_id ... references clinics` e índice começando por
-  `clinic_id`; na CI, migrações já na base não mudam.
+  `clinic_id`; na CI, migrações já na base não mudam e toda migração nova
+  tem versão maior que a maior da base.
 - `check-sqlc-drift.sh`: `make sqlc` não altera `api/internal/db`.
 
 Camadas (§5) via `depguard`, já incluído no `golangci-lint` (sem dependência
