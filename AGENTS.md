@@ -464,7 +464,8 @@ Login de demonstração: `admin@demo.odontoluna.dev` / `demo1234`.
 ### Fluxo de entrega (worktree do Orca vinculada ao Linear)
 
 Tarefa vinculada a uma issue do Linear segue este fluxo até o fim, sem pedir
-confirmação a cada passo. Comandos detalhados na skill `orca-linear`.
+confirmação a cada passo. Comandos detalhados na skill `orca-linear`
+(`.claude/skills/orca-linear/`).
 
 1. **Início:** ler a issue (`orca linear issue --current --full --json`). Se
    o estado for `Backlog` ou `Todo`, mover para `In Progress`
