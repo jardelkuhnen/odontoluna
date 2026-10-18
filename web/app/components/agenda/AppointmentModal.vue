@@ -4,7 +4,7 @@
  * os valores de `preset` (slot clicado ou arrastado na grade). Conflito de
  * horário (409) mostra a consulta que ocupa a sala ou o dentista.
  */
-import type { Appointment, Patient, Professional, Room } from '~/types/api'
+import type { Appointment, ClinicHour, Patient, Professional, Room } from '~/types/api'
 import type { AppointmentForm } from '~/composables/useAppointments'
 import { ApiError } from '~/composables/useApi'
 
@@ -16,11 +16,14 @@ interface Props {
   preset?: AppointmentForm | null
   rooms: Room[]
   professionals: (Professional & { color: string })[]
+  /** Horário de funcionamento; marcar fora dele avisa, não bloqueia. */
+  clinicHours?: ClinicHour[]
 }
 
 const props = withDefaults(defineProps<Props>(), {
   appointment: null,
-  preset: null
+  preset: null,
+  clinicHours: () => []
 })
 
 const emit = defineEmits<{
@@ -48,6 +51,13 @@ const isEdit = computed(() => !!props.appointment)
 const isFinal = computed(() => !!props.appointment && isFinalStatus(props.appointment.status))
 const title = computed(() => isEdit.value ? 'Consulta' : 'Nova consulta')
 const canWriteNote = computed(() => auth.hasRole(...NOTE_ROLES))
+
+const hoursWarning = computed(() => {
+  const start = timeToMinutes(form.start)
+  const end = timeToMinutes(form.end)
+  if (isFinal.value || !isDateOnly(form.date) || start === null || end === null || end <= start) return null
+  return outsideHoursWarning(props.clinicHours, form.date, start, end)
+})
 const roomItems = computed(() => props.rooms.map(r => ({ label: r.name, value: r.id })))
 
 watch(() => props.open, (isOpen) => {
@@ -193,6 +203,14 @@ async function confirmCancel() {
             variant="soft"
             icon="i-lucide-alert-circle"
             :description="formError"
+          />
+          <UAlert
+            v-if="hoursWarning"
+            color="warning"
+            variant="soft"
+            icon="i-lucide-clock-alert"
+            :description="hoursWarning"
+            data-testid="outside-hours"
           />
           <UAlert
             v-if="isFinal"

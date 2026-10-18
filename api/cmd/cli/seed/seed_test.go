@@ -34,6 +34,14 @@ func TestDemoIdempotentAndLogin(t *testing.T) {
 	assert.Equal(t, 1, clinics)
 	assert.Equal(t, 3, members)
 
+	var patientCount, procedureCount, categoryCount int
+	require.NoError(t, pool.QueryRow(ctx, "select count(*) from patients where clinic_id = $1 and cpf is not null and phone like '55%' and zip_code is not null", first).Scan(&patientCount))
+	require.NoError(t, pool.QueryRow(ctx, "select count(*) from procedures where clinic_id = $1", first).Scan(&procedureCount))
+	require.NoError(t, pool.QueryRow(ctx, "select count(*) from procedure_categories where clinic_id = $1", first).Scan(&categoryCount))
+	assert.Equal(t, 15, patientCount)
+	assert.Equal(t, 10, categoryCount)
+	assert.Positive(t, procedureCount)
+
 	c, err := db.New(pool).GetClinic(ctx, first)
 	require.NoError(t, err)
 	assert.Equal(t, "São Paulo", *c.City)

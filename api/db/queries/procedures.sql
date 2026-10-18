@@ -88,3 +88,7 @@ returning *;
 -- name: ArchiveProcedure :execrows
 update procedures set archived_at = now(), updated_at = now()
 where id = @id and clinic_id = @clinic_id and archived_at is null;
+
+-- name: GetProcedure :one
+select * from procedures
+where id = @id and clinic_id = @clinic_id and archived_at is null;
