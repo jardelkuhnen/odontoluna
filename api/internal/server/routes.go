@@ -19,6 +19,7 @@ import (
 	"github.com/jardelkuhnen/odontoluna/api/internal/platform/httpx"
 	"github.com/jardelkuhnen/odontoluna/api/internal/platform/logging"
 	"github.com/jardelkuhnen/odontoluna/api/internal/procedures"
+	"github.com/jardelkuhnen/odontoluna/api/internal/quotes"
 	"github.com/jardelkuhnen/odontoluna/api/internal/rooms"
 	"github.com/jardelkuhnen/odontoluna/api/internal/signup"
 	"github.com/jardelkuhnen/odontoluna/api/internal/users"
@@ -46,6 +47,7 @@ type deps struct {
 	signup       *signup.Handler
 	appointments *appointments.Handler
 	visitNotes   *visitnotes.Handler
+	quotes       *quotes.Handler
 }
 
 func routes(cfg config.Config, logger *slog.Logger, d deps) http.Handler {
@@ -84,6 +86,7 @@ func routes(cfg config.Config, logger *slog.Logger, d deps) http.Handler {
 			r.Mount("/procedure-categories", procedures.CategoryRoutes(d.procedures))
 			r.Mount("/procedures", procedures.Routes(d.procedures))
 			r.Mount("/appointments", appointments.Routes(d.appointments))
+			r.Mount("/quotes", quotes.Routes(d.quotes))
 			// Fora de patients.Routes porque patients não importa appointments
 			// (AGENTS.md §5). O chi prefere esta rota ao "/patients/*" do Mount.
 			r.Get("/patients/{id}/appointments", d.appointments.ListByPatient)

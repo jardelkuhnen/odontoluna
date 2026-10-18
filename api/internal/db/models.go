@@ -125,6 +125,60 @@ type ProcedureCategory struct {
 	UpdatedAt  time.Time
 }
 
+type Quote struct {
+	ID              uuid.UUID
+	ClinicID        uuid.UUID
+	PatientID       uuid.UUID
+	DentistID       uuid.UUID
+	Number          int32
+	Status          string
+	SubtotalCents   int64
+	DiscountCents   int64
+	TotalCents      int64
+	ValidUntil      *time.Time
+	Notes           *string
+	PresentedAt     *time.Time
+	DecidedAt       *time.Time
+	RejectionReason *string
+	CreatedAt       time.Time
+	UpdatedAt       time.Time
+}
+
+type QuoteDetail struct {
+	ID              uuid.UUID
+	ClinicID        uuid.UUID
+	PatientID       uuid.UUID
+	DentistID       uuid.UUID
+	Number          int32
+	Status          string
+	SubtotalCents   int64
+	DiscountCents   int64
+	TotalCents      int64
+	ValidUntil      *time.Time
+	Notes           *string
+	PresentedAt     *time.Time
+	DecidedAt       *time.Time
+	RejectionReason *string
+	CreatedAt       time.Time
+	UpdatedAt       time.Time
+	PatientName     string
+	DentistName     *string
+}
+
+type QuoteItem struct {
+	ID             uuid.UUID
+	ClinicID       uuid.UUID
+	QuoteID        uuid.UUID
+	ProcedureID    uuid.UUID
+	Description    string
+	Tooth          *string
+	Quantity       int32
+	UnitPriceCents int64
+	DiscountCents  int64
+	TotalCents     int64
+	Position       int32
+}
+
 type RefreshToken struct {
 	ID        uuid.UUID
 	UserID    uuid.UUID
