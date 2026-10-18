@@ -416,6 +416,24 @@ cd web && npm run test:mutation       # Stryker incremental
 
 Login de demonstração: `admin@demo.odontoluna.dev` / `demo1234`.
 
+### Testcontainers no Colima (macOS)
+
+Os testes de integração sobem Postgres com testcontainers. No Colima o
+socket do host (`~/.colima/default/docker.sock`) não existe dentro da VM,
+então o Ryuk (reaper) falha ao montá-lo (`error while creating mount source
+path ... operation not supported`) e o testcontainers não acha o Docker sem
+`DOCKER_HOST`. Configure no shell:
+
+```bash
+export DOCKER_HOST=unix://$HOME/.colima/default/docker.sock
+export TESTCONTAINERS_DOCKER_SOCKET_OVERRIDE=/var/run/docker.sock
+```
+
+Mesmo sem o Ryuk, `testutil.Main` remove o container no fim de cada pacote.
+Todo pacote que usa `testutil.NewDB` declara em `main_integration_test.go`
+(`//go:build integration`): `func TestMain(m *testing.M) { os.Exit(testutil.Main(m)) }`.
+Conferir vazamento: `docker ps -a --filter label=org.testcontainers=true`.
+
 ### Ambiente por worktree
 
 Cada worktree tem seu próprio projeto do compose (`odl-<slug>`) e portas
