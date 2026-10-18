@@ -1,6 +1,7 @@
 // CLI de operação: migrações (goose) e dados de demonstração.
 //
 //	cli migrate up|down|status
+//	cli migrate create <nome>
 //	cli seed demo
 //
 // Roda a partir de api/ (make -C api migrate|seed): as migrações são lidas
@@ -30,7 +31,7 @@ import (
 
 const (
 	migrationsDir = "db/migrations"
-	usage         = "uso: cli migrate up|down|status | cli seed demo"
+	usage         = "uso: cli migrate up|down|status | cli migrate create <nome> | cli seed demo"
 )
 
 // A CLI só precisa do banco; config.Load exigiria também JWT_SECRET.
@@ -44,6 +45,7 @@ const (
 	migrateUp command = iota + 1
 	migrateDown
 	migrateStatus
+	migrateCreate
 	seedDemo
 )
 
@@ -63,9 +65,14 @@ func main() {
 }
 
 func run(ctx context.Context, args []string, out io.Writer, logger *slog.Logger) error {
-	cmd, err := parse(args)
+	cmd, name, err := parse(args)
 	if err != nil {
 		return err
+	}
+	if cmd == migrateCreate {
+		// Versão por timestamp (padrão do goose), não sequencial: branches
+		// paralelas não disputam o próximo número. Não precisa de banco.
+		return goose.Create(nil, migrationsDir, name, "sql")
 	}
 	cfg, err := env.ParseAs[cliConfig]()
 	if err != nil {
@@ -77,21 +84,25 @@ func run(ctx context.Context, args []string, out io.Writer, logger *slog.Logger)
 	return runMigrate(ctx, cmd, cfg.DatabaseURL, out)
 }
 
-func parse(args []string) (command, error) {
+// parse devolve o comando e, para migrate create, o nome da migração.
+func parse(args []string) (command, string, error) {
+	if len(args) == 3 && args[0] == "migrate" && args[1] == "create" && args[2] != "" {
+		return migrateCreate, args[2], nil
+	}
 	if len(args) != 2 {
-		return 0, errUsage
+		return 0, "", errUsage
 	}
 	switch args[0] + " " + args[1] {
 	case "migrate up":
-		return migrateUp, nil
+		return migrateUp, "", nil
 	case "migrate down":
-		return migrateDown, nil
+		return migrateDown, "", nil
 	case "migrate status":
-		return migrateStatus, nil
+		return migrateStatus, "", nil
 	case "seed demo":
-		return seedDemo, nil
+		return seedDemo, "", nil
 	}
-	return 0, errUsage
+	return 0, "", errUsage
 }
 
 func runMigrate(ctx context.Context, cmd command, url string, out io.Writer) error {
@@ -133,11 +144,11 @@ func runMigrate(ctx context.Context, cmd command, url string, out io.Writer) err
 	}
 }
 
-// newProvider permite migração fora de ordem: a 00011 entrou antes das
-// 00002–00010, reservadas a outras tarefas (docs/plan/mvp-tasks.md). Sem a
-// opção, um banco que já tem a 00011 recusaria as de número menor.
+// newProvider não permite migração fora de ordem: uma versão menor que a
+// maior já aplicada é recusada. A ordem é garantida antes do merge pela
+// versão por timestamp e por scripts/check-migrations.sh na CI.
 func newProvider(sqlDB *sql.DB, migrations fs.FS) (*goose.Provider, error) {
-	p, err := goose.NewProvider(goose.DialectPostgres, sqlDB, migrations, goose.WithAllowOutofOrder(true))
+	p, err := goose.NewProvider(goose.DialectPostgres, sqlDB, migrations)
 	if err != nil {
 		return nil, fmt.Errorf("goose: %w", err)
 	}

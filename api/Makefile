@@ -10,7 +10,7 @@ GREMLINS_VERSION      := v0.6.0
 # Base do teste de mutação; a CI passa origin/<base do PR>.
 MUTATION_BASE ?= main
 
-.PHONY: run build test test-unit mutation lint migrate sqlc seed tools
+.PHONY: run build test test-unit mutation lint migrate migration sqlc seed tools
 
 run:
 	go run ./cmd/api
@@ -48,6 +48,11 @@ lint:
 
 migrate:
 	go run ./cmd/cli migrate up
+
+# Nova migração com versão por timestamp: make migration name=add_rooms
+migration:
+	@test -n "$(name)" || { echo "uso: make migration name=<nome>" >&2; exit 2; }
+	go run ./cmd/cli migrate create $(name)
 
 sqlc:
 	sqlc generate

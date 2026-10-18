@@ -39,6 +39,10 @@ Arquivos que várias tarefas tocam. Regras para evitar conflito entre agentes:
 
 ### Migrações reservadas
 
+Migração nova usa versão por timestamp (`make -C api migration name=<nome>`,
+AGENTS.md §9), não número reservado: a CI reprova versão menor ou igual à
+maior da `main`. Os números abaixo ficam só para as migrações já mescladas.
+
 | Nº | Tarefa | Conteúdo |
 |----|--------|----------|
 | 00001 | T-03 | `clinics`, `users`, `refresh_tokens` |
@@ -47,9 +51,9 @@ Arquivos que várias tarefas tocam. Regras para evitar conflito entre agentes:
 | 00004 | T-15 | `patients` |
 | 00006 | T-22 | `appointments` |
 | 00007 | T-23 | `clinic_hours` |
-| 00008 | T-24 | `visit_notes` |
-| 00009 | T-30 | `quotes`, `quote_items` |
-| 00010 | T-34 | `payments` |
+| timestamp | T-24 | `visit_notes` |
+| timestamp | T-30 | `quotes`, `quote_items` |
+| timestamp | T-34 | `payments` |
 | 00012 | T-16 | `procedure_categories`, `procedures` (era 00005; renumerada para ficar depois da 00011, já na `main`) |
 
 ---
