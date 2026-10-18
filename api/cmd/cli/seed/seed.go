@@ -4,6 +4,7 @@ package seed
 
 import (
 	"context"
+	"time"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -12,9 +13,8 @@ import (
 	"github.com/jardelkuhnen/odontoluna/api/internal/platform/database"
 )
 
-// Demo grava a clínica demo, a equipe, o catálogo e os pacientes numa
-// transação só e devolve o id
-// da clínica.
+// Demo grava a clínica demo, a equipe, o catálogo, os pacientes e a agenda
+// da semana corrente numa transação só e devolve o id da clínica.
 func Demo(ctx context.Context, pool *pgxpool.Pool) (uuid.UUID, error) {
 	var clinicID uuid.UUID
 	err := database.WithTx(ctx, pool, func(q *db.Queries) error {
@@ -25,7 +25,10 @@ func Demo(ctx context.Context, pool *pgxpool.Pool) (uuid.UUID, error) {
 		if err = seedCatalog(ctx, pool, q, clinicID); err != nil {
 			return err
 		}
-		return seedPatients(ctx, q, clinicID)
+		if err = seedPatients(ctx, q, clinicID); err != nil {
+			return err
+		}
+		return seedAppointments(ctx, q, clinicID, time.Now())
 	})
 	return clinicID, err
 }
