@@ -19,6 +19,12 @@ describe('toApiError', () => {
     const err = toApiError(httpError(409, { error: { code: 'conflict' } }))
     expect(err).toMatchObject({ status: 409, code: 'conflict', message: '' })
     expect(err.fields).toEqual({})
+    expect(err.details).toEqual({ code: 'conflict' })
+  })
+
+  it('guarda os campos extras do envelope em details', () => {
+    const body = { code: 'schedule_conflict', message: 'Sala ocupada', conflict: { id: 'a1' } }
+    expect(toApiError(httpError(409, { error: body })).details).toEqual(body)
   })
 
   it('usa statusCode quando não há status', () => {

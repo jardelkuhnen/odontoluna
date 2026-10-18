@@ -163,6 +163,13 @@ export type TeamMemberInput = Pick<TeamMember, 'name' | 'email' | 'role' | 'cro'
 /** Corpo de POST /users: a senha inicial só existe no cadastro. */
 export type TeamMemberCreateInput = TeamMemberInput & { password: string }
 
+/** `data` de GET /professionals: dentistas ativos, para a agenda (todos os papéis). */
+export interface Professional {
+  id: string
+  name: string
+  cro: string | null
+}
+
 // rooms
 
 /** `data` de GET/POST/PUT /rooms. */
@@ -181,4 +188,48 @@ export interface RoomInput {
   name: string
   color: string
   position?: number
+}
+
+// appointments
+
+export type AppointmentStatus
+  = | 'scheduled'
+    | 'confirmed'
+    | 'checked_in'
+    | 'in_treatment'
+    | 'completed'
+    | 'cancelled'
+    | 'no_show'
+
+/** `data` de GET/POST/PUT /appointments. Instantes em RFC 3339 UTC. */
+export interface Appointment {
+  id: string
+  patient_id: string
+  patient_name: string
+  dentist_id: string
+  dentist_name: string
+  room_id: string
+  room_name: string
+  starts_at: string
+  ends_at: string
+  status: AppointmentStatus
+  status_changed_at: string
+  reason: string | null
+  cancellation_reason: string | null
+  created_at: string
+  updated_at: string
+}
+
+/** Corpo de PUT /appointments/{id} (mover ou redimensionar). */
+export interface AppointmentSchedule {
+  dentist_id: string
+  room_id: string
+  starts_at: string
+  ends_at: string
+  reason: string | null
+}
+
+/** Corpo de POST /appointments. */
+export interface AppointmentInput extends AppointmentSchedule {
+  patient_id: string
 }
