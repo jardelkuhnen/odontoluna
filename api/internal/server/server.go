@@ -10,12 +10,14 @@ import (
 
 	"github.com/jardelkuhnen/odontoluna/api/internal/appointments"
 	"github.com/jardelkuhnen/odontoluna/api/internal/authhttp"
+	"github.com/jardelkuhnen/odontoluna/api/internal/clinichours"
 	"github.com/jardelkuhnen/odontoluna/api/internal/clinics"
 	"github.com/jardelkuhnen/odontoluna/api/internal/db"
 	"github.com/jardelkuhnen/odontoluna/api/internal/patients"
 	"github.com/jardelkuhnen/odontoluna/api/internal/platform/auth"
 	"github.com/jardelkuhnen/odontoluna/api/internal/platform/config"
 	"github.com/jardelkuhnen/odontoluna/api/internal/platform/mail"
+	"github.com/jardelkuhnen/odontoluna/api/internal/procedures"
 	"github.com/jardelkuhnen/odontoluna/api/internal/rooms"
 	"github.com/jardelkuhnen/odontoluna/api/internal/signup"
 	"github.com/jardelkuhnen/odontoluna/api/internal/users"
@@ -33,6 +35,8 @@ func New(cfg config.Config, logger *slog.Logger, pool *pgxpool.Pool, sender mail
 	clinicsSvc := clinics.NewService(clinics.NewRepository(q))
 	patientsSvc := patients.NewService(patients.NewRepository(q))
 	roomsSvc := rooms.NewService(rooms.NewRepository(q))
+	proceduresSvc := procedures.NewService(pool, procedures.NewRepository(q))
+	hoursSvc := clinichours.NewService(pool, clinichours.NewRepository(q))
 	appointmentsSvc := appointments.NewService(appointments.NewRepository(q), patientsSvc, roomsSvc, usersSvc)
 	signupSvc := signup.NewService(pool, signup.NewRepository(q), usersSvc, sender, cfg.AppURL)
 
@@ -41,9 +45,11 @@ func New(cfg config.Config, logger *slog.Logger, pool *pgxpool.Pool, sender mail
 		jwt:          jwt,
 		auth:         authhttp.NewHandler(authSvc),
 		clinics:      clinics.NewHandler(clinicsSvc),
+		hours:        clinichours.NewHandler(hoursSvc),
 		users:        users.NewHandler(usersSvc),
 		patients:     patients.NewHandler(patientsSvc),
 		rooms:        rooms.NewHandler(roomsSvc),
+		procedures:   procedures.NewHandler(proceduresSvc),
 		signup:       signup.NewHandler(signupSvc),
 		appointments: appointments.NewHandler(appointmentsSvc),
 	})

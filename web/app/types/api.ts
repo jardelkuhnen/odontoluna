@@ -93,6 +93,30 @@ export type PatientInput = Pick<Patient,
   | 'email' | 'zip_code' | 'street' | 'number' | 'complement' | 'district' | 'city'
   | 'state' | 'notes'>
 
+// signup
+
+export type DocumentType = 'cnpj' | 'cpf'
+
+/** Corpo de POST /auth/signup. */
+export interface SignupInput {
+  clinic: {
+    trade_name: string
+    document_type: DocumentType
+    document: string
+  }
+  admin: {
+    name: string
+    email: string
+    password: string
+  }
+}
+
+/** `data` de POST /auth/signup. */
+export interface SignupResult {
+  clinic: { id: string, trade_name: string }
+  admin: { id: string, name: string, email: string }
+}
+
 // rooms e users (listas de apoio da agenda)
 
 /** `data` de GET /rooms. */

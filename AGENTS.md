@@ -85,7 +85,7 @@ api/                          # backend Go (módulo github.com/jardelkuhnen/odon
     db/                       # código gerado pelo sqlc (não editar)
     server/                   # montagem do router e injeção de dependências
   db/
-    migrations/               # goose, linear: 00001_create_clinics.sql
+    migrations/               # goose, linear: 20261018120000_create_rooms.sql
     queries/<feature>.sql     # queries sqlc por domínio
   sqlc.yaml
   Makefile
@@ -274,6 +274,13 @@ o pior bug possível no produto.
   espelhados em constantes no `model.go`.
 - Migrações `goose` em SQL, sempre com `-- +goose Down` funcional. Uma
   migração nunca é editada depois de mesclada; corrigir com outra.
+- Migração nova sempre com `make -C api migration name=<nome>` (usa o
+  `goose create`): a versão é um timestamp UTC
+  (`YYYYMMDDHHMMSS_nome.sql`), nunca o próximo número sequencial. As
+  antigas `00001`–`00012` ficam como estão. A versão precisa ser maior que
+  a maior da `main`: o `migrate up` recusa migração fora de ordem e a CI
+  (`scripts/check-migrations.sh`) reprova o PR. Se a `main` recebeu uma
+  migração mais nova que a sua, recrie a sua com o comando acima.
 - Depois de alterar `db/queries` ou migrações: `make sqlc`. O código em
   `internal/db` é gerado e não é editado à mão.
 
@@ -395,6 +402,7 @@ Testes não dependem de ordem nem de dados de outro teste.
 ```bash
 docker compose up -d                  # db, mailpit, api, web
 make -C api migrate                   # goose up
+make -C api migration name=<nome>     # nova migração (versão por timestamp)
 make -C api sqlc                      # gera internal/db
 make -C api seed                      # dados de demonstração
 make -C api build                     # compila cmd/* em api/bin/
@@ -440,8 +448,8 @@ Login de demonstração: `admin@demo.odontoluna.dev` / `demo1234`.
 - Arquivos compartilhados (`internal/server`, `db/migrations`, `sqlc.yaml`,
   `platform/*`, `components/ui/*`) só mudam em tarefas que os listem
   explicitamente.
-- Migrações novas: usar o próximo número livre no momento do merge; em
-  conflito, renumerar a sua.
+- Migrações novas: criar com `make -C api migration name=<nome>`
+  (timestamp, §9); se a `main` recebeu uma mais nova, recriar a sua.
 - Cada agente trabalha em sua própria worktree/branch; merge só com CI verde.
 - Decisão de arquitetura nova (dependência, padrão, exceção a este arquivo):
   registrar em `docs/adr/NNNN-titulo.md` antes de implementar.
