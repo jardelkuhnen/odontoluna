@@ -20,6 +20,7 @@ import (
 	"github.com/jardelkuhnen/odontoluna/api/internal/platform/httpx"
 	"github.com/jardelkuhnen/odontoluna/api/internal/platform/mail"
 	"github.com/jardelkuhnen/odontoluna/api/internal/platform/testutil"
+	"github.com/jardelkuhnen/odontoluna/api/internal/procedures"
 	"github.com/jardelkuhnen/odontoluna/api/internal/users"
 )
 
@@ -27,7 +28,8 @@ const appURL = "http://localhost:3000"
 
 func newService(pool *pgxpool.Pool, sender mail.Sender) *Service {
 	q := db.New(pool)
-	return NewService(pool, NewRepository(q), users.NewService(pool, users.NewRepository(q)), sender, appURL)
+	return NewService(pool, NewRepository(q), users.NewService(pool, users.NewRepository(q)),
+		procedures.NewService(pool, procedures.NewRepository(q)), sender, appURL)
 }
 
 var tokenRe = regexp.MustCompile(`\?token=([^\s"]+)`)
@@ -91,6 +93,10 @@ func TestSignup(t *testing.T) {
 	assert.Nil(t, u.EmailVerifiedAt, "o e-mail começa sem confirmação")
 	assert.True(t, auth.CheckPassword(u.PasswordHash, "senha-segura"))
 
+	assert.NotZero(t, count(t, pool, "select count(*) from procedure_categories where clinic_id = $1", res.Clinic.ID),
+		"a clínica nova já tem o catálogo padrão")
+	assert.NotZero(t, count(t, pool, "select count(*) from procedures where clinic_id = $1", res.Clinic.ID))
+
 	sent := sender.Sent()
 	require.Len(t, sent, 1)
 	assert.Equal(t, "ana@example.com", sent[0].To)
@@ -109,6 +115,7 @@ func TestSignupDuplicateEmail(t *testing.T) {
 
 	assert.ErrorIs(t, err, users.ErrEmailTaken)
 	assert.Equal(t, 2, count(t, env.Pool, "select count(*) from clinics"), "a clínica não fica gravada")
+	assert.Zero(t, count(t, env.Pool, "select count(*) from procedure_categories"))
 	assert.Empty(t, sender.Sent())
 }
 
@@ -143,6 +150,8 @@ func TestSignupRollsBackWhenMailFails(t *testing.T) {
 	assert.Zero(t, count(t, pool, "select count(*) from clinics"))
 	assert.Zero(t, count(t, pool, "select count(*) from users"))
 	assert.Zero(t, count(t, pool, "select count(*) from user_tokens"))
+	assert.Zero(t, count(t, pool, "select count(*) from procedure_categories"))
+	assert.Zero(t, count(t, pool, "select count(*) from procedures"))
 }
 
 func TestVerifyEmail(t *testing.T) {

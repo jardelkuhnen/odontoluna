@@ -38,7 +38,7 @@ func New(cfg config.Config, logger *slog.Logger, pool *pgxpool.Pool, sender mail
 	proceduresSvc := procedures.NewService(pool, procedures.NewRepository(q))
 	hoursSvc := clinichours.NewService(pool, clinichours.NewRepository(q))
 	appointmentsSvc := appointments.NewService(appointments.NewRepository(q), patientsSvc, roomsSvc, usersSvc)
-	signupSvc := signup.NewService(pool, signup.NewRepository(q), usersSvc, sender, cfg.AppURL)
+	signupSvc := signup.NewService(pool, signup.NewRepository(q), usersSvc, proceduresSvc, sender, cfg.AppURL)
 
 	return routes(cfg, logger, deps{
 		ping:         pool.Ping,

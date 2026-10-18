@@ -11,25 +11,27 @@ import (
 	"github.com/jardelkuhnen/odontoluna/api/internal/platform/auth"
 	"github.com/jardelkuhnen/odontoluna/api/internal/platform/database"
 	"github.com/jardelkuhnen/odontoluna/api/internal/platform/mail"
+	"github.com/jardelkuhnen/odontoluna/api/internal/procedures"
 	"github.com/jardelkuhnen/odontoluna/api/internal/users"
 )
 
 type Service struct {
-	pool   *pgxpool.Pool
-	repo   *Repository
-	users  *users.Service
-	mail   mail.Sender
-	appURL string // origem do frontend, base dos links dos e-mails
-	now    func() time.Time
+	pool       *pgxpool.Pool
+	repo       *Repository
+	users      *users.Service
+	procedures *procedures.Service
+	mail       mail.Sender
+	appURL     string // origem do frontend, base dos links dos e-mails
+	now        func() time.Time
 }
 
-func NewService(pool *pgxpool.Pool, repo *Repository, usersSvc *users.Service, sender mail.Sender, appURL string) *Service {
-	return &Service{pool: pool, repo: repo, users: usersSvc, mail: sender, appURL: appURL, now: time.Now}
+func NewService(pool *pgxpool.Pool, repo *Repository, usersSvc *users.Service, proceduresSvc *procedures.Service, sender mail.Sender, appURL string) *Service {
+	return &Service{pool: pool, repo: repo, users: usersSvc, procedures: proceduresSvc, mail: sender, appURL: appURL, now: time.Now}
 }
 
-// Signup cria a clínica e o seu admin e envia o link de confirmação do
-// e-mail, tudo na mesma transação: se o envio falha, nada fica gravado e o
-// cadastro pode ser refeito.
+// Signup cria a clínica, o seu admin e o catálogo padrão de procedimentos e
+// envia o link de confirmação do e-mail, tudo na mesma transação: se o envio
+// falha, nada fica gravado e o cadastro pode ser refeito.
 func (s *Service) Signup(ctx context.Context, in Input) (Result, error) {
 	in, err := in.normalize()
 	if err != nil {
@@ -46,6 +48,9 @@ func (s *Service) Signup(ctx context.Context, in Input) (Result, error) {
 			return err
 		}
 		if res.Admin, err = repo.CreateAdmin(ctx, res.Clinic.ID, in.Admin, hash); err != nil {
+			return err
+		}
+		if err := s.procedures.SeedDefaults(ctx, q, res.Clinic.ID); err != nil {
 			return err
 		}
 		return s.sendToken(ctx, repo, res.Admin, PurposeVerifyEmail)
