@@ -92,3 +92,67 @@ export type PatientInput = Pick<Patient,
   'full_name' | 'social_name' | 'cpf' | 'birth_date' | 'sex' | 'phone' | 'whatsapp'
   | 'email' | 'zip_code' | 'street' | 'number' | 'complement' | 'district' | 'city'
   | 'state' | 'notes'>
+
+// rooms e users (listas de apoio da agenda)
+
+/** `data` de GET /rooms. */
+export interface Room {
+  id: string
+  name: string
+  /** `#RRGGBB` */
+  color: string
+  position: number
+  created_at: string
+  updated_at: string
+}
+
+/** `data` de GET /professionals: dentistas ativos. */
+export interface Professional {
+  id: string
+  name: string
+  cro: string | null
+}
+
+// appointments
+
+export type AppointmentStatus
+  = | 'scheduled'
+    | 'confirmed'
+    | 'checked_in'
+    | 'in_treatment'
+    | 'completed'
+    | 'cancelled'
+    | 'no_show'
+
+/** `data` de GET/POST/PUT /appointments. Instantes em RFC 3339 UTC. */
+export interface Appointment {
+  id: string
+  patient_id: string
+  patient_name: string
+  dentist_id: string
+  dentist_name: string
+  room_id: string
+  room_name: string
+  starts_at: string
+  ends_at: string
+  status: AppointmentStatus
+  status_changed_at: string
+  reason: string | null
+  cancellation_reason: string | null
+  created_at: string
+  updated_at: string
+}
+
+/** Corpo de PUT /appointments/{id} (mover ou redimensionar). */
+export interface AppointmentSchedule {
+  dentist_id: string
+  room_id: string
+  starts_at: string
+  ends_at: string
+  reason: string | null
+}
+
+/** Corpo de POST /appointments. */
+export interface AppointmentInput extends AppointmentSchedule {
+  patient_id: string
+}

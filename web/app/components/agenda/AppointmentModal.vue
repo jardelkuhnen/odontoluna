@@ -1,0 +1,420 @@
+<script setup lang="ts">
+/**
+ * Criação, edição e cancelamento da consulta. Sem `appointment`, cria com
+ * os valores de `preset` (slot clicado ou arrastado na grade). Conflito de
+ * horário (409) mostra a consulta que ocupa a sala ou o dentista.
+ */
+import type { Appointment, Patient, Professional, Room } from '~/types/api'
+import type { AppointmentForm } from '~/composables/useAppointments'
+import { ApiError } from '~/composables/useApi'
+
+interface Props {
+  open: boolean
+  /** Consulta em edição; null cria uma nova. */
+  appointment?: Appointment | null
+  /** Valores iniciais da criação. */
+  preset?: AppointmentForm | null
+  rooms: Room[]
+  professionals: (Professional & { color: string })[]
+}
+
+const props = withDefaults(defineProps<Props>(), {
+  appointment: null,
+  preset: null
+})
+
+const emit = defineEmits<{
+  'update:open': [value: boolean]
+  'saved': [appointment: Appointment]
+  'cancelled': [appointment: Appointment]
+}>()
+
+const appointments = useAppointments()
+const toast = useToast()
+
+const form = reactive<AppointmentForm>(newAppointmentForm({ date: '', start: 0, end: 0 }))
+const patient = ref<Patient | null>(null)
+const fieldErrors = ref<Record<string, string>>({})
+const formError = ref<string | null>(null)
+const conflict = ref<Appointment | null>(null)
+const isSubmitting = ref(false)
+const isCancelling = ref(false)
+const cancelReason = ref('')
+
+const isEdit = computed(() => !!props.appointment)
+const isFinal = computed(() => !!props.appointment && isFinalStatus(props.appointment.status))
+const title = computed(() => isEdit.value ? 'Consulta' : 'Nova consulta')
+const roomItems = computed(() => props.rooms.map(r => ({ label: r.name, value: r.id })))
+
+watch(() => props.open, (isOpen) => {
+  if (!isOpen) return
+  const a = props.appointment
+  Object.assign(form, a ? appointmentToForm(a) : props.preset ?? newAppointmentForm({ date: '', start: 0, end: 0 }))
+  patient.value = null
+  fieldErrors.value = {}
+  formError.value = null
+  conflict.value = null
+  isCancelling.value = false
+  cancelReason.value = ''
+}, { immediate: true })
+
+watch(patient, (p) => {
+  if (!isEdit.value) form.patientId = p?.id ?? ''
+})
+
+function close() {
+  emit('update:open', false)
+}
+
+function showError(err: unknown, fallback: string) {
+  if (!(err instanceof ApiError)) {
+    // Falha fora da API (bug): avisa o usuário e deixa o erro chegar ao log.
+    toast.add({ title: 'Erro', description: fallback, color: 'error' })
+    throw err
+  }
+  conflict.value = scheduleConflict(err)
+  fieldErrors.value = err.fields
+  // 403/5xx/rede já viram aviso no useApi; aqui fica o que é do formulário.
+  if (!Object.keys(err.fields).length) formError.value = err.message
+}
+
+async function save() {
+  fieldErrors.value = appointmentFormErrors(form)
+  formError.value = null
+  conflict.value = null
+  if (Object.keys(fieldErrors.value).length) return
+  isSubmitting.value = true
+  try {
+    const saved = props.appointment
+      ? await appointments.update(props.appointment.id, formToSchedule(form))
+      : await appointments.create(formToAppointmentInput(form))
+    toast.add({ title: isEdit.value ? 'Consulta atualizada' : 'Consulta agendada', color: 'success' })
+    close()
+    emit('saved', saved)
+  } catch (err) {
+    showError(err, 'Não foi possível salvar a consulta.')
+  } finally {
+    isSubmitting.value = false
+  }
+}
+
+async function confirmCancel() {
+  const a = props.appointment
+  if (!a) return
+  formError.value = null
+  conflict.value = null
+  isSubmitting.value = true
+  try {
+    const cancelled = await appointments.cancel(a.id, cancelReason.value)
+    toast.add({ title: 'Consulta cancelada', color: 'success' })
+    close()
+    emit('cancelled', cancelled)
+  } catch (err) {
+    showError(err, 'Não foi possível cancelar a consulta.')
+  } finally {
+    isSubmitting.value = false
+  }
+}
+</script>
+
+<template>
+  <UModal
+    :open="open"
+    :title="title"
+    @update:open="emit('update:open', $event)"
+  >
+    <template #content>
+      <UCard :ui="{ root: 'w-full max-w-2xl', body: 'overflow-visible' }">
+        <template #header>
+          <div class="flex items-start justify-between gap-3">
+            <div class="min-w-0">
+              <h2 class="text-h1 text-default">
+                {{ title }}
+              </h2>
+              <div
+                v-if="appointment"
+                class="mt-1 flex items-center gap-2 flex-wrap"
+              >
+                <UBadge
+                  color="neutral"
+                  variant="subtle"
+                  size="sm"
+                  :icon="STATUS_ICON[appointment.status]"
+                >
+                  {{ STATUS_LABEL[appointment.status] }}
+                </UBadge>
+              </div>
+            </div>
+            <UButton
+              variant="ghost"
+              color="neutral"
+              icon="i-lucide-x"
+              size="sm"
+              aria-label="Fechar"
+              @click="close"
+            />
+          </div>
+        </template>
+
+        <form
+          id="appointment-form"
+          class="space-y-6 max-h-[65vh] overflow-y-auto pr-1"
+          novalidate
+          @submit.prevent="save"
+        >
+          <UAlert
+            v-if="conflict"
+            color="error"
+            variant="soft"
+            icon="i-lucide-triangle-alert"
+            :title="formError ?? 'Horário indisponível'"
+            :description="`Ocupado por: ${conflictSummary(conflict)}`"
+            data-testid="schedule-conflict"
+          />
+          <UAlert
+            v-else-if="formError"
+            color="error"
+            variant="soft"
+            icon="i-lucide-alert-circle"
+            :description="formError"
+          />
+          <UAlert
+            v-if="isFinal"
+            color="neutral"
+            variant="soft"
+            icon="i-lucide-lock"
+            description="Consulta concluída, cancelada ou com falta não pode ser alterada."
+          />
+
+          <section class="space-y-3">
+            <h3 class="text-caption uppercase tracking-wide text-subtle">
+              Paciente
+            </h3>
+            <UFormField
+              v-if="!appointment"
+              label="Paciente"
+              name="patient_id"
+              required
+              :error="fieldErrors.patient_id"
+            >
+              <PatientSearch v-model="patient" />
+            </UFormField>
+            <div
+              v-else
+              class="flex items-center gap-3"
+            >
+              <UAvatar
+                :text="patientInitials(appointment.patient_name)"
+                size="sm"
+              />
+              <span class="text-ui text-default truncate">{{ appointment.patient_name }}</span>
+              <UButton
+                :to="`/patients/${appointment.patient_id}`"
+                variant="link"
+                color="primary"
+                size="xs"
+                icon="i-lucide-external-link"
+              >
+                Abrir ficha
+              </UButton>
+            </div>
+          </section>
+
+          <section class="space-y-3">
+            <h3 class="text-caption uppercase tracking-wide text-subtle">
+              Quando
+            </h3>
+            <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
+              <UFormField
+                label="Data"
+                name="date"
+                required
+                :error="fieldErrors.date"
+              >
+                <UInput
+                  v-model="form.date"
+                  type="date"
+                  :disabled="isFinal"
+                  class="w-full"
+                />
+              </UFormField>
+              <UFormField
+                label="Início"
+                name="starts_at"
+                required
+                :error="fieldErrors.starts_at"
+              >
+                <UInput
+                  v-model="form.start"
+                  type="time"
+                  step="900"
+                  :disabled="isFinal"
+                  class="w-full"
+                />
+              </UFormField>
+              <UFormField
+                label="Término"
+                name="ends_at"
+                required
+                :error="fieldErrors.ends_at"
+              >
+                <UInput
+                  v-model="form.end"
+                  type="time"
+                  step="900"
+                  :disabled="isFinal"
+                  class="w-full"
+                />
+              </UFormField>
+            </div>
+          </section>
+
+          <section class="space-y-3">
+            <h3 class="text-caption uppercase tracking-wide text-subtle">
+              Sala e dentista
+            </h3>
+            <UFormField
+              label="Sala"
+              name="room_id"
+              required
+              :error="fieldErrors.room_id"
+            >
+              <USelect
+                v-model="form.roomId"
+                :items="roomItems"
+                placeholder="Escolha a sala"
+                icon="i-lucide-door-open"
+                :disabled="isFinal"
+                class="w-full"
+              />
+            </UFormField>
+            <UFormField
+              label="Dentista"
+              name="dentist_id"
+              required
+              :error="fieldErrors.dentist_id"
+            >
+              <div class="flex flex-wrap gap-2">
+                <button
+                  v-for="p in professionals"
+                  :key="p.id"
+                  type="button"
+                  class="inline-flex items-center gap-2 px-3 py-1.5 rounded-token-md text-ui border transition-colors disabled:opacity-60"
+                  :class="form.dentistId === p.id
+                    ? 'border-[var(--color-primary)] bg-[var(--color-primary-soft)] text-[var(--color-primary-soft-text)]'
+                    : 'border-default text-default hover:bg-surface-muted'"
+                  :aria-pressed="form.dentistId === p.id"
+                  :disabled="isFinal"
+                  @click="form.dentistId = p.id"
+                >
+                  <span
+                    class="w-2.5 h-2.5 rounded-full shrink-0"
+                    :style="{ backgroundColor: p.color }"
+                    aria-hidden="true"
+                  />
+                  {{ p.name }}
+                </button>
+              </div>
+            </UFormField>
+          </section>
+
+          <section class="space-y-3">
+            <UFormField
+              label="Motivo"
+              name="reason"
+              hint="Opcional"
+              :error="fieldErrors.reason"
+            >
+              <UTextarea
+                v-model="form.reason"
+                :rows="2"
+                :maxlength="500"
+                :disabled="isFinal"
+                placeholder="Ex.: avaliação, limpeza, retorno"
+                class="w-full"
+              />
+            </UFormField>
+          </section>
+
+          <section
+            v-if="isCancelling"
+            class="space-y-3 rounded-token-md border border-[var(--color-danger-accent)] bg-[var(--color-danger-soft)] p-3"
+          >
+            <p class="text-ui text-[var(--color-danger-text)]">
+              Cancelar a consulta libera o horário. Esta ação não pode ser desfeita.
+            </p>
+            <UFormField
+              label="Motivo do cancelamento"
+              name="cancel_reason"
+              hint="Opcional"
+            >
+              <UTextarea
+                v-model="cancelReason"
+                :rows="2"
+                :maxlength="500"
+                class="w-full"
+              />
+            </UFormField>
+          </section>
+        </form>
+
+        <template #footer>
+          <div class="flex flex-col-reverse gap-3 sm:flex-row sm:items-center sm:justify-between">
+            <div>
+              <template v-if="appointment && !isFinal">
+                <UButton
+                  v-if="!isCancelling"
+                  variant="outline"
+                  color="error"
+                  icon="i-lucide-calendar-x"
+                  @click="isCancelling = true"
+                >
+                  Cancelar consulta
+                </UButton>
+                <div
+                  v-else
+                  class="flex gap-2"
+                >
+                  <UButton
+                    color="error"
+                    icon="i-lucide-calendar-x"
+                    :loading="isSubmitting"
+                    @click="confirmCancel"
+                  >
+                    Confirmar cancelamento
+                  </UButton>
+                  <UButton
+                    variant="ghost"
+                    color="neutral"
+                    @click="isCancelling = false"
+                  >
+                    Voltar
+                  </UButton>
+                </div>
+              </template>
+            </div>
+            <div class="flex justify-end gap-3">
+              <UButton
+                variant="outline"
+                color="neutral"
+                @click="close"
+              >
+                Fechar
+              </UButton>
+              <UButton
+                v-if="!isFinal && !isCancelling"
+                type="submit"
+                form="appointment-form"
+                color="primary"
+                icon="i-lucide-calendar-check"
+                :loading="isSubmitting"
+              >
+                Salvar
+              </UButton>
+            </div>
+          </div>
+        </template>
+      </UCard>
+    </template>
+  </UModal>
+</template>

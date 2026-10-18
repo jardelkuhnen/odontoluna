@@ -1,12 +1,17 @@
 import type { ApiErrorBody } from '~/types/api'
 
-/** Erro da API já convertido: status HTTP (0 sem resposta), `code` e mensagem pt-BR. */
+/**
+ * Erro da API já convertido: status HTTP (0 sem resposta), `code` e mensagem
+ * pt-BR. `details` é o objeto `error` do envelope, com campos extras de
+ * alguns erros (ex.: `conflict` no conflito de horário da agenda).
+ */
 export class ApiError extends Error {
   constructor(
     public readonly status: number,
     public readonly code: string,
     message: string,
-    public readonly fields: Record<string, string> = {}
+    public readonly fields: Record<string, string> = {},
+    public readonly details: Record<string, unknown> = {}
   ) {
     super(message)
     this.name = 'ApiError'
@@ -19,7 +24,7 @@ export function toApiError(err: unknown): ApiError {
   const e = (err ?? {}) as { status?: number, statusCode?: number, data?: unknown }
   const status = e.status ?? e.statusCode ?? 0
   const body = (e.data as Partial<ApiErrorBody> | undefined)?.error
-  if (body?.code) return new ApiError(status, body.code, body.message ?? '', body.fields ?? {})
+  if (body?.code) return new ApiError(status, body.code, body.message ?? '', body.fields ?? {}, body)
   if (!status) {
     return new ApiError(0, 'network_error', 'Sem conexão com o servidor. Verifique a internet e tente de novo.')
   }
