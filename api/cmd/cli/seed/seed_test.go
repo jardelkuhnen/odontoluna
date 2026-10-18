@@ -42,6 +42,19 @@ func TestDemoIdempotentAndLogin(t *testing.T) {
 	assert.Equal(t, 10, categoryCount)
 	assert.Positive(t, procedureCount)
 
+	// Agenda: a semana corrente, em vários estados, com notas e horário.
+	var apptCount, statusCount, noteCount, hourCount, roomCount int
+	require.NoError(t, pool.QueryRow(ctx, "select count(*), count(distinct status) from appointments where clinic_id = $1", first).Scan(&apptCount, &statusCount))
+	// O estado depende do dia da execução; nota só existe em consulta concluída.
+	require.NoError(t, pool.QueryRow(ctx, "select count(*) from visit_notes n join appointments a on a.id = n.appointment_id where n.clinic_id = $1 and a.status <> 'completed'", first).Scan(&noteCount))
+	require.NoError(t, pool.QueryRow(ctx, "select count(*) from clinic_hours where clinic_id = $1", first).Scan(&hourCount))
+	require.NoError(t, pool.QueryRow(ctx, "select count(*) from rooms where clinic_id = $1", first).Scan(&roomCount))
+	assert.Equal(t, 23, apptCount)
+	assert.GreaterOrEqual(t, statusCount, 3)
+	assert.Zero(t, noteCount)
+	assert.Equal(t, 11, hourCount)
+	assert.Equal(t, 2, roomCount)
+
 	c, err := db.New(pool).GetClinic(ctx, first)
 	require.NoError(t, err)
 	assert.Equal(t, "São Paulo", *c.City)
