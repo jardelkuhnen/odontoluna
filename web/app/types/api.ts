@@ -190,6 +190,18 @@ export interface RoomInput {
   position?: number
 }
 
+// clinic hours
+
+/**
+ * Faixa de funcionamento em GET/PUT /clinic/hours. `weekday` 0 = domingo;
+ * horários `HH:MM` de parede no fuso da clínica.
+ */
+export interface ClinicHour {
+  weekday: number
+  opens_at: string
+  closes_at: string
+}
+
 // appointments
 
 export type AppointmentStatus
