@@ -4,7 +4,7 @@
  * os valores de `preset` (slot clicado ou arrastado na grade). Conflito de
  * horário (409) mostra a consulta que ocupa a sala ou o dentista.
  */
-import type { Appointment, Patient, Professional, Room } from '~/types/api'
+import type { Appointment, ClinicHour, Patient, Professional, Room } from '~/types/api'
 import type { AppointmentForm } from '~/composables/useAppointments'
 import { ApiError } from '~/composables/useApi'
 
@@ -16,11 +16,14 @@ interface Props {
   preset?: AppointmentForm | null
   rooms: Room[]
   professionals: (Professional & { color: string })[]
+  /** Horário de funcionamento; marcar fora dele avisa, não bloqueia. */
+  clinicHours?: ClinicHour[]
 }
 
 const props = withDefaults(defineProps<Props>(), {
   appointment: null,
-  preset: null
+  preset: null,
+  clinicHours: () => []
 })
 
 const emit = defineEmits<{
@@ -28,9 +31,11 @@ const emit = defineEmits<{
   'saved': [appointment: Appointment]
   'cancelled': [appointment: Appointment]
 }>()
+// `saved` também sai quando o status avança (AppointmentStatusActions), com o modal aberto.
 
 const appointments = useAppointments()
 const toast = useToast()
+const auth = useAuth()
 
 const form = reactive<AppointmentForm>(newAppointmentForm({ date: '', start: 0, end: 0 }))
 const patient = ref<Patient | null>(null)
@@ -39,11 +44,20 @@ const formError = ref<string | null>(null)
 const conflict = ref<Appointment | null>(null)
 const isSubmitting = ref(false)
 const isCancelling = ref(false)
+const isQuickPatient = ref(false)
 const cancelReason = ref('')
 
 const isEdit = computed(() => !!props.appointment)
 const isFinal = computed(() => !!props.appointment && isFinalStatus(props.appointment.status))
 const title = computed(() => isEdit.value ? 'Consulta' : 'Nova consulta')
+const canWriteNote = computed(() => auth.hasRole(...NOTE_ROLES))
+
+const hoursWarning = computed(() => {
+  const start = timeToMinutes(form.start)
+  const end = timeToMinutes(form.end)
+  if (isFinal.value || !isDateOnly(form.date) || start === null || end === null || end <= start) return null
+  return outsideHoursWarning(props.clinicHours, form.date, start, end)
+})
 const roomItems = computed(() => props.rooms.map(r => ({ label: r.name, value: r.id })))
 
 watch(() => props.open, (isOpen) => {
@@ -55,12 +69,18 @@ watch(() => props.open, (isOpen) => {
   formError.value = null
   conflict.value = null
   isCancelling.value = false
+  isQuickPatient.value = false
   cancelReason.value = ''
 }, { immediate: true })
 
 watch(patient, (p) => {
   if (!isEdit.value) form.patientId = p?.id ?? ''
 })
+
+function onPatientCreated(created: Patient) {
+  patient.value = created
+  isQuickPatient.value = false
+}
 
 function close() {
   emit('update:open', false)
@@ -144,6 +164,12 @@ async function confirmCancel() {
                   {{ STATUS_LABEL[appointment.status] }}
                 </UBadge>
               </div>
+              <AppointmentStatusActions
+                v-if="appointment"
+                class="mt-3"
+                :appointment="appointment"
+                @changed="emit('saved', $event)"
+              />
             </div>
             <UButton
               variant="ghost"
@@ -179,6 +205,14 @@ async function confirmCancel() {
             :description="formError"
           />
           <UAlert
+            v-if="hoursWarning"
+            color="warning"
+            variant="soft"
+            icon="i-lucide-clock-alert"
+            :description="hoursWarning"
+            data-testid="outside-hours"
+          />
+          <UAlert
             v-if="isFinal"
             color="neutral"
             variant="soft"
@@ -190,15 +224,37 @@ async function confirmCancel() {
             <h3 class="text-caption uppercase tracking-wide text-subtle">
               Paciente
             </h3>
-            <UFormField
+            <div
               v-if="!appointment"
-              label="Paciente"
-              name="patient_id"
-              required
-              :error="fieldErrors.patient_id"
+              class="space-y-2"
             >
-              <PatientSearch v-model="patient" />
-            </UFormField>
+              <UFormField
+                label="Paciente"
+                name="patient_id"
+                required
+                :error="fieldErrors.patient_id"
+              >
+                <PatientSearch
+                  v-if="!isQuickPatient"
+                  v-model="patient"
+                />
+                <QuickPatientForm
+                  v-else
+                  @created="onPatientCreated"
+                  @cancel="isQuickPatient = false"
+                />
+              </UFormField>
+              <UButton
+                v-if="!isQuickPatient"
+                variant="link"
+                color="primary"
+                size="xs"
+                icon="i-lucide-user-plus"
+                @click="isQuickPatient = true"
+              >
+                Cadastrar novo paciente
+              </UButton>
+            </div>
             <div
               v-else
               class="flex items-center gap-3"
@@ -335,6 +391,11 @@ async function confirmCancel() {
               />
             </UFormField>
           </section>
+
+          <VisitNotePanel
+            v-if="appointment && canWriteNote"
+            :appointment-id="appointment.id"
+          />
 
           <section
             v-if="isCancelling"

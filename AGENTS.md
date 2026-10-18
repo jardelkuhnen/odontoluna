@@ -426,6 +426,29 @@ cd web && npm run test:mutation       # Stryker incremental
 
 Login de demonstração: `admin@demo.odontoluna.dev` / `demo1234`.
 
+### Ambiente por worktree
+
+Cada worktree tem seu próprio projeto do compose (`odl-<slug>`) e portas
+próprias, para várias subirem ao mesmo tempo. O `orca.yaml` liga os hooks:
+
+- `scripts/wt-setup.sh` (setup) gera o `.env` com `COMPOSE_PROJECT_NAME`,
+  `DB_PORT`, `API_PORT`, `WEB_PORT`, `SMTP_PORT`, `MAILPIT_UI_PORT`,
+  `DATABASE_URL`, `APP_URL` e `NUXT_PUBLIC_API_BASE`. Com `WT_SETUP_BOOT=1`
+  também sobe db + mailpit e roda `migrate seed`.
+- `scripts/wt-teardown.sh` (archive) faz `docker compose down -v
+  --remove-orphans` e remove containers, volumes e redes sobrando do projeto.
+
+```bash
+orca worktree create --name <nome> --setup run   # roda o setup
+orca worktree rm --worktree <seletor> --run-hooks # roda o archive antes de remover
+```
+
+Em worktree, use as portas do `.env` (`web`: `WEB_PORT`, `TARGET_URL` do
+Playwright: `http://localhost:$WEB_PORT`) e nunca suba o compose sem
+`COMPOSE_PROJECT_NAME` (rode na raiz da worktree, onde o `.env` o define).
+Sem `.env` valem as portas padrão (5432, 1025, 8025, 8080, 3000), como no
+checkout principal.
+
 ---
 
 ## 13. Pronto quando (toda tarefa)

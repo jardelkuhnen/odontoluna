@@ -143,3 +143,9 @@ func (s *Service) inCategory(ctx context.Context, clinicID, categoryID uuid.UUID
 		return fn(repo)
 	})
 }
+
+// Get devolve um procedimento ativo; arquivado, inexistente ou de outra
+// clínica é ErrProcedureNotFound.
+func (s *Service) Get(ctx context.Context, clinicID, id uuid.UUID) (Procedure, error) {
+	return s.repo.Get(ctx, clinicID, id)
+}
