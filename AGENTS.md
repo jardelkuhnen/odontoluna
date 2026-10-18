@@ -358,6 +358,7 @@ ou espaçamentos soltos.
 | Utilitários BR | Teste de tabela | CPF, CNPJ, dinheiro, datas |
 | Frontend utils/composables | Vitest | Formatação e regras |
 | Fluxos principais | Playwright com seed de demo | Um fluxo por entrega do MVP |
+| Regressão E2E | Agente `qa-e2e` com `docs/qa/features` (Gherkin, `docs/adr/0004-qa-gherkin-por-agente.md`) | Antes de release e em PR que muda fluxo de tela |
 
 Testes não dependem de ordem nem de dados de outro teste.
 
@@ -475,6 +476,8 @@ checkout principal.
 - [ ] Tela alterada verificada no navegador com a skill `playwright-skill`
       (§10).
 - [ ] Seed de demo atualizado quando a entrega cria dados novos.
+- [ ] `.feature` da área em `docs/qa/features` atualizado quando o
+      comportamento da tela muda.
 - [ ] Código vindo do DentalPin adaptado às convenções deste arquivo (§2).
 - [ ] Commits no padrão Conventional Commits (§16).
 
