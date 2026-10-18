@@ -6,3 +6,8 @@ unleash:
     efficacy: 79.99
   # Com o padrão, os mutantes estouram o tempo só compilando os testes.
   timeout-coefficient: 20
+  # Seed é dado de demonstração, não lógica de produto: mutar tabelas de
+  # dados só gera mutantes que o teste de unidade não deve cobrir, e um
+  # deles (laço de demoHours) trava até o timeout.
+  exclude-files:
+    - ^cmd/cli/seed/
