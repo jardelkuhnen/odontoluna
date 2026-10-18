@@ -106,6 +106,10 @@ func (r *Repository) List(ctx context.Context, clinicID uuid.UUID, f ListFilter)
 	return out, total, nil
 }
 
+func (r *Repository) Get(ctx context.Context, clinicID, id uuid.UUID) (Procedure, error) {
+	return one(r.q.GetProcedure(ctx, db.GetProcedureParams{ID: id, ClinicID: clinicID}))
+}
+
 func (r *Repository) Create(ctx context.Context, clinicID uuid.UUID, d Data) (Procedure, error) {
 	return one(r.q.CreateProcedure(ctx, db.CreateProcedureParams{
 		ClinicID: clinicID, CategoryID: d.CategoryID, Code: d.Code, Name: d.Name,
