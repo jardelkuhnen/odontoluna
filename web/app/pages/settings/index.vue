@@ -24,6 +24,12 @@ const sections = [
     to: '/settings/rooms'
   },
   {
+    icon: 'i-lucide-clipboard-list',
+    title: 'Catálogo',
+    subtitle: 'Procedimentos, categorias e preços usados nos orçamentos.',
+    to: '/settings/procedures'
+  },
+  {
     icon: 'i-lucide-clock',
     title: 'Horário de funcionamento',
     subtitle: 'Dias e faixas de horário em que a clínica atende.',
