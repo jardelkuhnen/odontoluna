@@ -32,6 +32,7 @@ var (
 	setupErr  error
 	baseURL   *url.URL
 	admin     *pgxpool.Pool // no banco "postgres": cria e apaga os bancos de teste
+	pgCtr     *postgres.PostgresContainer
 
 	// CREATE DATABASE ... TEMPLATE falha se outra cópia do mesmo template
 	// estiver em andamento; serializar custa pouco.
@@ -40,8 +41,8 @@ var (
 
 // NewDB devolve um pool para um banco novo, com as migrações aplicadas e
 // isolado dos outros testes; o banco é apagado no fim do teste. O container
-// sobe uma vez por pacote de teste (processo); o testcontainers o remove ao
-// final.
+// sobe uma vez por pacote de teste (processo) e é removido por Main; o Ryuk
+// é só a rede de segurança para um processo que morre antes disso.
 func NewDB(t testing.TB) *pgxpool.Pool {
 	t.Helper()
 	setupOnce.Do(setup)
@@ -69,6 +70,26 @@ func NewDB(t testing.TB) *pgxpool.Pool {
 		}
 	})
 	return pool
+}
+
+// Main roda os testes do pacote e remove o container do Postgres no fim.
+// Todo pacote que usa NewDB declara:
+//
+//	func TestMain(m *testing.M) { os.Exit(testutil.Main(m)) }
+func Main(m *testing.M) int {
+	code := m.Run()
+	if admin != nil {
+		admin.Close()
+	}
+	if pgCtr != nil {
+		if err := pgCtr.Terminate(context.Background()); err != nil {
+			fmt.Fprintf(os.Stderr, "testutil: terminate postgres: %v\n", err)
+			if code == 0 {
+				code = 1
+			}
+		}
+	}
+	return code
 }
 
 // Migrate aplica as migrações (goose) no banco da URL.
@@ -112,6 +133,7 @@ func setup() {
 		postgres.WithDatabase(templateDB),
 		postgres.BasicWaitStrategies(),
 	)
+	pgCtr = ctr // mesmo com erro: Run devolve o container criado para o Terminate
 	if err != nil {
 		setupErr = fmt.Errorf("start postgres: %w", err)
 		return

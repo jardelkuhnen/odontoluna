@@ -17,6 +17,11 @@ import (
 // appointments_room_overlap e appointments_dentist_overlap.
 const exclusionViolation = "23P01"
 
+// deadlockDetected: duas gravações simultâneas do mesmo horário esperam uma
+// pela outra, uma em cada restrição (sala e dentista). O Postgres aborta uma
+// delas; para quem perdeu, o horário já foi tomado pela outra.
+const deadlockDetected = "40P01"
+
 // errOverlap: a gravação bateu numa consulta da mesma sala ou dentista. O
 // service busca a consulta conflitante e devolve um ConflictError.
 var errOverlap = errors.New("appointments: schedule overlap")
@@ -93,7 +98,7 @@ func (r *Repository) ListByPatient(ctx context.Context, clinicID, patientID uuid
 // writeErr traduz a violação das restrições de sobreposição.
 func writeErr(err error) error {
 	var pgErr *pgconn.PgError
-	if errors.As(err, &pgErr) && pgErr.Code == exclusionViolation {
+	if errors.As(err, &pgErr) && (pgErr.Code == exclusionViolation || pgErr.Code == deadlockDetected) {
 		return errOverlap
 	}
 	return err
