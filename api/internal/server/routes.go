@@ -18,6 +18,7 @@ import (
 	"github.com/jardelkuhnen/odontoluna/api/internal/platform/config"
 	"github.com/jardelkuhnen/odontoluna/api/internal/platform/httpx"
 	"github.com/jardelkuhnen/odontoluna/api/internal/platform/logging"
+	"github.com/jardelkuhnen/odontoluna/api/internal/procedures"
 	"github.com/jardelkuhnen/odontoluna/api/internal/rooms"
 	"github.com/jardelkuhnen/odontoluna/api/internal/signup"
 	"github.com/jardelkuhnen/odontoluna/api/internal/users"
@@ -40,6 +41,7 @@ type deps struct {
 	users        *users.Handler
 	patients     *patients.Handler
 	rooms        *rooms.Handler
+	procedures   *procedures.Handler
 	signup       *signup.Handler
 	appointments *appointments.Handler
 }
@@ -77,6 +79,8 @@ func routes(cfg config.Config, logger *slog.Logger, d deps) http.Handler {
 			r.Get("/professionals", d.users.Professionals)
 			r.Mount("/patients", patients.Routes(d.patients))
 			r.Mount("/rooms", rooms.Routes(d.rooms))
+			r.Mount("/procedure-categories", procedures.CategoryRoutes(d.procedures))
+			r.Mount("/procedures", procedures.Routes(d.procedures))
 			r.Mount("/appointments", appointments.Routes(d.appointments))
 			// Fora de patients.Routes porque patients não importa appointments
 			// (AGENTS.md §5). O chi prefere esta rota ao "/patients/*" do Mount.
