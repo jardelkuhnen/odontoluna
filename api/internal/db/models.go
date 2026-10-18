@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5/pgtype"
 )
 
 type Appointment struct {
@@ -64,6 +65,16 @@ type Clinic struct {
 	Timezone       string
 	CreatedAt      time.Time
 	UpdatedAt      time.Time
+}
+
+type ClinicHour struct {
+	ID        uuid.UUID
+	ClinicID  uuid.UUID
+	Weekday   int16
+	OpensAt   pgtype.Time
+	ClosesAt  pgtype.Time
+	CreatedAt time.Time
+	UpdatedAt time.Time
 }
 
 type Patient struct {
