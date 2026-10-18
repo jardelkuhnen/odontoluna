@@ -15,6 +15,7 @@ const router = useRouter()
 const toast = useToast()
 const appointments = useAppointments()
 const roomsApi = useRooms()
+const hoursApi = useClinicHours()
 
 const today = todayInSaoPaulo(new Date())
 const q = computed(() => parseAgendaQuery(route.query, today))
@@ -23,9 +24,10 @@ function setQuery(patch: Partial<AgendaQuery>) {
   router.replace({ query: agendaRouteQuery({ ...q.value, ...patch }, today) })
 }
 
-const [{ data: rooms }, { data: professionals }, { data: list, status, error, refresh }] = await Promise.all([
+const [{ data: rooms }, { data: professionals }, { data: clinicHours }, { data: list, status, error, refresh }] = await Promise.all([
   useAsyncData('agenda:rooms', () => roomsApi.list(), { default: () => [] }),
   useAsyncData('agenda:professionals', () => appointments.professionals(), { default: () => [] }),
+  useAsyncData('agenda:hours', () => hoursApi.list(), { default: () => [] }),
   useAsyncData(
     'agenda:appointments',
     () => appointments.list(agendaRange(q.value), q.value),
@@ -133,6 +135,9 @@ async function reschedule(a: Appointment, schedule: AppointmentSchedule) {
     const saved = await appointments.update(a.id, schedule)
     list.value = list.value.map(x => x.id === a.id ? saved : x)
     toast.add({ title: 'Consulta remarcada', description: `${saved.patient_name} · ${formatDateTime(saved.starts_at)}`, color: 'success' })
+    const b = toBlock(saved)
+    const warning = outsideHoursWarning(clinicHours.value, b.date, b.start, b.end)
+    if (warning) toast.add({ title: 'Fora do horário', description: warning, color: 'warning', icon: 'i-lucide-clock-alert' })
   } catch (err) {
     if (!(err instanceof ApiError)) throw err
     const conflict = scheduleConflict(err)
@@ -297,6 +302,7 @@ async function onSaved() {
       :columns="columns"
       :blocks="blocks"
       :hours="hours"
+      :open-hours="clinicHours"
       :conflict-id="conflictId"
       @create="onCreate"
       @open="onOpen"
@@ -310,6 +316,7 @@ async function onSaved() {
       :preset="preset"
       :rooms="rooms"
       :professionals="dentists"
+      :clinic-hours="clinicHours"
       @saved="onSaved"
       @cancelled="onSaved"
     />

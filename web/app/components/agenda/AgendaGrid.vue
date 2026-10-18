@@ -5,7 +5,7 @@
  * bloco move (de horário e de coluna); a alça de baixo redimensiona.
  * Horários de parede no fuso da clínica, de 15 em 15 minutos.
  */
-import type { Appointment } from '~/types/api'
+import type { Appointment, ClinicHour } from '~/types/api'
 import type { AgendaColumn, GridBlock } from '~/composables/useAppointments'
 
 const props = defineProps<{
@@ -14,6 +14,8 @@ const props = defineProps<{
   hours: { start: number, end: number }
   /** Consulta destacada como conflito (409). */
   conflictId?: string | null
+  /** Horário de funcionamento; o que fica fora dele é sombreado. */
+  openHours?: ClinicHour[]
 }>()
 
 const emit = defineEmits<{
@@ -39,6 +41,18 @@ const hourLabels = computed(() =>
 const gridTemplate = computed(() => `56px repeat(${props.columns.length}, minmax(140px, 1fr))`)
 
 const body = ref<HTMLElement | null>(null)
+
+/** Trechos fora do horário de funcionamento, por coluna. */
+const closedByColumn = computed(() => new Map(props.columns.map(c => [
+  c.key,
+  closedRanges(props.openHours ?? [], weekdayOf(c.date), gridStart.value, gridEnd.value).map(r => ({
+    start: r.start,
+    style: {
+      top: `${(r.start - gridStart.value) * PX_PER_MINUTE}px`,
+      height: `${(r.end - r.start) * PX_PER_MINUTE}px`
+    }
+  }))
+])))
 
 type Drag
   = | { kind: 'create', column: AgendaColumn, el: HTMLElement, anchor: number, current: number }
@@ -262,6 +276,15 @@ function blockLabel(b: GridBlock): string {
         @pointerdown="onColumnDown(column, $event)"
       >
         <div
+          v-for="r in closedByColumn.get(column.key)"
+          :key="r.start"
+          class="closed-shade absolute inset-x-0 pointer-events-none"
+          :style="r.style"
+          data-closed
+          aria-hidden="true"
+        />
+
+        <div
           v-if="createPreview?.column === column.key"
           class="absolute inset-x-1 z-20 rounded-token-sm border-2 border-dashed border-[var(--color-primary)] bg-[var(--color-primary-soft)] pointer-events-none p-1"
           :style="createPreview.style"
@@ -324,5 +347,10 @@ function blockLabel(b: GridBlock): string {
     linear-gradient(var(--color-border) 1px, transparent 1px),
     linear-gradient(var(--color-border-subtle) 1px, transparent 1px);
   background-size: 100% calc(var(--slot) * 4), 100% var(--slot);
+}
+
+/* Fora do horário: tom neutro quente por cima das linhas da grade, sem esconder os blocos. */
+.closed-shade {
+  background-color: color-mix(in srgb, var(--color-surface-muted) 80%, transparent);
 }
 </style>
