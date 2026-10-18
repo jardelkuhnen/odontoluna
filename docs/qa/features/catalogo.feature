@@ -25,7 +25,7 @@ Funcionalidade: Catálogo de procedimentos
 
   @smoke @escreve
   Cenário: Cadastrar categoria e procedimento
-    Quando clico em "Nova categoria"
+    Quando clico em "Categorias"
     E abro "Nova" no modal "Categorias"
     E preencho "Nome" com "Categoria <rodada>"
     E clico em "Salvar"
@@ -69,7 +69,7 @@ Funcionalidade: Catálogo de procedimentos
   @escreve
   Cenário: Renomear e arquivar categoria
     Dado que cadastrei a categoria "Cat <rodada>"
-    Quando clico em "Nova categoria"
+    Quando clico em "Categorias"
     E clico no botão "Editar Cat <rodada>"
     E preencho "Nome" com "Cat2 <rodada>"
     E clico em "Salvar"

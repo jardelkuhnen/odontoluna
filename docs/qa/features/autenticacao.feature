@@ -34,7 +34,7 @@ Funcionalidade: Autenticação
     Dado que entrei como "admin@demo.odontoluna.dev"
     Quando acesso "/"
     Então vejo o título "Olá, Ricardo"
-    E vejo "Clínica Sorriso Demo" no cabeçalho
+    E vejo "Clínica Odontológica Demo" no cabeçalho
 
   @admin
   Cenário: Sessão continua depois de recarregar a página

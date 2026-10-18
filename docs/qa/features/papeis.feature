@@ -42,7 +42,7 @@ Funcionalidade: Acesso por papel
     Quando acesso "/settings/procedures"
     Então vejo o título "Catálogo"
     E vejo a lista de procedimentos
-    E <botoes> os botões "Novo procedimento" e "Nova categoria"
+    E <botoes> os botões "Novo procedimento" e "Categorias"
     E <botoes> os botões de editar e arquivar em cada procedimento
 
     Exemplos:
@@ -70,4 +70,4 @@ Funcionalidade: Acesso por papel
     Quando acesso "/patients"
     Então vejo o botão "Novo paciente"
     Quando acesso "/agenda"
-    Então vejo a grade da agenda com as consultas da semana atual
+    Então vejo a grade da agenda com as consultas da semana do seed

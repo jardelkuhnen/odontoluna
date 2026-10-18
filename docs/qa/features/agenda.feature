@@ -10,11 +10,13 @@ Funcionalidade: Agenda
     E que estou na página "/agenda"
 
   @smoke
-  Cenário: Semana atual com as consultas do seed
+  Cenário: Semana do seed com as consultas do seed
     Então vejo o título "Agenda"
     E a visão "Semana" está selecionada
-    E vejo consultas de segunda a quinta da semana atual
-    E cada bloco mostra um status ("Agendada", "Confirmada", "Faltou", "Cancelada" ou "Concluída")
+    Quando vou para a semana do seed
+    Então vejo consultas de segunda a quinta
+    # O bloco "Agendada" não tem ícone; o status fica no nome acessível.
+    E o nome acessível de cada bloco tem um status de consulta ("Agendada", "Confirmada", "Na clínica", "Em atendimento", "Concluída", "Cancelada" ou "Faltou")
 
   Cenário: Navegar entre semanas e dias
     Quando clico no botão "Próxima semana"
@@ -77,7 +79,7 @@ Funcionalidade: Agenda
     E o modal continua aberto
 
   Cenário: Conflito de horário
-    Dado que existe uma consulta "Agendada" ou "Confirmada" na semana atual
+    Dado que existe uma consulta "Agendada" ou "Confirmada" na semana do seed
     Quando marco outra consulta no mesmo dia, horário, sala e dentista
     E clico em "Salvar"
     Então vejo o aviso "Horário indisponível" com "Ocupado por:"
@@ -157,6 +159,6 @@ Funcionalidade: Agenda
       | Faltou    |
 
   Cenário: Abrir a ficha do paciente pela consulta
-    Quando abro uma consulta da semana atual
+    Quando abro uma consulta da semana do seed
     E clico em "Abrir ficha"
     Então estou na ficha do paciente da consulta

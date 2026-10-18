@@ -23,7 +23,7 @@ make -C api migrate seed
 | `TEST_PASSWORD` | — | senha dos usuários do seed (AGENTS.md §12); nunca fixa no script |
 
 Usuários do seed (`api/cmd/cli/seed/seed_clinic.go`), todos da clínica
-**Clínica Sorriso Demo**:
+**Clínica Odontológica Demo**:
 
 | Papel | E-mail | Nome |
 |-------|--------|------|
@@ -33,7 +33,17 @@ Usuários do seed (`api/cmd/cli/seed/seed_clinic.go`), todos da clínica
 
 O seed também cria salas (“Consultório 1”, “Consultório 2”), horário
 (seg–sex 08–12 e 13–18, sáb 08–12), pacientes (ex.: “Ana Beatriz Martins”,
-“Carlos Eduardo Pereira”) e consultas na **semana atual**, em vários status.
+“Carlos Eduardo Pereira”) e consultas de segunda a quinta da **semana do
+seed**, em vários status.
+
+**Semana do seed:** a semana de segunda a domingo que contém o dia em que o
+seed rodou. Num domingo é a semana que **começa no dia seguinte**
+(`mondayOf` em `api/cmd/cli/seed/seed_appointments.go`), enquanto a agenda
+abre na semana de hoje; então, num domingo, clique em “Próxima semana” para
+chegar a ela. Só as consultas que já passaram quando o seed rodou ficam
+“Concluída” e têm nota da visita. Se nenhuma passou (seed rodado no domingo
+ou na segunda cedo), os cenários que pedem uma consulta concluída do seed
+saem ⏭️ com esse motivo.
 
 ## Como pedir uma rodada
 
@@ -50,7 +60,9 @@ Não se repetem nos `.feature`; o agente aplica sempre:
 
 1. Depois de cada `goto`, esperar `networkidle` (sem isso o clique chega antes
    da hidratação do Nuxt).
-2. Nenhum erro no console do navegador e nenhuma resposta `5xx` da API.
+2. Nenhum erro no console do navegador e nenhuma resposta `5xx` da API. A
+   exceção é a resposta `4xx` que o próprio passo espera (ex.: o `401` de
+   “o login é recusado”) e o erro de console que ela gera.
 3. Captura de cada tela visitada em desktop (1440×900) e celular (390×844).
 4. “Vejo a mensagem X” vale para texto na tela, alerta (`role="alert"`) ou
    toast.

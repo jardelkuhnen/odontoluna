@@ -8,9 +8,7 @@ Funcionalidade: Nota da visita
   Contexto:
     Dado que entrei como "dentista@demo.odontoluna.dev"
 
-  # O seed só grava nota nas consultas que já passaram (status "Concluída"),
-  # então a nota depende do dia da semana em que a rodada roda. Se a semana
-  # atual ainda não tem consulta concluída, usar a semana anterior.
+  # Depende de consulta concluída do seed; ver "Semana do seed" no README.
   @smoke
   Cenário: Nota do seed aparece na consulta e na ficha
     Quando abro na agenda uma consulta "Concluída" do seed

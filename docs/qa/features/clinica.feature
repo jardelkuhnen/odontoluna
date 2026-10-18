@@ -13,7 +13,7 @@ Funcionalidade: Dados da clínica
   Cenário: Tela carrega os dados atuais
     Então vejo o título "Dados da clínica"
     E vejo as seções "Identificação", "Contato" e "Endereço"
-    E o campo "Nome fantasia" está preenchido com "Clínica Sorriso Demo"
+    E o campo "Nome fantasia" está preenchido com "Clínica Odontológica Demo"
 
   @escreve
   Cenário: Alterar e persistir os dados

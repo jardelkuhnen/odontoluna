@@ -87,7 +87,7 @@ Funcionalidade: Pacientes
   Cenário: Arquivar e reativar paciente
     Dado que cadastrei o paciente "Arquivar <rodada>"
     E estou na ficha dele
-    Quando abro "Mais ações" e escolho "Arquivar"
+    Quando abro "Mais ações" e escolho "Arquivar paciente"
     Então vejo a confirmação "Arquivar Arquivar <rodada>?"
     Quando confirmo com "Arquivar"
     Então vejo a mensagem "Paciente arquivado"
