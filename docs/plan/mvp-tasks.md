@@ -45,12 +45,12 @@ Arquivos que várias tarefas tocam. Regras para evitar conflito entre agentes:
 | 00002 | T-11 | `user_tokens` (verificação de e-mail, reset de senha) |
 | 00003 | T-14 | `rooms` |
 | 00004 | T-15 | `patients` |
-| 00005 | T-16 | `procedure_categories`, `procedures` |
 | 00006 | T-22 | `appointments` |
 | 00007 | T-23 | `clinic_hours` |
 | 00008 | T-24 | `visit_notes` |
 | 00009 | T-30 | `quotes`, `quote_items` |
 | 00010 | T-34 | `payments` |
+| 00012 | T-16 | `procedure_categories`, `procedures` (era 00005; renumerada para ficar depois da 00011, já na `main`) |
 
 ---
 
@@ -340,7 +340,7 @@ Onda 5: T-42 e T-43 podem começar cedo; T-39..T-41 no fim
 ### T-16 · Catálogo de procedimentos
 - **Tipo:** backend · **Tamanho:** M · **Bloqueada por:** T-04
 - **Referência DP:** `backend/app/modules/catalog/` (sem IVA).
-- **Migração:** 00005 `procedure_categories` (`id`, `clinic_id`, `name`,
+- **Migração:** 00012 `procedure_categories` (`id`, `clinic_id`, `name`,
   `position`, `archived_at`, timestamps) e `procedures` (`id`, `clinic_id`,
   `category_id`, `code`, `name`, `description`, `price_cents`,
   `duration_minutes`, `archived_at`, timestamps).
