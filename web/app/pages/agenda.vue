@@ -14,6 +14,7 @@ const route = useRoute()
 const router = useRouter()
 const toast = useToast()
 const appointments = useAppointments()
+const roomsApi = useRooms()
 
 const today = todayInSaoPaulo(new Date())
 const q = computed(() => parseAgendaQuery(route.query, today))
@@ -23,7 +24,7 @@ function setQuery(patch: Partial<AgendaQuery>) {
 }
 
 const [{ data: rooms }, { data: professionals }, { data: list, status, error, refresh }] = await Promise.all([
-  useAsyncData('agenda:rooms', () => appointments.rooms(), { default: () => [] }),
+  useAsyncData('agenda:rooms', () => roomsApi.list(), { default: () => [] }),
   useAsyncData('agenda:professionals', () => appointments.professionals(), { default: () => [] }),
   useAsyncData(
     'agenda:appointments',

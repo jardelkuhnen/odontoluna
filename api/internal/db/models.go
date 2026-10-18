@@ -168,3 +168,26 @@ type UserToken struct {
 	UsedAt    *time.Time
 	CreatedAt time.Time
 }
+
+type VisitNote struct {
+	ID            uuid.UUID
+	ClinicID      uuid.UUID
+	AppointmentID uuid.UUID
+	AuthorID      uuid.UUID
+	Body          string
+	CreatedAt     time.Time
+	UpdatedAt     time.Time
+}
+
+type VisitNoteDetail struct {
+	ID                  uuid.UUID
+	ClinicID            uuid.UUID
+	AppointmentID       uuid.UUID
+	AuthorID            uuid.UUID
+	Body                string
+	CreatedAt           time.Time
+	UpdatedAt           time.Time
+	PatientID           uuid.UUID
+	AppointmentStartsAt time.Time
+	AuthorName          *string
+}

@@ -117,24 +117,77 @@ export interface SignupResult {
   admin: { id: string, name: string, email: string }
 }
 
-// rooms e users (listas de apoio da agenda)
+// clinics
 
-/** `data` de GET /rooms. */
+/** `data` de GET/PUT /clinic. Documento, telefone e CEP sem pontuação. */
+export interface ClinicProfile {
+  id: string
+  legal_name: string | null
+  trade_name: string
+  document_type: DocumentType
+  document: string
+  cro_responsible: string | null
+  email: string | null
+  phone: string | null
+  zip_code: string | null
+  street: string | null
+  number: string | null
+  complement: string | null
+  district: string | null
+  city: string | null
+  state: string | null
+  /** Fuso IANA do Brasil (`America/Sao_Paulo`). */
+  timezone: string
+  created_at: string
+  updated_at: string
+}
+
+/** Corpo de PUT /clinic: substitui todos os campos editáveis. */
+export type ClinicInput = Omit<ClinicProfile, 'id' | 'created_at' | 'updated_at'>
+
+// users
+
+/** `data` de GET/POST/PUT /users (equipe, só admin). */
+export interface TeamMember {
+  id: string
+  name: string
+  email: string
+  role: Role
+  cro: string | null
+  active: boolean
+}
+
+/** Corpo de PUT /users/{id}. */
+export type TeamMemberInput = Pick<TeamMember, 'name' | 'email' | 'role' | 'cro'>
+
+/** Corpo de POST /users: a senha inicial só existe no cadastro. */
+export type TeamMemberCreateInput = TeamMemberInput & { password: string }
+
+/** `data` de GET /professionals: dentistas ativos, para a agenda (todos os papéis). */
+export interface Professional {
+  id: string
+  name: string
+  cro: string | null
+}
+
+// rooms
+
+/** `data` de GET/POST/PUT /rooms. */
 export interface Room {
   id: string
   name: string
-  /** `#RRGGBB` */
+  /** `#rrggbb` */
   color: string
   position: number
   created_at: string
   updated_at: string
 }
 
-/** `data` de GET /professionals: dentistas ativos. */
-export interface Professional {
-  id: string
+/** Corpo de POST /rooms (sem posição, vai para o fim) e PUT /rooms/{id}. */
+export interface RoomInput {
   name: string
-  cro: string | null
+  color: string
+  position?: number
 }
 
 // appointments

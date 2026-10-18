@@ -1,5 +1,5 @@
 import type {
-  Appointment, AppointmentInput, AppointmentSchedule, AppointmentStatus, ApiResponse, Professional, Room
+  Appointment, AppointmentInput, AppointmentSchedule, AppointmentStatus, ApiResponse, Professional
 } from '~/types/api'
 import { ApiError } from '~/composables/useApi'
 import { formatDateTime } from '~/utils/format'
@@ -419,7 +419,7 @@ export function conflictSummary(a: Appointment): string {
 
 // --- API ------------------------------------------------------------------
 
-/** Agenda (`/appointments`) e listas de apoio. Todos os papéis (AGENTS.md §7). */
+/** Agenda (`/appointments`) e dentistas ativos (`/professionals`). Todos os papéis (AGENTS.md §7). */
 export function useAppointments() {
   const { get, post, put } = useApi()
 
@@ -443,7 +443,6 @@ export function useAppointments() {
         status: 'cancelled',
         reason: reason.trim() || null
       })).data,
-    rooms: async () => (await get<ApiResponse<Room[]>>('/rooms')).data,
     professionals: async () => (await get<ApiResponse<Professional[]>>('/professionals')).data
   }
 }
