@@ -28,9 +28,11 @@ const emit = defineEmits<{
   'saved': [appointment: Appointment]
   'cancelled': [appointment: Appointment]
 }>()
+// `saved` também sai quando o status avança (AppointmentStatusActions), com o modal aberto.
 
 const appointments = useAppointments()
 const toast = useToast()
+const auth = useAuth()
 
 const form = reactive<AppointmentForm>(newAppointmentForm({ date: '', start: 0, end: 0 }))
 const patient = ref<Patient | null>(null)
@@ -39,11 +41,13 @@ const formError = ref<string | null>(null)
 const conflict = ref<Appointment | null>(null)
 const isSubmitting = ref(false)
 const isCancelling = ref(false)
+const isQuickPatient = ref(false)
 const cancelReason = ref('')
 
 const isEdit = computed(() => !!props.appointment)
 const isFinal = computed(() => !!props.appointment && isFinalStatus(props.appointment.status))
 const title = computed(() => isEdit.value ? 'Consulta' : 'Nova consulta')
+const canWriteNote = computed(() => auth.hasRole(...NOTE_ROLES))
 const roomItems = computed(() => props.rooms.map(r => ({ label: r.name, value: r.id })))
 
 watch(() => props.open, (isOpen) => {
@@ -55,12 +59,18 @@ watch(() => props.open, (isOpen) => {
   formError.value = null
   conflict.value = null
   isCancelling.value = false
+  isQuickPatient.value = false
   cancelReason.value = ''
 }, { immediate: true })
 
 watch(patient, (p) => {
   if (!isEdit.value) form.patientId = p?.id ?? ''
 })
+
+function onPatientCreated(created: Patient) {
+  patient.value = created
+  isQuickPatient.value = false
+}
 
 function close() {
   emit('update:open', false)
@@ -144,6 +154,12 @@ async function confirmCancel() {
                   {{ STATUS_LABEL[appointment.status] }}
                 </UBadge>
               </div>
+              <AppointmentStatusActions
+                v-if="appointment"
+                class="mt-3"
+                :appointment="appointment"
+                @changed="emit('saved', $event)"
+              />
             </div>
             <UButton
               variant="ghost"
@@ -190,15 +206,37 @@ async function confirmCancel() {
             <h3 class="text-caption uppercase tracking-wide text-subtle">
               Paciente
             </h3>
-            <UFormField
+            <div
               v-if="!appointment"
-              label="Paciente"
-              name="patient_id"
-              required
-              :error="fieldErrors.patient_id"
+              class="space-y-2"
             >
-              <PatientSearch v-model="patient" />
-            </UFormField>
+              <UFormField
+                label="Paciente"
+                name="patient_id"
+                required
+                :error="fieldErrors.patient_id"
+              >
+                <PatientSearch
+                  v-if="!isQuickPatient"
+                  v-model="patient"
+                />
+                <QuickPatientForm
+                  v-else
+                  @created="onPatientCreated"
+                  @cancel="isQuickPatient = false"
+                />
+              </UFormField>
+              <UButton
+                v-if="!isQuickPatient"
+                variant="link"
+                color="primary"
+                size="xs"
+                icon="i-lucide-user-plus"
+                @click="isQuickPatient = true"
+              >
+                Cadastrar novo paciente
+              </UButton>
+            </div>
             <div
               v-else
               class="flex items-center gap-3"
@@ -335,6 +373,11 @@ async function confirmCancel() {
               />
             </UFormField>
           </section>
+
+          <VisitNotePanel
+            v-if="appointment && canWriteNote"
+            :appointment-id="appointment.id"
+          />
 
           <section
             v-if="isCancelling"

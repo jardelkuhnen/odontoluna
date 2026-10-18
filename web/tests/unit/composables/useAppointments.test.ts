@@ -5,7 +5,7 @@ import {
   formToSchedule, fromWallClock, gridHours, isDateOnly, isFinalStatus, minutesToTime, movedStart,
   newAppointmentForm, overlapLayout, parseAgendaQuery, rescheduled, resizedEnd, scheduleConflict,
   shiftAgenda, snapToSlot, startOfWeek, timeToMinutes, toBlock, toWallClock, DEFAULT_DURATION,
-  DENTIST_COLORS, NEUTRAL_COLOR, type AppointmentForm
+  DENTIST_COLORS, NEUTRAL_COLOR, nextSteps, STEP_LABEL, type AppointmentForm
 } from '~/composables/useAppointments'
 import { ApiError } from '~/composables/useApi'
 import type { Appointment, AppointmentStatus } from '~/types/api'
@@ -378,5 +378,34 @@ describe('conflito de horário', () => {
 
   it('resumo com paciente, horário, sala e dentista', () => {
     expect(conflictSummary(appt)).toBe('Maria Silva · 17/10/2026 14:00–14:45 · Sala 1 · Dra. Ana')
+  })
+})
+
+describe('nextSteps', () => {
+  it.each<[AppointmentStatus, AppointmentStatus[]]>([
+    ['scheduled', ['confirmed', 'checked_in', 'no_show']],
+    ['confirmed', ['checked_in', 'no_show']],
+    ['checked_in', ['in_treatment']],
+    ['in_treatment', ['completed']],
+    ['completed', []], ['cancelled', []], ['no_show', []]
+  ])('%s → %j', (status, expected) => {
+    expect(nextSteps(status)).toEqual(expected)
+  })
+
+  it('todo passo tem rótulo e nenhum leva ao cancelamento', () => {
+    const all: AppointmentStatus[] = ['scheduled', 'confirmed', 'checked_in', 'in_treatment', 'completed', 'cancelled', 'no_show']
+    for (const status of all) {
+      for (const step of nextSteps(status)) {
+        expect(STEP_LABEL[step]).toBeTruthy()
+        expect(step).not.toBe('cancelled')
+      }
+    }
+  })
+
+  it('só consulta que não é final tem próximo passo', () => {
+    for (const s of ['scheduled', 'confirmed', 'checked_in', 'in_treatment'] as const) {
+      expect(isFinalStatus(s)).toBe(false)
+      expect(nextSteps(s).length).toBeGreaterThan(0)
+    }
   })
 })

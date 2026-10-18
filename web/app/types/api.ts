@@ -233,3 +233,19 @@ export interface AppointmentSchedule {
 export interface AppointmentInput extends AppointmentSchedule {
   patient_id: string
 }
+
+// visit notes
+
+/** `data` de GET/PUT /appointments/{id}/note e itens de GET /patients/{id}/notes. */
+export interface VisitNote {
+  id: string
+  appointment_id: string
+  patient_id: string
+  appointment_starts_at: string
+  author_id: string
+  /** null se o autor não é mais da clínica. */
+  author_name: string | null
+  body: string
+  created_at: string
+  updated_at: string
+}

@@ -162,7 +162,9 @@ function onResize(a: Appointment, end: number) {
   return reschedule(a, rescheduled(a, { date: b.date, start: b.start, end }))
 }
 
-async function onSaved() {
+async function onSaved(a?: Appointment) {
+  // O modal segue aberto quando só o status mudou: ele mostra a consulta nova.
+  if (a && selected.value?.id === a.id) selected.value = a
   await refresh()
 }
 </script>

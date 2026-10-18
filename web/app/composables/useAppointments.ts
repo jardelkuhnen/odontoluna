@@ -1,5 +1,5 @@
 import type {
-  Appointment, AppointmentInput, AppointmentSchedule, AppointmentStatus, ApiResponse, Professional
+  Appointment, AppointmentInput, AppointmentSchedule, AppointmentStatus, ApiList, ApiResponse, Professional
 } from '~/types/api'
 import { ApiError } from '~/composables/useApi'
 import { formatDateTime } from '~/utils/format'
@@ -50,6 +50,34 @@ export const STATUS_ICON: Record<AppointmentStatus, string> = {
  */
 export function isFinalStatus(status: AppointmentStatus): boolean {
   return status === 'completed' || status === 'cancelled' || status === 'no_show'
+}
+
+/**
+ * Próximos passos do atendimento a partir de cada status, em ordem de uso
+ * (o primeiro é o principal). Espelha `transitions` de api/internal/appointments,
+ * sem o cancelamento, que pede motivo e tem fluxo próprio.
+ */
+const NEXT_STEPS: Record<AppointmentStatus, AppointmentStatus[]> = {
+  scheduled: ['confirmed', 'checked_in', 'no_show'],
+  confirmed: ['checked_in', 'no_show'],
+  checked_in: ['in_treatment'],
+  in_treatment: ['completed'],
+  completed: [],
+  cancelled: [],
+  no_show: []
+}
+
+export function nextSteps(status: AppointmentStatus): AppointmentStatus[] {
+  return NEXT_STEPS[status]
+}
+
+/** Rótulo do botão que leva a consulta ao status. */
+export const STEP_LABEL: Partial<Record<AppointmentStatus, string>> = {
+  confirmed: 'Confirmar',
+  checked_in: 'Paciente chegou',
+  in_treatment: 'Iniciar atendimento',
+  completed: 'Concluir',
+  no_show: 'Marcar falta'
 }
 
 // --- Datas e horários de parede ------------------------------------------
@@ -442,6 +470,13 @@ export function useAppointments() {
       (await post<ApiResponse<Appointment>>(`/appointments/${id}/status`, {
         status: 'cancelled',
         reason: reason.trim() || null
+      })).data,
+    setStatus: async (id: string, status: AppointmentStatus) =>
+      (await post<ApiResponse<Appointment>>(`/appointments/${id}/status`, { status })).data,
+    /** Próximas consultas do paciente (`upcoming`) ou as anteriores (`past`). */
+    listByPatient: async (patientId: string, scope: 'upcoming' | 'past', pageSize = 1) =>
+      (await get<ApiList<Appointment>>(`/patients/${patientId}/appointments`, {
+        query: { scope, page_size: pageSize }
       })).data,
     professionals: async () => (await get<ApiResponse<Professional[]>>('/professionals')).data
   }
