@@ -12,14 +12,9 @@ interface NavItem {
 // Cada tarefa de tela adiciona uma entrada (docs/plan/mvp-tasks.md).
 const allNavItems: NavItem[] = [
   { label: 'Início', icon: 'i-lucide-house', to: '/' },
-  { label: 'Pacientes', icon: 'i-lucide-users', to: '/patients' }
+  { label: 'Pacientes', icon: 'i-lucide-users', to: '/patients' },
+  { label: 'Configurações', icon: 'i-lucide-settings', to: '/settings', roles: ['admin'] }
 ]
-
-const ROLE_LABEL: Record<Role, string> = {
-  admin: 'Administrador',
-  dentist: 'Dentista',
-  reception: 'Recepção'
-}
 
 const auth = useAuth()
 const navItems = computed(() =>
