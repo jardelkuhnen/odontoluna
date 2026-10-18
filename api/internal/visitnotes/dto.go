@@ -6,9 +6,10 @@ import (
 	"github.com/google/uuid"
 )
 
-// saveRequest é o corpo de PUT /appointments/{id}/note.
+// saveRequest é o corpo de PUT /appointments/{id}/note. O tamanho máximo é
+// conferido pelo service, depois de tirar os espaços das pontas.
 type saveRequest struct {
-	Body string `json:"body" validate:"required,max=10000"`
+	Body string `json:"body" validate:"required"`
 }
 
 type noteResponse struct {
@@ -17,7 +18,7 @@ type noteResponse struct {
 	PatientID           uuid.UUID `json:"patient_id"`
 	AppointmentStartsAt time.Time `json:"appointment_starts_at"`
 	AuthorID            uuid.UUID `json:"author_id"`
-	AuthorName          string    `json:"author_name"`
+	AuthorName          *string   `json:"author_name"`
 	Body                string    `json:"body"`
 	CreatedAt           time.Time `json:"created_at"`
 	UpdatedAt           time.Time `json:"updated_at"`

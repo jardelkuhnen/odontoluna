@@ -154,5 +154,5 @@ type VisitNoteDetail struct {
 	UpdatedAt           time.Time
 	PatientID           uuid.UUID
 	AppointmentStartsAt time.Time
-	AuthorName          string
+	AuthorName          *string
 }

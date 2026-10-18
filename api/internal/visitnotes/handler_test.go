@@ -3,6 +3,7 @@
 package visitnotes_test
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -13,9 +14,12 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/jardelkuhnen/odontoluna/api/internal/db"
+	"github.com/jardelkuhnen/odontoluna/api/internal/platform/auth"
 	"github.com/jardelkuhnen/odontoluna/api/internal/platform/logging"
 	"github.com/jardelkuhnen/odontoluna/api/internal/platform/mail"
 	"github.com/jardelkuhnen/odontoluna/api/internal/platform/testutil"
@@ -23,15 +27,15 @@ import (
 )
 
 type note struct {
-	ID                  string `json:"id"`
-	AppointmentID       string `json:"appointment_id"`
-	PatientID           string `json:"patient_id"`
-	AppointmentStartsAt string `json:"appointment_starts_at"`
-	AuthorID            string `json:"author_id"`
-	AuthorName          string `json:"author_name"`
-	Body                string `json:"body"`
-	CreatedAt           string `json:"created_at"`
-	UpdatedAt           string `json:"updated_at"`
+	ID                  string  `json:"id"`
+	AppointmentID       string  `json:"appointment_id"`
+	PatientID           string  `json:"patient_id"`
+	AppointmentStartsAt string  `json:"appointment_starts_at"`
+	AuthorID            string  `json:"author_id"`
+	AuthorName          *string `json:"author_name"`
+	Body                string  `json:"body"`
+	CreatedAt           string  `json:"created_at"`
+	UpdatedAt           string  `json:"updated_at"`
 }
 
 type api struct {
@@ -71,6 +75,7 @@ type clinic struct {
 }
 
 type fixture struct {
+	env  testutil.Clinics
 	A, B clinic
 }
 
@@ -89,7 +94,7 @@ func newFixture(t *testing.T) fixture {
 		c.appointment = c.createAppointment(c.patient, 0)
 		return c
 	}
-	return fixture{A: setup(env.A), B: setup(env.B)}
+	return fixture{env: env, A: setup(env.A), B: setup(env.B)}
 }
 
 func (a api) createID(path, body string) string {
@@ -145,7 +150,7 @@ func TestSaveAndGet(t *testing.T) {
 	assert.Equal(t, a.patient, got.PatientID)
 	assert.Equal(t, "2030-03-04T12:00:00Z", got.AppointmentStartsAt, "instante em UTC")
 	assert.Equal(t, a.Dentist.ID.String(), got.AuthorID)
-	assert.Equal(t, a.Dentist.Name, got.AuthorName)
+	assert.Equal(t, a.Dentist.Name, *got.AuthorName)
 	assert.Equal(t, "Restauração no 36.", got.Body)
 
 	w = a.api.do("GET", notePath(a.appointment), "")
@@ -158,7 +163,7 @@ func TestSaveAndGet(t *testing.T) {
 	assert.Equal(t, got.CreatedAt, edited.CreatedAt)
 	assert.Equal(t, "Restauração no 36 e 37.", edited.Body)
 	assert.Equal(t, a.Admin.ID.String(), edited.AuthorID)
-	assert.Equal(t, a.Admin.Name, edited.AuthorName)
+	assert.Equal(t, a.Admin.Name, *edited.AuthorName)
 }
 
 // Consulta cancelada (status final) também aceita nota.
@@ -199,6 +204,41 @@ func TestSaveValidation(t *testing.T) {
 
 	w = a.api.do("GET", notePath(a.appointment), "")
 	assert.JSONEq(t, `{"data":null}`, w.Body.String(), "nada gravado")
+
+	// O limite vale para o texto sem os espaços das pontas.
+	limit := strings.Repeat("a", 10000)
+	w = a.api.do("PUT", notePath(a.appointment), `{"body":"  `+limit+` \n"}`)
+	require.Equal(t, http.StatusOK, w.Code, w.Body.String())
+	assert.Equal(t, limit, decode[note](t, w).Body)
+}
+
+// Autor que não é mais da clínica: a nota continua visível, sem author_name,
+// e a próxima gravação atualiza a mesma nota em vez de criar outra.
+func TestAuthorLeftClinic(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t)
+	a := f.A
+	u := testutil.NewUser(t, f.env.Pool, a.Clinic.ID, auth.Dentist)
+	saved := a.api.as(testutil.User{User: u, Token: testutil.Token(t, u)}).save(a.appointment, `"Nota"`)
+	_, err := f.env.Pool.Exec(context.Background(),
+		"update users set clinic_id = $1 where id = $2", f.B.Clinic.ID, u.ID)
+	require.NoError(t, err)
+
+	w := a.api.do("GET", notePath(a.appointment), "")
+	require.Equal(t, http.StatusOK, w.Code, w.Body.String())
+	got := decode[note](t, w)
+	assert.Equal(t, saved.ID, got.ID)
+	assert.Equal(t, u.ID.String(), got.AuthorID)
+	assert.Nil(t, got.AuthorName, "nome de usuário de outra clínica não aparece")
+	assert.Equal(t, "Nota", got.Body)
+	notes, total := a.api.list(a.patient, "")
+	assert.Equal(t, 1, total)
+	assert.Equal(t, saved.ID, notes[0].ID)
+
+	edited := a.api.save(a.appointment, `"Nota revisada"`)
+	assert.Equal(t, saved.ID, edited.ID)
+	assert.Equal(t, saved.CreatedAt, edited.CreatedAt)
+	assert.Equal(t, a.Admin.Name, *edited.AuthorName)
 }
 
 func TestNotFound(t *testing.T) {
@@ -304,4 +344,19 @@ func TestIsolation(t *testing.T) {
 	w := f.A.api.do("GET", notePath(f.A.appointment), "")
 	require.Equal(t, http.StatusOK, w.Code)
 	assert.Equal(t, saved, decode[note](t, w))
+}
+
+// A FK composta impede no banco nota de uma clínica em consulta de outra,
+// mesmo que um bug no service deixe passar.
+func TestNoteMustMatchAppointmentClinic(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t)
+	err := db.New(f.env.Pool).UpsertVisitNote(context.Background(), db.UpsertVisitNoteParams{
+		ClinicID: f.B.Clinic.ID, AppointmentID: uuid.MustParse(f.A.appointment),
+		AuthorID: f.B.Dentist.ID, Body: "Da B",
+	})
+	var pgErr *pgconn.PgError
+	require.ErrorAs(t, err, &pgErr)
+	assert.Equal(t, "23503", pgErr.Code, "foreign_key_violation")
+	assert.Equal(t, "visit_notes_clinic_id_appointment_id_fkey", pgErr.ConstraintName)
 }

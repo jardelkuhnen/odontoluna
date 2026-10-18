@@ -6,6 +6,7 @@ import (
 	"errors"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/google/uuid"
 
@@ -18,9 +19,10 @@ type Note struct {
 	AppointmentID       uuid.UUID
 	PatientID           uuid.UUID
 	AppointmentStartsAt time.Time
-	// AuthorID é quem gravou a última versão.
+	// AuthorID é quem gravou a última versão. AuthorName é nil se o autor
+	// não é mais da clínica.
 	AuthorID   uuid.UUID
-	AuthorName string
+	AuthorName *string
 	Body       string
 	CreatedAt  time.Time
 	UpdatedAt  time.Time
@@ -30,11 +32,19 @@ type Note struct {
 // nil em vez do erro.
 var errNoteNotFound = errors.New("visitnotes: note not found")
 
-// normalizeBody tira espaços das pontas; texto vazio é erro de validação.
+// maxBodyLength é o tamanho máximo da nota, em caracteres, já sem os
+// espaços das pontas.
+const maxBodyLength = 10000
+
+// normalizeBody tira espaços das pontas e confere o tamanho do resultado:
+// vazio ou acima de maxBodyLength é erro de validação.
 func normalizeBody(body string) (string, error) {
 	b := strings.TrimSpace(body)
 	if b == "" {
 		return "", httpx.ValidationError(map[string]string{"body": "Campo obrigatório"})
+	}
+	if utf8.RuneCountInString(b) > maxBodyLength {
+		return "", httpx.ValidationError(map[string]string{"body": "Deve ter no máximo 10000 caracteres"})
 	}
 	return b, nil
 }
