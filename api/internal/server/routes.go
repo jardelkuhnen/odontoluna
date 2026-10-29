@@ -4,6 +4,7 @@ import (
 	"context"
 	"log/slog"
 	"net/http"
+	"strings"
 	"time"
 
 	"github.com/go-chi/chi/v5"
@@ -56,7 +57,7 @@ func routes(cfg config.Config, logger *slog.Logger, d deps) http.Handler {
 		logging.RequestIDMiddleware,
 		logging.AccessLog(logger),
 		logging.Recover(logger), // dentro do AccessLog, que assim registra o 500
-		cors(cfg.AppURL),
+		cors(allowedOrigins(cfg.AppURL, cfg.CORSOrigins)),
 		middleware.Timeout(requestTimeout),
 	)
 	r.NotFound(func(w http.ResponseWriter, _ *http.Request) { httpx.WriteError(w, httpx.ErrNotFound) })
@@ -109,9 +110,20 @@ func healthz(ping func(context.Context) error) http.HandlerFunc {
 	}
 }
 
-// cors libera só a origem do frontend. O token vai no header Authorization,
+// allowedOrigins junta APP_URL e CORS_ORIGINS, sem barra final nem repetição.
+func allowedOrigins(appURL string, extra []string) map[string]bool {
+	set := map[string]bool{}
+	for _, o := range append([]string{appURL}, extra...) {
+		if o = strings.TrimRight(strings.TrimSpace(o), "/"); o != "" {
+			set[o] = true
+		}
+	}
+	return set
+}
+
+// cors libera só as origens do frontend. O token vai no header Authorization,
 // sem cookies, então não há Allow-Credentials.
-func cors(origin string) func(http.Handler) http.Handler {
+func cors(origins map[string]bool) func(http.Handler) http.Handler {
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			reqOrigin := r.Header.Get("Origin")
@@ -121,11 +133,11 @@ func cors(origin string) func(http.Handler) http.Handler {
 			}
 			h := w.Header()
 			h.Add("Vary", "Origin")
-			if reqOrigin != origin {
+			if !origins[reqOrigin] {
 				next.ServeHTTP(w, r)
 				return
 			}
-			h.Set("Access-Control-Allow-Origin", origin)
+			h.Set("Access-Control-Allow-Origin", reqOrigin)
 			h.Set("Access-Control-Expose-Headers", logging.RequestIDHeader)
 			if r.Method == http.MethodOptions && r.Header.Get("Access-Control-Request-Method") != "" {
 				h.Set("Access-Control-Allow-Methods", "GET, POST, PUT, PATCH, DELETE")

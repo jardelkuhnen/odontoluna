@@ -20,6 +20,8 @@ func setRequired(t *testing.T) {
 func TestLoadDefaults(t *testing.T) {
 	setRequired(t)
 	t.Setenv("HTTP_ADDR", "")
+	t.Setenv("PORT", "")
+	t.Setenv("CORS_ORIGINS", "")
 	t.Setenv("APP_URL", "")
 	t.Setenv("SMTP_HOST", "")
 	t.Setenv("SMTP_PORT", "")
@@ -43,6 +45,8 @@ func TestLoadFromEnv(t *testing.T) {
 	setRequired(t)
 	t.Setenv("DATABASE_URL", "postgres://db/x")
 	t.Setenv("HTTP_ADDR", ":9090")
+	t.Setenv("PORT", "8081")
+	t.Setenv("CORS_ORIGINS", "https://a.vercel.app,https://b.vercel.app")
 	t.Setenv("APP_URL", "https://app.odontoluna.com.br")
 	t.Setenv("SMTP_HOST", "smtp.example.com")
 	t.Setenv("SMTP_PORT", "587")
@@ -56,6 +60,8 @@ func TestLoadFromEnv(t *testing.T) {
 	assert.Equal(t, Config{
 		DatabaseURL:  "postgres://db/x",
 		HTTPAddr:     ":9090",
+		Port:         "8081",
+		CORSOrigins:  []string{"https://a.vercel.app", "https://b.vercel.app"},
 		AppURL:       "https://app.odontoluna.com.br",
 		JWTSecret:    secret,
 		SMTPHost:     "smtp.example.com",
@@ -86,4 +92,19 @@ func TestLoadJWTSecretLength(t *testing.T) {
 	_, err := Load()
 
 	assert.ErrorContains(t, err, "JWT_SECRET precisa de pelo menos 32 bytes")
+}
+
+func TestListenAddr(t *testing.T) {
+	t.Parallel()
+	tests := []struct{ name, httpAddr, port, want string }{
+		{"padrão", "", "", ":8080"},
+		{"PORT do Render", "", "8081", ":8081"},
+		{"HTTP_ADDR vence PORT", ":9090", "8081", ":9090"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			assert.Equal(t, tt.want, listenAddr(tt.httpAddr, tt.port))
+		})
+	}
 }

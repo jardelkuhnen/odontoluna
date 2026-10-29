@@ -166,6 +166,25 @@ func TestCORSOtherOrigin(t *testing.T) {
 	assert.Equal(t, "Origin", w.Header().Get("Vary"))
 }
 
+func TestCORSExtraOrigin(t *testing.T) {
+	t.Parallel()
+	const vercel = "https://odontoluna-teste.vercel.app"
+	h := routes(config.Config{AppURL: appURL, CORSOrigins: []string{vercel}}, logging.New(io.Discard), deps{ping: pingOK})
+	req := httptest.NewRequest("GET", "/healthz", nil)
+	req.Header.Set("Origin", vercel)
+
+	w := serve(h, req)
+
+	assert.Equal(t, vercel, w.Header().Get("Access-Control-Allow-Origin"))
+}
+
+func TestAllowedOrigins(t *testing.T) {
+	t.Parallel()
+	got := allowedOrigins("http://localhost:3000/", []string{" https://a.vercel.app/ ", "", "http://localhost:3000"})
+
+	assert.Equal(t, map[string]bool{"http://localhost:3000": true, "https://a.vercel.app": true}, got)
+}
+
 func TestCORSWithoutOrigin(t *testing.T) {
 	t.Parallel()
 	w := serve(newHandler(pingOK), httptest.NewRequest("GET", "/healthz", nil))
