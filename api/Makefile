@@ -10,7 +10,7 @@ GREMLINS_VERSION      := v0.6.0
 # Base do teste de mutação; a CI passa origin/<base do PR>.
 MUTATION_BASE ?= main
 
-.PHONY: run build test test-unit mutation lint migrate migration sqlc seed tools
+.PHONY: run build test test-unit mutation lint migrate migration sqlc seed tools migrate-remote seed-remote docker-build
 
 run:
 	go run ./cmd/api
@@ -59,6 +59,22 @@ sqlc:
 
 seed:
 	go run ./cmd/cli seed demo
+
+# Banco remoto (Supabase, docs/deploy-teste.md). REMOTE_DATABASE_URL vem do
+# ambiente e substitui o DATABASE_URL do ../.env, para um .env local nunca
+# apontar estes alvos para o banco errado. Use a URL do session pooler
+# (porta 5432) ou a direta: o goose não funciona no transaction pooler.
+migrate-remote:
+	@test -n "$(REMOTE_DATABASE_URL)" || { echo "defina REMOTE_DATABASE_URL (docs/deploy-teste.md)" >&2; exit 2; }
+	DATABASE_URL="$(REMOTE_DATABASE_URL)" go run ./cmd/cli migrate up
+
+seed-remote:
+	@test -n "$(REMOTE_DATABASE_URL)" || { echo "defina REMOTE_DATABASE_URL (docs/deploy-teste.md)" >&2; exit 2; }
+	DATABASE_URL="$(REMOTE_DATABASE_URL)" go run ./cmd/cli seed demo
+
+# Imagem da API, a mesma que o Render roda.
+docker-build:
+	docker build -t odontoluna-api:local .
 
 # Instala sqlc, golangci-lint e gremlins em $(go env GOPATH)/bin.
 tools:

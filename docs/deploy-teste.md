@@ -1,0 +1,171 @@
+# Deploy do ambiente de teste
+
+Ambiente **de teste** (JBK-75, ADR `docs/adr/0004-ambiente-de-teste.md`): só o seed de
+demonstração, nenhum dado real. Produção é outra entrega (JBK-46).
+
+```
+Navegador ──► Vercel (web, Nuxt) ──► Render (api, Go) ──► Supabase (Postgres)
+              (SSR + cliente)        free, docker          us-east-1
+```
+
+O navegador e o SSR chamam a API direto (`NUXT_PUBLIC_API_BASE`); o token vai
+no header `Authorization`, então o CORS da API precisa liberar o domínio da
+Vercel.
+
+Ordem: **1. Supabase → 2. migrations e seed → 3. Render → 4. Vercel →
+5. fechar o CORS**. A URL da API só existe depois do passo 3 e a da Vercel
+depois do 4.
+
+## Pré-requisitos
+
+- Contas: Supabase, Render, Vercel (todas no plano gratuito).
+- CLIs: `go` (para rodar a CLI de migração) e, opcionalmente, `docker` e
+  `vercel`.
+
+## 1. Supabase (banco)
+
+1. Crie um projeto na região **East US (North Virginia) / `us-east-1`**, a mesma região do Render (`virginia`) e
+   guarde a senha do banco.
+2. Em **Connect**, copie duas URLs (host `aws-0-us-east-1.pooler.supabase.com`,
+   usuário `postgres.<ref>`):
+   - **Session pooler**, porta `5432`: para migrations e seed.
+   - **Transaction pooler**, porta `6543`: para a API.
+3. Não use a conexão direta (`db.<ref>.supabase.co`): é só IPv6; o pooler
+   atende por IPv4.
+
+Monte as duas variáveis (senha com caracteres especiais precisa de URL-encode):
+
+```bash
+# migrations e seed (session pooler)
+export REMOTE_DATABASE_URL='postgres://postgres.<ref>:<senha>@aws-0-us-east-1.pooler.supabase.com:5432/postgres?sslmode=require'
+
+# API (transaction pooler)
+DATABASE_URL='postgres://postgres.<ref>:<senha>@aws-0-us-east-1.pooler.supabase.com:6543/postgres?sslmode=require&default_query_exec_mode=cache_describe&pool_max_conns=5'
+```
+
+Por que esses parâmetros: o transaction pooler não aceita prepared statements
+nomeados, que o pgx usa por padrão; `default_query_exec_mode=cache_describe`
+resolve. `pool_max_conns=5` mantém a instância da API pequena para
+não esgotar as conexões do plano free.
+
+## 2. Migrations e seed
+
+Da raiz do repositório, com `REMOTE_DATABASE_URL` exportada:
+
+```bash
+make -C api migrate-remote    # goose up
+make -C api seed-remote       # dados de demonstração (idempotente)
+```
+
+Esses alvos ignoram o `DATABASE_URL` do `.env` local, então não há risco de
+apontar para o banco errado. O `goose` exige a conexão de sessão (porta
+`5432`); no transaction pooler ele falha. Para conferir:
+`DATABASE_URL="$REMOTE_DATABASE_URL" go run ./cmd/cli migrate status`
+(dentro de `api/`).
+
+Login de demonstração: `admin@demo.odontoluna.dev` / `demo1234`. Como o
+ambiente é público na internet, **troque a senha** ou mantenha a URL privada.
+
+## 3. Render (API)
+
+O `render.yaml` (raiz) é um Blueprint: Web Service Docker, plano **free**,
+`api/Dockerfile`, health check em `/healthz`. O Render injeta `PORT`
+(10000) e a API a lê sozinha. A região é `virginia`, a mesma do Supabase
+(`us-east-1`), para API e banco ficarem juntos.
+
+1. No painel do Render: **New → Blueprint** → conecte o repositório e a branch
+   (`main` depois do merge do PR).
+2. O Render pede as variáveis marcadas `sync: false`:
+   - `DATABASE_URL`: URL do transaction pooler (passo 1).
+   - `APP_URL`: provisório, `https://odontoluna-teste.vercel.app`; o passo 5
+     ajusta.
+   - `CORS_ORIGINS`: deixe vazio por ora.
+   - `SMTP_*` e `MAIL_FROM`: veja "E-mail" abaixo (podem ficar vazios).
+   `JWT_SECRET` é gerado pelo Render (`generateValue`).
+3. **Apply**. O primeiro build leva alguns minutos. A URL fica em
+   `https://odontoluna-api-<sufixo>.onrender.com`.
+
+Teste: `curl https://<url-do-render>/healthz` deve devolver
+`{"status":"ok"}` (503 indica falha ao falar com o banco).
+
+**O free dorme.** O Web Service gratuito é suspenso após **15 min sem
+requisições**; a primeira chamada seguinte leva cerca de um minuto para
+acordar (a web mostra erro de rede ou lentidão nesse intervalo). Abra
+`/healthz` antes de uma demonstração para acordar a API.
+
+O deploy automático está desligado (`autoDeployTrigger: "off"`); publique
+uma nova versão em **Manual Deploy** no painel.
+
+E-mail: sem `SMTP_*` a API tenta `localhost:1025` e o cadastro/recuperação de
+senha falha ao enviar. Para o teste, aponte para um SMTP de sandbox (por
+exemplo, Mailtrap) com `SMTP_HOST`, `SMTP_PORT`, `SMTP_USERNAME`,
+`SMTP_PASSWORD` e `MAIL_FROM`. O login de demonstração não envia e-mail.
+
+Para validar a imagem localmente antes: `make -C api docker-build`.
+
+## 4. Vercel (web)
+
+1. **Add New Project** → importe o repositório → **Root Directory: `web`**.
+   O `web/vercel.json` fixa o framework Nuxt (preset `vercel` do Nitro é
+   detectado sozinho) e `npm ci` / `npm run build`.
+2. Em **Environment Variables**, defina `NUXT_PUBLIC_API_BASE` =
+   `https://<url-do-render>/api/v1` (Production e Preview). É lida em
+   execução, mas redeploy após mudar.
+3. Deploy. Anote o domínio de produção (`https://<projeto>.vercel.app`).
+
+Por CLI: `cd web && vercel --prod` (a variável com `vercel env add`).
+
+## 5. Fechar o CORS
+
+No Render, em **Environment** do serviço `odontoluna-api`, ajuste e salve (o
+serviço reinicia):
+
+- `APP_URL` = `https://<projeto>.vercel.app` (origem principal e base dos
+  links dos e-mails);
+- `CORS_ORIGINS` = origens extras, separadas por vírgula (por exemplo, um
+  domínio de preview da Vercel). Opcional.
+
+Origem fora da lista não recebe `Access-Control-Allow-Origin` e o navegador
+bloqueia a chamada. Não há cookies na API (o token vai em `Authorization`),
+então não há `Allow-Credentials`.
+
+## Variáveis de ambiente
+
+**API (Render, definidas no `render.yaml`)**
+
+| Variável | Obrigatória | Valor |
+|----------|:-----------:|-------|
+| `DATABASE_URL` | sim | URL do transaction pooler (passo 1) |
+| `JWT_SECRET` | sim | Gerado pelo Render (≥ 32 bytes) |
+| `APP_URL` | sim | Origem da web na Vercel, sem barra final |
+| `CORS_ORIGINS` | não | Origens extras, separadas por vírgula |
+| `PORT` | automática | Injetada pelo Render |
+| `HTTP_ADDR` | não | Sobrepõe `PORT` (uso local) |
+| `SMTP_HOST` `SMTP_PORT` `SMTP_USERNAME` `SMTP_PASSWORD` `MAIL_FROM` | não | SMTP de sandbox |
+
+**Web (Vercel)**
+
+| Variável | Valor |
+|----------|-------|
+| `NUXT_PUBLIC_API_BASE` | `https://<url-do-render>/api/v1` |
+| `NUXT_API_BASE_SERVER` | Opcional; endereço da API só para o SSR (vazio usa o público) |
+
+**Local (migrations e seed)**
+
+| Variável | Valor |
+|----------|-------|
+| `REMOTE_DATABASE_URL` | URL do session pooler (passo 1) |
+
+## Custos esperados
+
+Valores de referência de 2026-10; confira as páginas de preço antes de criar.
+
+| Serviço | Plano | Custo esperado no teste |
+|---------|-------|-------------------------|
+| Supabase | Free | US$ 0. 500 MB de banco; o projeto **pausa após cerca de 7 dias sem atividade** (retome no painel) |
+| Render | Free (Web Service Docker) | US$ 0. Dorme após 15 min sem requisições (acorda em ~1 min); horas de instância gratuitas limitadas por mês |
+| Vercel | Hobby | US$ 0, **uso não comercial** |
+
+Nada disso serve de produção (API e banco dormem, Hobby não comercial, sem
+backup gerenciado). Para encerrar o ambiente: apague o serviço no Render, o
+projeto na Vercel e o projeto no Supabase.

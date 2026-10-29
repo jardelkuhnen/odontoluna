@@ -1,0 +1,35 @@
+# Blueprint do Render: API do ambiente de TESTE (docs/deploy-teste.md,
+# ADR 0004, JBK-75). A web fica na Vercel e o banco no Supabase.
+# Variáveis com sync: false são pedidas no painel ao criar o Blueprint; nada
+# secreto fica no repositório.
+services:
+  - type: web
+    name: odontoluna-api
+    runtime: docker
+    plan: free
+    # Mesma região do Supabase (us-east-1): API e banco juntos.
+    region: virginia
+    dockerContext: ./api
+    dockerfilePath: ./api/Dockerfile
+    healthCheckPath: /healthz
+    autoDeployTrigger: "off" # deploy manual, sem surpresa no ambiente de teste
+    envVars:
+      # PORT é injetada pelo Render (10000); a API a lê sozinha.
+      - key: DATABASE_URL # transaction pooler do Supabase (docs/deploy-teste.md)
+        sync: false
+      - key: JWT_SECRET
+        generateValue: true
+      - key: APP_URL # origem da web na Vercel, sem barra final
+        sync: false
+      - key: CORS_ORIGINS # origens extras (previews da Vercel), opcional
+        sync: false
+      - key: SMTP_HOST
+        sync: false
+      - key: SMTP_PORT
+        sync: false
+      - key: SMTP_USERNAME
+        sync: false
+      - key: SMTP_PASSWORD
+        sync: false
+      - key: MAIL_FROM
+        sync: false
