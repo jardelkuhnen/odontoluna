@@ -36,10 +36,7 @@ func (s *Service) Pay(ctx context.Context, clinicID, userID uuid.UUID, in Input)
 	var out Payment
 	err = database.WithTx(ctx, s.pool, func(q *db.Queries) error {
 		repo := NewRepository(q)
-		if err := repo.LockQuote(ctx, clinicID, in.QuoteID); err != nil {
-			return err
-		}
-		quote, err := s.quotes.Get(ctx, clinicID, in.QuoteID)
+		quote, err := repo.LockQuote(ctx, clinicID, in.QuoteID)
 		if err != nil {
 			return err
 		}
@@ -70,7 +67,9 @@ func (s *Service) Refund(ctx context.Context, clinicID, userID, paymentID uuid.U
 	if err != nil {
 		return Payment{}, err
 	}
-	orig, err := s.repo.Get(ctx, clinicID, paymentID) // registros não mudam: ler fora da transação é seguro
+	// Lido antes de abrir a transação (não segura conexão): registros não mudam,
+	// e só o quote_id importa para a trava.
+	orig, err := s.repo.Get(ctx, clinicID, paymentID)
 	if err != nil {
 		return Payment{}, err
 	}
@@ -80,7 +79,7 @@ func (s *Service) Refund(ctx context.Context, clinicID, userID, paymentID uuid.U
 	var out Payment
 	err = database.WithTx(ctx, s.pool, func(q *db.Queries) error {
 		repo := NewRepository(q)
-		if err := repo.LockQuote(ctx, clinicID, orig.QuoteID); err != nil {
+		if _, err := repo.LockQuote(ctx, clinicID, orig.QuoteID); err != nil {
 			return err
 		}
 		already, err := repo.RefundedOf(ctx, clinicID, orig.ID)

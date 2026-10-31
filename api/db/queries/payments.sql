@@ -4,8 +4,9 @@
 
 -- name: LockPayableQuote :one
 -- Trava o orçamento até o fim da transação: dois pagamentos simultâneos do
--- mesmo orçamento não calculam o saldo ao mesmo tempo.
-select id from quotes
+-- mesmo orçamento não calculam o saldo ao mesmo tempo. Devolve o que o
+-- pagamento precisa do orçamento, para não ler por outra conexão do pool.
+select id, patient_id, status, total_cents from quotes
 where id = @id and clinic_id = @clinic_id
 for update;
 

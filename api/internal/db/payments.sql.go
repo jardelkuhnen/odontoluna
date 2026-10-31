@@ -148,7 +148,7 @@ func (q *Queries) ListPatientPayments(ctx context.Context, arg ListPatientPaymen
 
 const lockPayableQuote = `-- name: LockPayableQuote :one
 
-select id from quotes
+select id, patient_id, status, total_cents from quotes
 where id = $1 and clinic_id = $2
 for update
 `
@@ -158,16 +158,29 @@ type LockPayableQuoteParams struct {
 	ClinicID uuid.UUID
 }
 
+type LockPayableQuoteRow struct {
+	ID         uuid.UUID
+	PatientID  uuid.UUID
+	Status     string
+	TotalCents int64
+}
+
 // Pagamentos e estornos são só inseridos (a tabela é append-only). Todo
 // cálculo de saldo roda depois de LockPayableQuote, que serializa as
 // escritas do mesmo orçamento.
 // Trava o orçamento até o fim da transação: dois pagamentos simultâneos do
-// mesmo orçamento não calculam o saldo ao mesmo tempo.
-func (q *Queries) LockPayableQuote(ctx context.Context, arg LockPayableQuoteParams) (uuid.UUID, error) {
+// mesmo orçamento não calculam o saldo ao mesmo tempo. Devolve o que o
+// pagamento precisa do orçamento, para não ler por outra conexão do pool.
+func (q *Queries) LockPayableQuote(ctx context.Context, arg LockPayableQuoteParams) (LockPayableQuoteRow, error) {
 	row := q.db.QueryRow(ctx, lockPayableQuote, arg.ID, arg.ClinicID)
-	var id uuid.UUID
-	err := row.Scan(&id)
-	return id, err
+	var i LockPayableQuoteRow
+	err := row.Scan(
+		&i.ID,
+		&i.PatientID,
+		&i.Status,
+		&i.TotalCents,
+	)
+	return i, err
 }
 
 const patientQuoteBalances = `-- name: PatientQuoteBalances :many

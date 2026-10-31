@@ -21,14 +21,21 @@ func NewRepository(q *db.Queries) *Repository {
 	return &Repository{q: q}
 }
 
-// LockQuote trava o orçamento até o fim da transação; inexistente ou de
-// outra clínica é quotes.ErrQuoteNotFound.
-func (r *Repository) LockQuote(ctx context.Context, clinicID, id uuid.UUID) error {
-	_, err := r.q.LockPayableQuote(ctx, db.LockPayableQuoteParams{ID: id, ClinicID: clinicID})
+// LockedQuote é o que o pagamento lê do orçamento travado.
+type LockedQuote struct {
+	PatientID  uuid.UUID
+	Status     quotes.Status
+	TotalCents br.Cents
+}
+
+// LockQuote trava o orçamento até o fim da transação e o devolve;
+// inexistente ou de outra clínica é quotes.ErrQuoteNotFound.
+func (r *Repository) LockQuote(ctx context.Context, clinicID, id uuid.UUID) (LockedQuote, error) {
+	row, err := r.q.LockPayableQuote(ctx, db.LockPayableQuoteParams{ID: id, ClinicID: clinicID})
 	if errors.Is(err, pgx.ErrNoRows) {
-		return quotes.ErrQuoteNotFound
+		return LockedQuote{}, quotes.ErrQuoteNotFound
 	}
-	return err
+	return LockedQuote{PatientID: row.PatientID, Status: quotes.Status(row.Status), TotalCents: br.Cents(row.TotalCents)}, err
 }
 
 func (r *Repository) Get(ctx context.Context, clinicID, id uuid.UUID) (Payment, error) {
