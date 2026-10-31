@@ -6,7 +6,7 @@ create table materials (
   clinic_id  uuid not null references clinics (id),
   name       text not null check (btrim(name) <> ''),
   unit       text not null check (unit in ('un', 'box', 'ml', 'g', 'pair')),
-  min_stock  numeric(12, 2) not null default 0 check (min_stock >= 0),
+  min_stock  numeric(12, 3) not null default 0 check (min_stock >= 0),
   active     boolean not null default true,
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now(),
@@ -20,7 +20,7 @@ create table procedure_materials (
   clinic_id    uuid not null references clinics (id),
   procedure_id uuid not null references procedures (id),
   material_id  uuid not null,
-  quantity     numeric(12, 2) not null check (quantity > 0),
+  quantity     numeric(12, 3) not null check (quantity > 0),
   primary key (procedure_id, material_id),
   foreign key (clinic_id, material_id) references materials (clinic_id, id)
 );
@@ -34,7 +34,7 @@ create table stock_movements (
   clinic_id       uuid not null references clinics (id),
   material_id     uuid not null,
   kind            text not null check (kind in ('purchase', 'consumption', 'consumption_reversal', 'adjustment')),
-  quantity        numeric(12, 2) not null check (quantity <> 0),
+  quantity        numeric(12, 3) not null check (quantity <> 0),
   -- custo por unidade em centavos; só na compra, guardado sem uso por enquanto
   unit_cost_cents bigint check (unit_cost_cents >= 0),
   reason          text,
@@ -72,7 +72,7 @@ create trigger stock_movements_no_change before update or delete on stock_moveme
 create view material_balances as
 select
   m.id, m.clinic_id, m.name, m.unit, m.min_stock, m.active, m.created_at, m.updated_at,
-  coalesce(sum(s.quantity), 0)::numeric(12, 2) as balance,
+  coalesce(sum(s.quantity), 0)::numeric(12, 3) as balance,
   (m.active
     and coalesce(sum(s.quantity), 0) <= m.min_stock
     and (m.min_stock > 0 or coalesce(sum(s.quantity), 0) < 0)) as below_min

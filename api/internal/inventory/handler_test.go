@@ -245,7 +245,7 @@ func TestEntriesAdjustmentsAndAlert(t *testing.T) {
 	// Entrada inválida.
 	w = c.api.do("POST", "/api/v1/materials/"+id+"/entries", `{"quantity":0}`)
 	assert.Equal(t, http.StatusUnprocessableEntity, w.Code, w.Body.String())
-	w = c.api.do("POST", "/api/v1/materials/"+id+"/entries", `{"quantity":1.234}`)
+	w = c.api.do("POST", "/api/v1/materials/"+id+"/entries", `{"quantity":1.2345}`)
 	assert.Equal(t, http.StatusUnprocessableEntity, w.Code, w.Body.String())
 
 	// Histórico: do mais recente ao mais antigo.
@@ -314,7 +314,7 @@ func TestProcedureSheet(t *testing.T) {
 	// Material inexistente e quantidade inválida são 422; procedimento inexistente, 404.
 	w = c.api.do("PUT", path, `{"items":[{"material_id":"00000000-0000-0000-0000-000000000001","quantity":1}]}`)
 	assert.Equal(t, http.StatusUnprocessableEntity, w.Code, w.Body.String())
-	w = c.api.do("PUT", path, fmt.Sprintf(`{"items":[{"material_id":%q,"quantity":1.234}]}`, gloves))
+	w = c.api.do("PUT", path, fmt.Sprintf(`{"items":[{"material_id":%q,"quantity":1.2345}]}`, gloves))
 	assert.Equal(t, http.StatusUnprocessableEntity, w.Code, w.Body.String())
 	w = c.api.do("GET", "/api/v1/procedures/00000000-0000-0000-0000-000000000001/materials", "")
 	assert.Equal(t, http.StatusNotFound, w.Code)
@@ -368,4 +368,25 @@ func TestInventoryIsolation(t *testing.T) {
 
 	// O mesmo nome vale nas duas clínicas.
 	b.material("Luvas", 1)
+}
+
+// Quantidades aceitam até três casas decimais (ml, g); a quarta é 422.
+func TestQuantitiesAcceptThreeDecimals(t *testing.T) {
+	t.Parallel()
+	c := newFixture(t).A
+	id := c.material("Resina", 0.125)
+	c.receive(id, 10.125)
+	assert.Equal(t, 10.125, c.get(id).Balance)
+
+	// Ajuste lança a diferença exata.
+	w := c.api.do("POST", "/api/v1/materials/"+id+"/adjustments", `{"counted":9.875,"reason":"contagem"}`)
+	require.Equal(t, http.StatusCreated, w.Code, w.Body.String())
+	assert.Equal(t, 9.875, decode[material](t, w).Balance)
+	w = c.api.do("GET", "/api/v1/materials/"+id+"/movements", "")
+	assert.Equal(t, -0.25, decode[[]movement](t, w)[0].Quantity)
+
+	w = c.api.do("POST", "/api/v1/materials/"+id+"/entries", `{"quantity":0.0005}`)
+	assert.Equal(t, http.StatusUnprocessableEntity, w.Code, w.Body.String())
+	w = c.api.do("POST", "/api/v1/materials", `{"name":"X","unit":"ml","min_stock":0.0001}`)
+	assert.Equal(t, http.StatusUnprocessableEntity, w.Code, w.Body.String())
 }

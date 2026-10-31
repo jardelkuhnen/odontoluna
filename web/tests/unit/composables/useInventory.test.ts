@@ -14,6 +14,8 @@ describe('formatQuantity', () => {
   it.each([
     [3, '3'],
     [2.5, '2,5'],
+    [0.125, '0,125'],
+    [1.0004, '1'],
     [0, '0'],
     [1234.5, '1.234,5'],
     [-2, '−2'],
@@ -64,13 +66,22 @@ describe('parseQuantity', () => {
     ['2,5', 2.5],
     ['2.5', 2.5],
     ['  10  ', 10],
-    ['0,05', 0.05]
+    ['0,05', 0.05],
+    ['0,125', 0.125],
+    ['1.001', 1.001]
   ])('%j → %d', (text, n) => {
     expect(parseQuantity(text)).toBe(n)
   })
 
-  it.each(['', ' ', 'abc', '-1', '1,234', '1.', ',5', '1,2,3', '1 2'])('%j é inválido', (text) => {
+  it.each(['', ' ', 'abc', '-1', '1,2345', '0,0001', '1.', ',5', '1,2,3', '1 2'])('%j é inválido', (text) => {
     expect(parseQuantity(text)).toBeNull()
+  })
+})
+
+describe('parseQuantity com limite de casas', () => {
+  it('2 casas rejeita a terceira', () => {
+    expect(parseQuantity('1,25', 2)).toBe(1.25)
+    expect(parseQuantity('1,125', 2)).toBeNull()
   })
 })
 

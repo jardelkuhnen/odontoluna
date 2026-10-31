@@ -73,13 +73,13 @@ values (@clinic_id, @procedure_id, @material_id, @quantity::float8);
 -- name: AppointmentSheetConsumption :many
 -- O que a ficha técnica manda baixar: procedimentos feitos na consulta vezes
 -- a quantidade de cada material, com os materiais iguais somados.
-select pm.material_id, m.name as material_name, m.unit, round(sum(ap.quantity * pm.quantity), 2)::float8 as quantity
+select pm.material_id, m.name as material_name, m.unit, round(sum(ap.quantity * pm.quantity), 3)::float8 as quantity
 from appointment_procedures ap
 join procedure_materials pm on pm.clinic_id = ap.clinic_id and pm.procedure_id = ap.procedure_id
 join materials m on m.clinic_id = pm.clinic_id and m.id = pm.material_id
 where ap.clinic_id = @clinic_id and ap.appointment_id = @appointment_id
 group by pm.material_id, m.name, m.unit
-having round(sum(ap.quantity * pm.quantity), 2) > 0
+having round(sum(ap.quantity * pm.quantity), 3) > 0
 order by m.name, pm.material_id;
 
 -- name: AppointmentNetConsumption :many

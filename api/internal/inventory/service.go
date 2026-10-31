@@ -86,8 +86,8 @@ func (s *Service) Adjust(ctx context.Context, clinicID, userID, id uuid.UUID, co
 	if err != nil {
 		return Material{}, err
 	}
-	if counted < 0 || counted > maxQuantity || !twoDecimals(counted) {
-		return Material{}, httpx.ValidationError(map[string]string{"counted": "Deve ser zero ou mais, com no máximo duas casas decimais"})
+	if counted < 0 || counted > maxQuantity || !threeDecimals(counted) {
+		return Material{}, httpx.ValidationError(map[string]string{"counted": "Deve ser zero ou mais, com no máximo três casas decimais"})
 	}
 	err = database.WithTx(ctx, s.pool, func(q *db.Queries) error {
 		repo := NewRepository(q)

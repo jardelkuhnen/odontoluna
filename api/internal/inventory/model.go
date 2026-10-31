@@ -94,10 +94,10 @@ func (u Unit) valid() bool {
 	return false
 }
 
-// maxQuantity é o maior valor de numeric(12,2) que a API aceita.
-const maxQuantity = 9999999999.99
+// maxQuantity é o maior valor de numeric(12,3) que a API aceita.
+const maxQuantity = 999999999.999
 
-// quantityError confere uma quantidade: maior que zero, com no máximo duas
+// quantityError confere uma quantidade: maior que zero, com no máximo três
 // casas decimais. Devolve a mensagem do campo, ou "".
 func quantityError(q float64) string {
 	switch {
@@ -105,14 +105,15 @@ func quantityError(q float64) string {
 		return "Deve ser maior que zero"
 	case q > maxQuantity:
 		return "Valor muito alto"
-	case !twoDecimals(q):
-		return "No máximo duas casas decimais"
+	case !threeDecimals(q):
+		return "No máximo três casas decimais"
 	}
 	return ""
 }
 
-func twoDecimals(q float64) bool {
-	return math.Abs(q*100-math.Round(q*100)) <= 1e-6
+// threeDecimals: a tolerância absorve o erro de ponto flutuante de valores grandes.
+func threeDecimals(q float64) bool {
+	return math.Abs(q*1000-math.Round(q*1000)) <= 1e-3
 }
 
 // normalize limpa e confere os campos do material.
@@ -125,8 +126,8 @@ func (d Data) normalize() (Data, error) {
 	if !d.Unit.valid() {
 		fields["unit"] = "Unidade inválida"
 	}
-	if d.MinStock < 0 || d.MinStock > maxQuantity || !twoDecimals(d.MinStock) {
-		fields["min_stock"] = "Deve ser zero ou mais, com no máximo duas casas decimais"
+	if d.MinStock < 0 || d.MinStock > maxQuantity || !threeDecimals(d.MinStock) {
+		fields["min_stock"] = "Deve ser zero ou mais, com no máximo três casas decimais"
 	}
 	if len(fields) > 0 {
 		return Data{}, httpx.ValidationError(fields)
@@ -137,7 +138,7 @@ func (d Data) normalize() (Data, error) {
 // adjustmentDelta é a diferença entre a contagem e o saldo, a lançar no
 // ajuste de inventário.
 func adjustmentDelta(counted, balance float64) float64 {
-	return math.Round((counted-balance)*100) / 100
+	return math.Round((counted-balance)*1000) / 1000
 }
 
 // cleanReason limpa o motivo do ajuste, que é obrigatório.
@@ -161,7 +162,7 @@ func mergeUsages(field string, in []Usage) ([]Usage, error) {
 			continue
 		}
 		if j, ok := index[u.MaterialID]; ok {
-			out[j].Quantity = math.Round((out[j].Quantity+u.Quantity)*100) / 100
+			out[j].Quantity = math.Round((out[j].Quantity+u.Quantity)*1000) / 1000
 			continue
 		}
 		index[u.MaterialID] = len(out)

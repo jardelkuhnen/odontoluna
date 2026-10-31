@@ -33,7 +33,7 @@ const MINUS = '−'
 
 /** `3` → `3`, `2.5` → `2,5`, `-2` → `−2` (sinal de menos tipográfico). */
 export function formatQuantity(n: number): string {
-  const text = new Intl.NumberFormat('pt-BR', { maximumFractionDigits: 2 }).format(Math.abs(n))
+  const text = new Intl.NumberFormat('pt-BR', { maximumFractionDigits: 3 }).format(Math.abs(n))
   return n < 0 ? `${MINUS}${text}` : text
 }
 
@@ -63,12 +63,13 @@ export function lowStockLabel(m: Pick<Material, 'name' | 'balance' | 'unit'>): s
 }
 
 /**
- * Texto digitado (`2`, `2,5`, `1.5`) → número com até duas casas. Vazio,
+ * Texto digitado (`2`, `2,5`, `1.5`, `0,125`) → número com até `decimals` casas
+ * (3 no estoque; 2 nos procedimentos da consulta). Vazio,
  * negativo ou fora do formato → null; zero é aceito (contagem de inventário).
  */
-export function parseQuantity(text: string): number | null {
+export function parseQuantity(text: string, decimals = 3): number | null {
   const t = text.trim()
-  if (!/^\d+([.,]\d{1,2})?$/.test(t)) return null
+  if (!new RegExp(`^\\d+([.,]\\d{1,${decimals}})?$`).test(t)) return null
   return Number(t.replace(',', '.'))
 }
 

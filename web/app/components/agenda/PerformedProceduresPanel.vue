@@ -93,8 +93,8 @@ function remove(index: number) {
 async function save() {
   const errors: Record<number, string> = {}
   manual.value.forEach((r, i) => {
-    const q = parseQuantity(r.quantity)
-    if (q === null || q <= 0) errors[i] = 'Informe uma quantidade maior que zero'
+    const q = parseQuantity(r.quantity, 2)
+    if (q === null || q <= 0) errors[i] = 'Informe uma quantidade maior que zero, com até 2 casas'
   })
   rowErrors.value = errors
   error.value = null
@@ -102,7 +102,7 @@ async function save() {
   isSaving.value = true
   try {
     await appointments.savePerformed(props.appointment.id, manual.value.map(r => ({
-      procedure_id: r.procedure_id, quantity: parseQuantity(r.quantity) ?? 0
+      procedure_id: r.procedure_id, quantity: parseQuantity(r.quantity, 2) ?? 0
     })))
     toast.add({ title: 'Procedimentos salvos', color: 'success' })
     await load()

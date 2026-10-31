@@ -282,7 +282,7 @@ func TestMaterialsOnlyAcceptedOnCompletion(t *testing.T) {
 	assert.Equal(t, "in_treatment", decode[appointmentStatus](t, w).Status)
 
 	// Quantidade inválida.
-	w = v.status("completed", fmt.Sprintf(`,"materials":[{"material_id":%q,"quantity":1.234}]`, elastic))
+	w = v.status("completed", fmt.Sprintf(`,"materials":[{"material_id":%q,"quantity":1.2345}]`, elastic))
 	assert.Equal(t, http.StatusUnprocessableEntity, w.Code, w.Body.String())
 }
 
@@ -302,4 +302,25 @@ func TestAppointmentMaterialsIsolation(t *testing.T) {
 	assert.Equal(t, http.StatusNotFound, b.api.do("GET", "/api/v1/appointments/"+v.id+"/materials", "").Code)
 	assert.Equal(t, http.StatusNotFound, b.api.do("POST", "/api/v1/appointments/"+v.id+"/reopen", "").Code)
 	assert.Equal(t, 8.0, a.get(elastic).Balance)
+}
+
+// A baixa soma a ficha com frações de três casas sem perder precisão.
+func TestCompleteDeductsThreeDecimalQuantities(t *testing.T) {
+	t.Parallel()
+	c := newFixture(t).A
+	proc := c.procedure("Restauração")
+	resin := c.material("Resina", 0)
+	c.receive(resin, 10)
+	c.sheet(proc, item(resin, 0.125))
+
+	v := c.startVisit(0)
+	v.done(proc, 3)
+	require.Equal(t, http.StatusOK, v.status("completed", "").Code)
+	assert.Equal(t, 9.625, c.get(resin).Balance) // 3 × 0,125
+
+	// Correção também aceita três casas.
+	v2 := c.startVisit(1)
+	v2.done(proc, 1)
+	require.Equal(t, http.StatusOK, v2.status("completed", fmt.Sprintf(`,"materials":[%s]`, item(resin, 0.375))).Code)
+	assert.Equal(t, 9.25, c.get(resin).Balance)
 }
