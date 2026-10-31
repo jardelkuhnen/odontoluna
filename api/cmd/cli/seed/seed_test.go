@@ -117,6 +117,21 @@ func TestDemoIdempotentAndLogin(t *testing.T) {
 	assert.Equal(t, 1, at220)
 	assert.Equal(t, 5, visitPayments)
 
+	// Estoque: 8 materiais, ficha de 4 procedimentos, luvas abaixo do mínimo (3)
+	// e elástico negativo (−2) pelas seis manutenções.
+	var materials, sheets, belowMin int
+	var gloves, elastic float64
+	require.NoError(t, pool.QueryRow(ctx, "select count(*) from materials where clinic_id = $1", first).Scan(&materials))
+	require.NoError(t, pool.QueryRow(ctx, "select count(distinct procedure_id) from procedure_materials where clinic_id = $1", first).Scan(&sheets))
+	require.NoError(t, pool.QueryRow(ctx, "select count(*) from material_balances where clinic_id = $1 and below_min", first).Scan(&belowMin))
+	require.NoError(t, pool.QueryRow(ctx, "select balance::float8 from material_balances where clinic_id = $1 and name = 'Luvas'", first).Scan(&gloves))
+	require.NoError(t, pool.QueryRow(ctx, "select balance::float8 from material_balances where clinic_id = $1 and name = 'Elástico'", first).Scan(&elastic))
+	assert.Equal(t, 8, materials)
+	assert.Equal(t, 4, sheets)
+	assert.Equal(t, 2, belowMin)
+	assert.Equal(t, 3.0, gloves)
+	assert.Equal(t, -2.0, elastic)
+
 	c, err := db.New(pool).GetClinic(ctx, first)
 	require.NoError(t, err)
 	assert.Equal(t, "São Paulo", *c.City)

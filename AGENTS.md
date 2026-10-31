@@ -156,7 +156,8 @@ internal/patients/
   `patients.Service`). Nunca o repository ou o handler de outro domínio.
 - Direção entre domínios (o compilador impede ciclos):
   `clinics ← users ← patients ← appointments`,
-  `procedures ← quotes → patients`, `payments → quotes`.
+  `procedures ← quotes → patients`, `payments → quotes`,
+  `procedures ← inventory ← appointments`.
 - `platform` não importa nenhum domínio.
 - **Sem interfaces de uma implementação só.** Services recebem structs
   concretas; testes usam Postgres real. Interfaces só para dependências
@@ -226,6 +227,9 @@ o pior bug possível no produto.
 | Catálogo | ✅ | leitura | leitura |
 | Orçamentos | ✅ | ✅ | leitura |
 | Pagamentos e estornos | ✅ | leitura | ✅ |
+| Estoque (materiais, entrada, ajuste) | ✅ | leitura | ✅ |
+| Ficha técnica do procedimento | ✅ | leitura | leitura |
+| Reabrir consulta concluída | ✅ | ✅ | — |
 | Relatórios | ✅ | — | — |
 
 ---
@@ -543,6 +547,9 @@ confirmação a cada passo. Comandos detalhados na skill `orca-linear`
 | Item do orçamento | `quote_item` |
 | Pagamento | `payment` |
 | Estorno | `refund` |
+| Material (estoque) | `material` |
+| Ficha técnica | `procedure_materials` |
+| Movimentação de estoque | `stock_movement` (`purchase`, `consumption`, `consumption_reversal`, `adjustment`) |
 | Forma de pagamento | `payment_method` (`pix`, `cash`, `debit_card`, `credit_card`, `boleto`, `bank_transfer`) |
 | Arquivar | `archive` |
 

@@ -71,10 +71,12 @@ func (q *Queries) InsertAppointmentProcedure(ctx context.Context, arg InsertAppo
 }
 
 const listAppointmentProcedures = `-- name: ListAppointmentProcedures :many
-select id, clinic_id, appointment_id, procedure_id, plan_item_id, quantity::float8 as quantity, created_by, created_at
-from appointment_procedures
-where clinic_id = $1 and appointment_id = $2
-order by created_at, id
+select ap.id, ap.clinic_id, ap.appointment_id, ap.procedure_id, p.name as procedure_name, ap.plan_item_id,
+  ap.quantity::float8 as quantity, ap.created_by, ap.created_at
+from appointment_procedures ap
+join procedures p on p.id = ap.procedure_id
+where ap.clinic_id = $1 and ap.appointment_id = $2
+order by ap.created_at, ap.id
 `
 
 type ListAppointmentProceduresParams struct {
@@ -87,6 +89,7 @@ type ListAppointmentProceduresRow struct {
 	ClinicID      uuid.UUID
 	AppointmentID uuid.UUID
 	ProcedureID   uuid.UUID
+	ProcedureName string
 	PlanItemID    *uuid.UUID
 	Quantity      float64
 	CreatedBy     uuid.UUID
@@ -107,6 +110,7 @@ func (q *Queries) ListAppointmentProcedures(ctx context.Context, arg ListAppoint
 			&i.ClinicID,
 			&i.AppointmentID,
 			&i.ProcedureID,
+			&i.ProcedureName,
 			&i.PlanItemID,
 			&i.Quantity,
 			&i.CreatedBy,

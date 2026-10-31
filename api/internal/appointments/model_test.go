@@ -9,6 +9,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/jardelkuhnen/odontoluna/api/internal/inventory"
 	"github.com/jardelkuhnen/odontoluna/api/internal/platform/auth"
 	"github.com/jardelkuhnen/odontoluna/api/internal/platform/httpx"
 )
@@ -193,5 +194,24 @@ func TestQuantityError(t *testing.T) {
 			t.Parallel()
 			assert.Equal(t, tt.want, quantityError(tt.q))
 		})
+	}
+}
+
+func TestMaterialsError(t *testing.T) {
+	t.Parallel()
+	some := []inventory.Usage{{MaterialID: uuid.New(), Quantity: 1}}
+	for _, to := range allStatuses {
+		// Sem correção, qualquer status; com correção (mesmo vazia), só a conclusão.
+		assert.NoError(t, materialsError(to, nil), to)
+		if to == StatusCompleted {
+			assert.NoError(t, materialsError(to, some))
+			assert.NoError(t, materialsError(to, []inventory.Usage{}))
+			continue
+		}
+		for _, m := range [][]inventory.Usage{some, {}} {
+			var e *httpx.Error
+			require.ErrorAs(t, materialsError(to, m), &e, to)
+			assert.Contains(t, e.Fields, "materials")
+		}
 	}
 }

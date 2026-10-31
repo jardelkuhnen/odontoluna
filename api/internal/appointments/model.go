@@ -9,6 +9,7 @@ import (
 
 	"github.com/google/uuid"
 
+	"github.com/jardelkuhnen/odontoluna/api/internal/inventory"
 	"github.com/jardelkuhnen/odontoluna/api/internal/platform/auth"
 	"github.com/jardelkuhnen/odontoluna/api/internal/platform/httpx"
 )
@@ -88,6 +89,7 @@ const maxListRange = 31 * 24 * time.Hour
 var (
 	ErrAppointmentNotFound = httpx.NotFound("Consulta não encontrada")
 	ErrInvalidTransition   = httpx.Conflict("Esta mudança de status não é permitida")
+	ErrNotCompleted        = httpx.Conflict("Só uma consulta concluída pode ser reaberta")
 	ErrFinal               = httpx.Conflict("Consulta concluída, cancelada ou com falta não pode ser alterada")
 	ErrChanged             = httpx.Conflict("A consulta foi alterada por outra pessoa. Recarregue e tente de novo.")
 	// ErrSlotTaken é o conflito de horário quando a consulta conflitante não
@@ -149,6 +151,15 @@ func cancellationReason(to Status, reason *string) (*string, error) {
 	return r, nil
 }
 
+// materialsError: a correção dos materiais usados só existe na conclusão; em
+// outra mudança de status é erro de validação, em vez de ser descartada.
+func materialsError(to Status, materials []inventory.Usage) error {
+	if materials != nil && to != StatusCompleted {
+		return httpx.ValidationError(map[string]string{"materials": "Só é aceito na conclusão"})
+	}
+	return nil
+}
+
 // clean tira espaços das pontas; texto vazio vira nil.
 func clean(s *string) *string {
 	if s == nil {
@@ -164,12 +175,13 @@ func clean(s *string) *string {
 // PerformedProcedure é uma linha do que foi feito na consulta. PlanItemID só
 // existe nas linhas geradas pelo registro de sessão do plano.
 type PerformedProcedure struct {
-	ID          uuid.UUID
-	ProcedureID uuid.UUID
-	PlanItemID  *uuid.UUID
-	Quantity    float64
-	CreatedBy   uuid.UUID
-	CreatedAt   time.Time
+	ID            uuid.UUID
+	ProcedureID   uuid.UUID
+	ProcedureName string
+	PlanItemID    *uuid.UUID
+	Quantity      float64
+	CreatedBy     uuid.UUID
+	CreatedAt     time.Time
 }
 
 // ProcedureEntry é o que o cliente lança à mão.

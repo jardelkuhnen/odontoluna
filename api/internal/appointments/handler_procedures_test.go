@@ -12,11 +12,12 @@ import (
 )
 
 type performed struct {
-	ID          string  `json:"id"`
-	ProcedureID string  `json:"procedure_id"`
-	PlanItemID  *string `json:"plan_item_id"`
-	Quantity    float64 `json:"quantity"`
-	CreatedBy   string  `json:"created_by"`
+	ID            string  `json:"id"`
+	ProcedureID   string  `json:"procedure_id"`
+	ProcedureName string  `json:"procedure_name"`
+	PlanItemID    *string `json:"plan_item_id"`
+	Quantity      float64 `json:"quantity"`
+	CreatedBy     string  `json:"created_by"`
 }
 
 func proceduresPath(appointment string) string {
@@ -63,6 +64,7 @@ func TestProceduresReplaceAndList(t *testing.T) {
 	got := decode[[]performed](t, w)
 	require.Len(t, got, 2)
 	assert.Equal(t, p1, got[0].ProcedureID)
+	assert.Equal(t, "Limpeza", got[0].ProcedureName)
 	assert.Equal(t, 2.5, got[1].Quantity)
 	assert.Nil(t, got[0].PlanItemID)
 	assert.Equal(t, c.Reception.ID.String(), got[0].CreatedBy)

@@ -10,6 +10,7 @@ import (
 	"github.com/jardelkuhnen/odontoluna/api/internal/appointments"
 	"github.com/jardelkuhnen/odontoluna/api/internal/clinichours"
 	"github.com/jardelkuhnen/odontoluna/api/internal/db"
+	"github.com/jardelkuhnen/odontoluna/api/internal/inventory"
 	"github.com/jardelkuhnen/odontoluna/api/internal/patients"
 	"github.com/jardelkuhnen/odontoluna/api/internal/platform/br"
 	"github.com/jardelkuhnen/odontoluna/api/internal/platform/httpx"
@@ -148,8 +149,9 @@ func seedAppointments(ctx context.Context, q *db.Queries, clinicID uuid.UUID, no
 	patientsSvc := patients.NewService(patients.NewRepository(q))
 	roomsSvc := rooms.NewService(rooms.NewRepository(q))
 	usersSvc := users.NewService(nil, users.NewRepository(q))
+	proceduresSvc := procedures.NewService(nil, procedures.NewRepository(q))
 	apptSvc := appointments.NewService(nil, appointments.NewRepository(q), patientsSvc, roomsSvc, usersSvc,
-		procedures.NewService(nil, procedures.NewRepository(q)))
+		proceduresSvc, inventory.NewService(nil, inventory.NewRepository(q), proceduresSvc))
 	notesSvc := visitnotes.NewService(visitnotes.NewRepository(q), apptSvc, patientsSvc)
 
 	if err := seedHours(ctx, q, clinicID); err != nil {
@@ -190,12 +192,19 @@ func seedAppointments(ctx context.Context, q *db.Queries, clinicID uuid.UUID, no
 			return fmt.Errorf("create appointment %q at %s: %w", a.reason, a.start, err)
 		}
 		to := a.status(start, end, now)
-		for _, s := range statusPath(to) {
+		// Concluir dá baixa no estoque, que o seed grava depois (nesta transação
+		// não há pool): a consulta fica em atendimento até
+		// completeFinishedAppointments.
+		path := statusPath(to)
+		if to == appointments.StatusCompleted {
+			path = path[:len(path)-1]
+		}
+		for _, s := range path {
 			var why *string
 			if s == appointments.StatusCancelled {
 				why = &a.cancelled
 			}
-			if _, err := apptSvc.SetStatus(ctx, clinicID, appt.ID, s, why); err != nil {
+			if _, err := apptSvc.SetStatus(ctx, clinicID, dentist.ID, appt.ID, s, why, nil); err != nil {
 				return fmt.Errorf("set %s on appointment %q: %w", s, a.reason, err)
 			}
 		}

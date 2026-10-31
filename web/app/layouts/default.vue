@@ -15,6 +15,7 @@ const allNavItems: NavItem[] = [
   { label: 'Agenda', icon: 'i-lucide-calendar-days', to: '/agenda' },
   { label: 'Pacientes', icon: 'i-lucide-users', to: '/patients' },
   { label: 'Planos', icon: 'i-lucide-clipboard-check', to: '/plans' },
+  { label: 'Estoque', icon: 'i-lucide-package', to: '/inventory' },
   { label: 'Orçamentos', icon: 'i-lucide-file-text', to: '/quotes' },
   { label: 'Catálogo', icon: 'i-lucide-clipboard-list', to: '/settings/procedures' },
   { label: 'Configurações', icon: 'i-lucide-settings', to: '/settings', roles: ['admin'] }
@@ -288,6 +289,8 @@ function navClass(to: string): string {
       <main class="flex-1 p-3 sm:p-4 md:p-6 min-w-0 overflow-x-clip">
         <slot />
       </main>
+
+      <LowStockAlert />
     </div>
   </div>
 </template>

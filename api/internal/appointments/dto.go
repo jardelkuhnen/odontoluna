@@ -6,6 +6,7 @@ import (
 
 	"github.com/google/uuid"
 
+	"github.com/jardelkuhnen/odontoluna/api/internal/inventory"
 	"github.com/jardelkuhnen/odontoluna/api/internal/platform/httpx"
 )
 
@@ -31,9 +32,31 @@ type createRequest struct {
 
 // statusRequest é o corpo de POST /{id}/status. reason é o motivo do
 // cancelamento: com outro status, reason preenchido é 422.
+//
+// materials é a correção dos materiais usados e só vale em completed: ausente
+// usa a ficha técnica; presente (mesmo vazio) a substitui.
 type statusRequest struct {
-	Status string  `json:"status" validate:"required,oneof=scheduled confirmed checked_in in_treatment completed cancelled no_show"`
-	Reason *string `json:"reason" validate:"omitempty,max=500"`
+	Status    string               `json:"status" validate:"required,oneof=scheduled confirmed checked_in in_treatment completed cancelled no_show"`
+	Reason    *string              `json:"reason" validate:"omitempty,max=500"`
+	Materials []materialUseRequest `json:"materials" validate:"max=100,dive"`
+}
+
+type materialUseRequest struct {
+	MaterialID string  `json:"material_id" validate:"required,uuid"`
+	Quantity   float64 `json:"quantity" validate:"gt=0"`
+}
+
+// toUsages devolve nil quando o corpo não trouxe materials, para o service
+// distinguir "sem correção" de "correção vazia".
+func (r statusRequest) toUsages() []inventory.Usage {
+	if r.Materials == nil {
+		return nil
+	}
+	out := make([]inventory.Usage, len(r.Materials))
+	for i, m := range r.Materials {
+		out[i] = inventory.Usage{MaterialID: uuid.MustParse(m.MaterialID), Quantity: m.Quantity}
+	}
+	return out
 }
 
 type appointmentResponse struct {

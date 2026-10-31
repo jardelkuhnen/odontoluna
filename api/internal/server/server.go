@@ -13,6 +13,7 @@ import (
 	"github.com/jardelkuhnen/odontoluna/api/internal/clinichours"
 	"github.com/jardelkuhnen/odontoluna/api/internal/clinics"
 	"github.com/jardelkuhnen/odontoluna/api/internal/db"
+	"github.com/jardelkuhnen/odontoluna/api/internal/inventory"
 	"github.com/jardelkuhnen/odontoluna/api/internal/patients"
 	"github.com/jardelkuhnen/odontoluna/api/internal/payments"
 	"github.com/jardelkuhnen/odontoluna/api/internal/platform/auth"
@@ -43,7 +44,8 @@ func New(cfg config.Config, logger *slog.Logger, pool *pgxpool.Pool, sender mail
 	roomsSvc := rooms.NewService(rooms.NewRepository(q))
 	proceduresSvc := procedures.NewService(pool, procedures.NewRepository(q))
 	hoursSvc := clinichours.NewService(pool, clinichours.NewRepository(q))
-	appointmentsSvc := appointments.NewService(pool, appointments.NewRepository(q), patientsSvc, roomsSvc, usersSvc, proceduresSvc)
+	inventorySvc := inventory.NewService(pool, inventory.NewRepository(q), proceduresSvc)
+	appointmentsSvc := appointments.NewService(pool, appointments.NewRepository(q), patientsSvc, roomsSvc, usersSvc, proceduresSvc, inventorySvc)
 	visitNotesSvc := visitnotes.NewService(visitnotes.NewRepository(q), appointmentsSvc, patientsSvc)
 	quotesSvc := quotes.NewService(pool, quotes.NewRepository(q), patientsSvc, proceduresSvc, usersSvc)
 	chargesSvc := visitcharges.NewService(pool, visitcharges.NewRepository(q), patientsSvc)
@@ -75,5 +77,6 @@ func New(cfg config.Config, logger *slog.Logger, pool *pgxpool.Pool, sender mail
 		charges:      visitcharges.NewHandler(chargesSvc),
 		plans:        treatmentplans.NewHandler(plansSvc),
 		reports:      reports.NewHandler(reportsSvc),
+		inventory:    inventory.NewHandler(inventorySvc),
 	})
 }

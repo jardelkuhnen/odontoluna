@@ -109,3 +109,21 @@ func TestToConflictResponse(t *testing.T) {
 	assert.Equal(t, a.ID, res.Error.Conflict.ID)
 	assert.Equal(t, "Ana", res.Error.Conflict.PatientName)
 }
+
+func TestStatusRequestToUsages(t *testing.T) {
+	t.Parallel()
+	id := uuid.New()
+
+	// Sem materials: nil (usa a ficha técnica).
+	assert.Nil(t, statusRequest{Status: "completed"}.toUsages())
+
+	// materials vazio: correção vazia, não nil.
+	got := statusRequest{Status: "completed", Materials: []materialUseRequest{}}.toUsages()
+	assert.NotNil(t, got)
+	assert.Empty(t, got)
+
+	got = statusRequest{Materials: []materialUseRequest{{MaterialID: id.String(), Quantity: 2.5}}}.toUsages()
+	require.Len(t, got, 1)
+	assert.Equal(t, id, got[0].MaterialID)
+	assert.Equal(t, 2.5, got[0].Quantity)
+}

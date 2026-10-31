@@ -1,5 +1,5 @@
 import type {
-  Appointment, AppointmentInput, AppointmentSchedule, AppointmentStatus, ApiList, ApiResponse, Professional
+  Appointment, AppointmentInput, AppointmentSchedule, AppointmentStatus, ApiList, ApiResponse, PerformedProcedure, Professional
 } from '~/types/api'
 import { ApiError } from '~/composables/useApi'
 import { formatDateTime } from '~/utils/format'
@@ -471,8 +471,21 @@ export function useAppointments() {
         status: 'cancelled',
         reason: reason.trim() || null
       })).data,
-    setStatus: async (id: string, status: AppointmentStatus) =>
-      (await post<ApiResponse<Appointment>>(`/appointments/${id}/status`, { status })).data,
+    /**
+     * Muda o status. `materials` (só em `completed`) corrige os materiais da
+     * baixa de estoque; omitido, vale a ficha técnica dos procedimentos feitos.
+     */
+    setStatus: async (id: string, status: AppointmentStatus, materials?: { material_id: string, quantity: number }[]) =>
+      (await post<ApiResponse<Appointment>>(`/appointments/${id}/status`, materials ? { status, materials } : { status })).data,
+    /** Reabre a consulta concluída (volta a em atendimento) e estorna a baixa de estoque. */
+    reopen: async (id: string) =>
+      (await post<ApiResponse<Appointment>>(`/appointments/${id}/reopen`)).data,
+    /** Procedimentos feitos na consulta: lançados à mão e das sessões do plano. */
+    performed: async (id: string) =>
+      (await get<ApiResponse<PerformedProcedure[]>>(`/appointments/${id}/procedures`)).data,
+    /** Troca os procedimentos lançados à mão; os das sessões do plano não mudam. */
+    savePerformed: async (id: string, items: { procedure_id: string, quantity: number }[]) =>
+      (await put<ApiResponse<PerformedProcedure[]>>(`/appointments/${id}/procedures`, { items })).data,
     /** Próximas consultas do paciente (`upcoming`) ou as anteriores (`past`). */
     listByPatient: async (patientId: string, scope: 'upcoming' | 'past', pageSize = 1) =>
       (await get<ApiList<Appointment>>(`/patients/${patientId}/appointments`, {
