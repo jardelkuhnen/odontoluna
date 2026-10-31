@@ -20,6 +20,7 @@ import (
 	"github.com/jardelkuhnen/odontoluna/api/internal/platform/mail"
 	"github.com/jardelkuhnen/odontoluna/api/internal/procedures"
 	"github.com/jardelkuhnen/odontoluna/api/internal/quotes"
+	"github.com/jardelkuhnen/odontoluna/api/internal/reports"
 	"github.com/jardelkuhnen/odontoluna/api/internal/rooms"
 	"github.com/jardelkuhnen/odontoluna/api/internal/signup"
 	"github.com/jardelkuhnen/odontoluna/api/internal/users"
@@ -44,6 +45,7 @@ func New(cfg config.Config, logger *slog.Logger, pool *pgxpool.Pool, sender mail
 	visitNotesSvc := visitnotes.NewService(visitnotes.NewRepository(q), appointmentsSvc, patientsSvc)
 	quotesSvc := quotes.NewService(pool, quotes.NewRepository(q), patientsSvc, proceduresSvc, usersSvc)
 	paymentsSvc := payments.NewService(pool, payments.NewRepository(q), quotesSvc, patientsSvc)
+	reportsSvc := reports.NewService(reports.NewRepository(q))
 	signupSvc := signup.NewService(pool, signup.NewRepository(q), usersSvc, proceduresSvc, sender, cfg.AppURL)
 
 	return routes(cfg, logger, deps{
@@ -61,5 +63,6 @@ func New(cfg config.Config, logger *slog.Logger, pool *pgxpool.Pool, sender mail
 		visitNotes:   visitnotes.NewHandler(visitNotesSvc),
 		quotes:       quotes.NewHandler(quotesSvc),
 		payments:     payments.NewHandler(paymentsSvc),
+		reports:      reports.NewHandler(reportsSvc),
 	})
 }
