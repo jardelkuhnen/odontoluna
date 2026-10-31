@@ -41,10 +41,13 @@ export interface DiscountForm {
   reason: string
 }
 
+/** Desconto digitado em centavos: campo vazio é zero; texto inválido é `null`. */
+const parseDiscount = (amount: string): number | null => amount.trim() === '' ? 0 : parsePriceToCents(amount)
+
 /** Erros apontáveis antes de enviar, com as chaves da API. */
 export function discountFormErrors(form: DiscountForm, amountCents: number): Record<string, string> {
   const errors: Record<string, string> = {}
-  const cents = form.amount.trim() === '' ? 0 : parsePriceToCents(form.amount)
+  const cents = parseDiscount(form.amount)
   if (cents === null) errors.discount_cents = 'Informe um valor, como 50,00'
   else if (cents > amountCents) errors.discount_cents = 'O desconto é maior que o valor da cobrança'
   if (!form.reason.trim()) errors.reason = 'Campo obrigatório'
@@ -54,7 +57,7 @@ export function discountFormErrors(form: DiscountForm, amountCents: number): Rec
 /** Corpo da API. Supõe o formulário já validado. */
 export function formToDiscountInput(form: DiscountForm): VisitChargeDiscountInput {
   return {
-    discount_cents: form.amount.trim() === '' ? 0 : parsePriceToCents(form.amount) ?? 0,
+    discount_cents: parseDiscount(form.amount) ?? 0,
     reason: form.reason.trim()
   }
 }

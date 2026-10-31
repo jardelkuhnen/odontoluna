@@ -49,6 +49,7 @@ describe('discountFormErrors', () => {
     expect(discountFormErrors(ok, 20000)).toEqual({})
     expect(discountFormErrors({ ...ok, amount: '200,00' }, 20000)).toEqual({})
     expect(discountFormErrors({ ...ok, amount: '' }, 20000)).toEqual({})
+    expect(discountFormErrors({ ...ok, amount: '   ' }, 20000)).toEqual({})
   })
   it.each([
     ['abc', 'Informe um valor, como 50,00'],
