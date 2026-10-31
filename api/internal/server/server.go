@@ -25,6 +25,7 @@ import (
 	"github.com/jardelkuhnen/odontoluna/api/internal/signup"
 	"github.com/jardelkuhnen/odontoluna/api/internal/treatmentplans"
 	"github.com/jardelkuhnen/odontoluna/api/internal/users"
+	"github.com/jardelkuhnen/odontoluna/api/internal/visitcharges"
 	"github.com/jardelkuhnen/odontoluna/api/internal/visitnotes"
 )
 
@@ -45,11 +46,14 @@ func New(cfg config.Config, logger *slog.Logger, pool *pgxpool.Pool, sender mail
 	appointmentsSvc := appointments.NewService(pool, appointments.NewRepository(q), patientsSvc, roomsSvc, usersSvc, proceduresSvc)
 	visitNotesSvc := visitnotes.NewService(visitnotes.NewRepository(q), appointmentsSvc, patientsSvc)
 	quotesSvc := quotes.NewService(pool, quotes.NewRepository(q), patientsSvc, proceduresSvc, usersSvc)
-	plansSvc := treatmentplans.NewService(pool, treatmentplans.NewRepository(q), patientsSvc, proceduresSvc, usersSvc, quotesSvc, appointmentsSvc)
+	chargesSvc := visitcharges.NewService(pool, visitcharges.NewRepository(q), patientsSvc)
+	plansSvc := treatmentplans.NewService(pool, treatmentplans.NewRepository(q), patientsSvc, proceduresSvc, usersSvc, quotesSvc, appointmentsSvc, chargesSvc)
 	// O orçamento gerado de um plano leva o plano junto, na mesma transação
 	// (docs/adr/0005-plano-orcamento.md).
 	quotesSvc.OnPlanQuote(plansSvc.QuoteDecided)
-	paymentsSvc := payments.NewService(pool, payments.NewRepository(q), quotesSvc, patientsSvc)
+	// Concluir a consulta gera a cobrança das manutenções feitas nela, na mesma transação.
+	appointmentsSvc.OnStatus(plansSvc.AppointmentStatusChanged)
+	paymentsSvc := payments.NewService(pool, payments.NewRepository(q), quotesSvc, patientsSvc, chargesSvc)
 	reportsSvc := reports.NewService(reports.NewRepository(q))
 	signupSvc := signup.NewService(pool, signup.NewRepository(q), usersSvc, proceduresSvc, sender, cfg.AppURL)
 
@@ -68,6 +72,7 @@ func New(cfg config.Config, logger *slog.Logger, pool *pgxpool.Pool, sender mail
 		visitNotes:   visitnotes.NewHandler(visitNotesSvc),
 		quotes:       quotes.NewHandler(quotesSvc),
 		payments:     payments.NewHandler(paymentsSvc),
+		charges:      visitcharges.NewHandler(chargesSvc),
 		plans:        treatmentplans.NewHandler(plansSvc),
 		reports:      reports.NewHandler(reportsSvc),
 	})

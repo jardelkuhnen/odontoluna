@@ -16,10 +16,10 @@ where id = @id and clinic_id = @clinic_id;
 
 -- name: InsertPayment :one
 insert into payments (
-  clinic_id, patient_id, quote_id, kind, method, installments, amount_cents,
+  clinic_id, patient_id, quote_id, visit_charge_id, kind, method, installments, amount_cents,
   paid_at, refund_of_id, reason, created_by
 ) values (
-  @clinic_id, @patient_id, @quote_id, @kind, @method, @installments, @amount_cents,
+  @clinic_id, @patient_id, @quote_id, @visit_charge_id, @kind, @method, @installments, @amount_cents,
   @paid_at, @refund_of_id, @reason, @created_by
 )
 returning *;

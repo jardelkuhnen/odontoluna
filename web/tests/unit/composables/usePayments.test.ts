@@ -8,7 +8,7 @@ import type { Payment } from '~/types/api'
 
 function payment(patch: Partial<Payment> = {}): Payment {
   return {
-    id: 'p1', patient_id: 'pat', quote_id: 'q1', kind: 'payment', method: 'pix', installments: null,
+    id: 'p1', patient_id: 'pat', quote_id: 'q1', visit_charge_id: null, kind: 'payment', method: 'pix', installments: null,
     amount_cents: 10000, paid_at: '2026-10-01', refund_of_id: null, reason: null, created_by: 'u',
     created_at: '2026-10-01T12:00:00Z', ...patch
   }
@@ -86,11 +86,19 @@ describe('refundFormErrors', () => {
 
 describe('formToPaymentInput', () => {
   it('parcelas só no crédito', () => {
-    expect(formToPaymentInput('q1', form({ installments: 6 }))).toEqual({
+    expect(formToPaymentInput({ quoteId: 'q1' }, form({ installments: 6 }))).toEqual({
       quote_id: 'q1', method: 'pix', installments: null, amount_cents: 10000, paid_at: '2026-10-01'
     })
-    expect(formToPaymentInput('q1', form({ method: 'credit_card', installments: 6, amount: '1.234,56' }))).toEqual({
+    expect(formToPaymentInput({ quoteId: 'q1' }, form({ method: 'credit_card', installments: 6, amount: '1.234,56' }))).toEqual({
       quote_id: 'q1', method: 'credit_card', installments: 6, amount_cents: 123456, paid_at: '2026-10-01'
+    })
+  })
+})
+
+describe('formToPaymentInput de cobrança de visita', () => {
+  it('manda só visit_charge_id', () => {
+    expect(formToPaymentInput({ visitChargeId: 'c1' }, form())).toEqual({
+      visit_charge_id: 'c1', method: 'pix', installments: null, amount_cents: 10000, paid_at: '2026-10-01'
     })
   })
 })

@@ -347,3 +347,25 @@ func deref[T any](p *T) T {
 	}
 	return *p
 }
+
+// MaintenanceSession é uma sessão de manutenção e o plano a que pertence.
+type MaintenanceSession struct {
+	Session
+	PlanID uuid.UUID
+}
+
+// MaintenanceSessions devolve as sessões de manutenção feitas na consulta.
+func (r *Repository) MaintenanceSessions(ctx context.Context, clinicID, appointmentID uuid.UUID) ([]MaintenanceSession, error) {
+	rows, err := r.q.ListMaintenanceSessionsOfAppointment(ctx, db.ListMaintenanceSessionsOfAppointmentParams{ClinicID: clinicID, AppointmentID: appointmentID})
+	if err != nil {
+		return nil, err
+	}
+	out := make([]MaintenanceSession, len(rows))
+	for i, row := range rows {
+		out[i] = MaintenanceSession{
+			Session: Session{ID: row.ID, ItemID: row.ItemID, AppointmentID: row.AppointmentID, PerformedBy: row.PerformedBy, PerformedAt: row.PerformedAt},
+			PlanID:  row.PlanID,
+		}
+	}
+	return out, nil
+}

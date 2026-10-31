@@ -70,7 +70,7 @@ func TestDemoIdempotentAndLogin(t *testing.T) {
 	// e um estorno; nenhum orçamento paga além do total.
 	var payCount, refundCount, methodCount, badPayQuotes, overpaid, fullyPaid, partial int
 	require.NoError(t, pool.QueryRow(ctx, `select count(*) filter (where kind = 'payment'), count(*) filter (where kind = 'refund'),
-		count(distinct method) from payments where clinic_id = $1`, first).Scan(&payCount, &refundCount, &methodCount))
+		count(distinct method) from payments where clinic_id = $1 and quote_id is not null`, first).Scan(&payCount, &refundCount, &methodCount))
 	require.NoError(t, pool.QueryRow(ctx, `select count(*) from payments p join quotes q on q.id = p.quote_id
 		where p.clinic_id = $1 and q.status <> 'accepted'`, first).Scan(&badPayQuotes))
 	require.NoError(t, pool.QueryRow(ctx, `select
@@ -100,6 +100,22 @@ func TestDemoIdempotentAndLogin(t *testing.T) {
 	assert.Equal(t, 2, prices, "preço inicial e reajuste")
 	assert.Equal(t, 1, informational, "a manutenção entra no orçamento como linha informativa")
 	assert.Equal(t, 6, procedureRows, "cada sessão gerou a linha do que foi feito")
+
+	// Cobranças de manutenção: 6 (uma por visita), 4 pagas, 1 parcial e 1 em
+	// aberto; só a última, de depois do reajuste, vale R$ 220,00.
+	var charges, paidCharges, partialCharges, openCharges, at220, visitPayments int
+	require.NoError(t, pool.QueryRow(ctx, `select count(*), count(*) filter (where status = 'paid'),
+		count(*) filter (where status = 'open' and paid > 0), count(*) filter (where status = 'open' and paid = 0),
+		count(*) filter (where amount_cents = 22000)
+		from (select c.*, coalesce((select sum(amount_cents) from payments p where p.visit_charge_id = c.id and p.kind = 'payment'), 0) as paid
+			from visit_charges c where c.clinic_id = $1) t`, first).Scan(&charges, &paidCharges, &partialCharges, &openCharges, &at220))
+	require.NoError(t, pool.QueryRow(ctx, "select count(*) from payments where clinic_id = $1 and visit_charge_id is not null", first).Scan(&visitPayments))
+	assert.Equal(t, 6, charges)
+	assert.Equal(t, 4, paidCharges)
+	assert.Equal(t, 1, partialCharges)
+	assert.Equal(t, 1, openCharges)
+	assert.Equal(t, 1, at220)
+	assert.Equal(t, 5, visitPayments)
 
 	c, err := db.New(pool).GetClinic(ctx, first)
 	require.NoError(t, err)

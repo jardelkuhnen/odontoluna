@@ -4,6 +4,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/google/uuid"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -176,4 +177,29 @@ func TestMethodValid(t *testing.T) {
 	}
 	assert.False(t, Method("").valid())
 	assert.False(t, Method("PIX").valid())
+}
+
+func TestCheckTarget(t *testing.T) {
+	t.Parallel()
+	id := uuid.New()
+	tests := []struct {
+		name          string
+		quote, charge *uuid.UUID
+		ok            bool
+	}{
+		{"quote only", &id, nil, true},
+		{"charge only", nil, &id, true},
+		{"both", &id, &id, false},
+		{"neither", nil, nil, false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			if tt.ok {
+				assert.NoError(t, checkTarget(tt.quote, tt.charge))
+			} else {
+				assert.Error(t, checkTarget(tt.quote, tt.charge))
+			}
+		})
+	}
 }

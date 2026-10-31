@@ -14,6 +14,7 @@ import (
 
 	"github.com/jardelkuhnen/odontoluna/api/internal/platform/br"
 	"github.com/jardelkuhnen/odontoluna/api/internal/platform/httpx"
+	"github.com/jardelkuhnen/odontoluna/api/internal/visitcharges"
 )
 
 type Kind string
@@ -37,19 +38,20 @@ const (
 // Payment é um lançamento do livro: pagamento ou estorno. RefundOfID, Reason
 // só existem no estorno; Installments só no pagamento em crédito.
 type Payment struct {
-	ID           uuid.UUID
-	ClinicID     uuid.UUID
-	PatientID    uuid.UUID
-	QuoteID      uuid.UUID
-	Kind         Kind
-	Method       Method
-	Installments *int32
-	AmountCents  br.Cents
-	PaidAt       time.Time
-	RefundOfID   *uuid.UUID
-	Reason       *string
-	CreatedBy    uuid.UUID
-	CreatedAt    time.Time
+	ID            uuid.UUID
+	ClinicID      uuid.UUID
+	PatientID     uuid.UUID
+	QuoteID       *uuid.UUID // orçamento ou cobrança de visita: exatamente um
+	VisitChargeID *uuid.UUID
+	Kind          Kind
+	Method        Method
+	Installments  *int32
+	AmountCents   br.Cents
+	PaidAt        time.Time
+	RefundOfID    *uuid.UUID
+	Reason        *string
+	CreatedBy     uuid.UUID
+	CreatedAt     time.Time
 }
 
 // Balance é a posição financeira de um orçamento. DueCents sobe com o
@@ -63,19 +65,22 @@ type Balance struct {
 	DueCents      br.Cents
 }
 
-// Statement é o extrato do paciente.
+// Statement é o extrato do paciente: lançamentos, saldo dos orçamentos
+// aceitos e cobranças de visita.
 type Statement struct {
-	Payments []Payment
-	Quotes   []Balance
+	Payments     []Payment
+	Quotes       []Balance
+	VisitCharges []visitcharges.Charge
 }
 
 // Input é o pagamento como o cliente o envia.
 type Input struct {
-	QuoteID      uuid.UUID
-	Method       Method
-	Installments *int32
-	AmountCents  br.Cents
-	PaidAt       time.Time
+	QuoteID       *uuid.UUID
+	VisitChargeID *uuid.UUID
+	Method        Method
+	Installments  *int32
+	AmountCents   br.Cents
+	PaidAt        time.Time
 }
 
 var (
@@ -115,6 +120,15 @@ func checkInstallments(m Method, n *int32) (*int32, error) {
 		return nil, httpx.ValidationError(map[string]string{"installments": "Deve estar entre 1 e 24"})
 	}
 	return n, nil
+}
+
+// checkTarget: o pagamento é de um orçamento ou de uma cobrança de visita,
+// nunca dos dois nem de nenhum.
+func checkTarget(quoteID, chargeID *uuid.UUID) error {
+	if (quoteID == nil) == (chargeID == nil) {
+		return httpx.ValidationError(map[string]string{"quote_id": "Informe quote_id ou visit_charge_id, só um dos dois"})
+	}
+	return nil
 }
 
 // checkPayment: o pagamento não passa do saldo devedor.

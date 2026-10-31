@@ -113,19 +113,20 @@ type Patient struct {
 }
 
 type Payment struct {
-	ID           uuid.UUID
-	ClinicID     uuid.UUID
-	PatientID    uuid.UUID
-	QuoteID      uuid.UUID
-	Kind         string
-	Method       string
-	Installments *int32
-	AmountCents  int64
-	PaidAt       time.Time
-	RefundOfID   *uuid.UUID
-	Reason       *string
-	CreatedBy    uuid.UUID
-	CreatedAt    time.Time
+	ID            uuid.UUID
+	ClinicID      uuid.UUID
+	PatientID     uuid.UUID
+	QuoteID       *uuid.UUID
+	Kind          string
+	Method        string
+	Installments  *int32
+	AmountCents   int64
+	PaidAt        time.Time
+	RefundOfID    *uuid.UUID
+	Reason        *string
+	CreatedBy     uuid.UUID
+	CreatedAt     time.Time
+	VisitChargeID *uuid.UUID
 }
 
 type Procedure struct {
@@ -305,6 +306,26 @@ type UserToken struct {
 	ExpiresAt time.Time
 	UsedAt    *time.Time
 	CreatedAt time.Time
+}
+
+type VisitCharge struct {
+	ID             uuid.UUID
+	ClinicID       uuid.UUID
+	PatientID      uuid.UUID
+	PlanID         uuid.UUID
+	ItemID         uuid.UUID
+	SessionID      *uuid.UUID
+	AppointmentID  uuid.UUID
+	AmountCents    int64
+	DiscountCents  int64
+	DiscountReason *string
+	DiscountedBy   *uuid.UUID
+	ChargeDate     time.Time
+	Status         string
+	CancelledAt    *time.Time
+	CancelReason   *string
+	CreatedAt      time.Time
+	UpdatedAt      time.Time
 }
 
 type VisitNote struct {

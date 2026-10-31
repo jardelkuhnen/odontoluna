@@ -1,5 +1,5 @@
 <script setup lang="ts">
-/** Aba "Pagamentos" da ficha do paciente: saldo por orçamento e extrato. */
+/** Cartão "Pagamentos" da ficha do paciente: saldo por orçamento, visitas de manutenção e extrato. */
 import type { Patient } from '~/types/api'
 
 const props = defineProps<{ patient: Pick<Patient, 'id'> }>()
@@ -12,6 +12,7 @@ const { data, status } = await useAsyncData(
 )
 
 const debts = computed(() => (data.value?.quotes ?? []).filter(q => q.due_cents > 0))
+const visits = computed(() => activeCharges(data.value?.visit_charges ?? []))
 </script>
 
 <template>
@@ -23,7 +24,7 @@ const debts = computed(() => (data.value?.quotes ?? []).filter(q => q.due_cents 
       v-if="status === 'pending' && !data"
       class="h-12 w-full"
     />
-    <template v-else-if="data && (data.payments.length || data.quotes.length)">
+    <template v-else-if="data && (data.payments.length || data.quotes.length || visits.length)">
       <ul
         v-if="debts.length"
         class="divide-y divide-[var(--color-border)] -my-2 mb-3"
@@ -53,6 +54,36 @@ const debts = computed(() => (data.value?.quotes ?? []).filter(q => q.due_cents 
       >
         Sem saldo devedor.
       </p>
+      <ul
+        v-if="visits.length"
+        class="divide-y divide-[var(--color-border)] -my-2 mb-3"
+        data-testid="statement-visits"
+      >
+        <li
+          v-for="v in visits"
+          :key="v.id"
+          class="py-2 flex items-center justify-between gap-3"
+        >
+          <div class="min-w-0">
+            <p class="text-ui text-default">
+              Manutenção · <span class="tnum">{{ formatDate(v.charge_date) }}</span>
+            </p>
+            <p
+              v-if="v.discount_cents"
+              class="text-caption text-muted"
+            >
+              Desconto <Money :cents="v.discount_cents" />: {{ v.discount_reason }}
+            </p>
+          </div>
+          <div class="flex items-center gap-2 shrink-0">
+            <Money
+              :cents="chargeNetCents(v)"
+              strong
+            />
+            <VisitChargeStatusBadge :status="v.status" />
+          </div>
+        </li>
+      </ul>
       <PaymentList
         v-if="data.payments.length"
         :payments="data.payments"

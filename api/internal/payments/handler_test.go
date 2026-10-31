@@ -391,7 +391,7 @@ func TestStatementEmpty(t *testing.T) {
 
 	w := c.api.do("GET", "/api/v1/patients/"+patient+"/statement", "")
 	require.Equal(t, http.StatusOK, w.Code, w.Body.String())
-	assert.JSONEq(t, `{"data":{"payments":[],"quotes":[]}}`, w.Body.String())
+	assert.JSONEq(t, `{"data":{"payments":[],"quotes":[],"visit_charges":[]}}`, w.Body.String())
 }
 
 func TestRoles(t *testing.T) {

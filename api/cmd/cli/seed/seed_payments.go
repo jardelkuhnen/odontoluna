@@ -16,6 +16,7 @@ import (
 	"github.com/jardelkuhnen/odontoluna/api/internal/procedures"
 	"github.com/jardelkuhnen/odontoluna/api/internal/quotes"
 	"github.com/jardelkuhnen/odontoluna/api/internal/users"
+	"github.com/jardelkuhnen/odontoluna/api/internal/visitcharges"
 )
 
 // demoPayment é um pagamento do orçamento aceito do paciente `patient`
@@ -63,7 +64,7 @@ func seedPayments(ctx context.Context, pool *pgxpool.Pool, clinicID uuid.UUID, n
 	proceduresSvc := procedures.NewService(pool, procedures.NewRepository(q))
 	usersSvc := users.NewService(pool, users.NewRepository(q))
 	quotesSvc := quotes.NewService(pool, quotes.NewRepository(q), patientsSvc, proceduresSvc, usersSvc)
-	svc := payments.NewService(pool, payments.NewRepository(q), quotesSvc, patientsSvc)
+	svc := payments.NewService(pool, payments.NewRepository(q), quotesSvc, patientsSvc, visitcharges.NewService(pool, visitcharges.NewRepository(q), patientsSvc))
 
 	reception, err := q.GetUserByEmail(ctx, demoUsers[2].email)
 	if err != nil {
@@ -109,7 +110,7 @@ func seedPayments(ctx context.Context, pool *pgxpool.Pool, clinicID uuid.UUID, n
 			return fmt.Errorf("balance demo payment %d: %w", i, err)
 		}
 		in := payments.Input{
-			QuoteID: quote.ID, Method: dp.method,
+			QuoteID: &quote.ID, Method: dp.method,
 			AmountCents: paymentAmount(bal.TotalCents, bal.DueCents, dp.percent),
 			PaidAt:      validUntil(now, -dp.daysAgo),
 		}

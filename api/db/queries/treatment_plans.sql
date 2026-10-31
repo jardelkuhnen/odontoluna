@@ -192,3 +192,11 @@ from treatment_plan_sessions s
 join treatment_plan_items it on it.id = s.item_id and it.clinic_id = s.clinic_id
 where s.clinic_id = @clinic_id and it.plan_id = @plan_id
 group by s.item_id;
+
+-- name: ListMaintenanceSessionsOfAppointment :many
+-- Sessões de manutenção registradas na consulta, com o plano de cada uma.
+select s.id, s.item_id, s.appointment_id, s.performed_by, s.performed_at, it.plan_id
+from treatment_plan_sessions s
+join treatment_plan_items it on it.id = s.item_id and it.clinic_id = s.clinic_id
+where s.clinic_id = @clinic_id and s.appointment_id = @appointment_id and it.item_type = 'maintenance'
+order by s.created_at, s.id;
