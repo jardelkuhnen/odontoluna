@@ -149,7 +149,7 @@ func (r *Repository) LockItem(ctx context.Context, clinicID, planID, id uuid.UUI
 	if err != nil {
 		return Item{}, err
 	}
-	return Item{ID: it.ID, Type: ItemType(it.ItemType), Sessions: deref(it.Sessions), Done: it.Status == "done"}, nil
+	return Item{ID: it.ID, ProcedureID: it.ProcedureID, Type: ItemType(it.ItemType), Sessions: deref(it.Sessions), Done: it.Status == "done"}, nil
 }
 
 func (r *Repository) SetItemDone(ctx context.Context, clinicID, id uuid.UUID, done bool) error {
@@ -200,14 +200,14 @@ func (r *Repository) InsertSession(ctx context.Context, clinicID uuid.UUID, s Se
 	return toSession(row), err
 }
 
-// DeleteSession apaga a sessão do plano e devolve o id do item dela;
+// DeleteSession apaga a sessão do plano e devolve o item e a consulta dela;
 // inexistente é ErrSessionNotFound.
-func (r *Repository) DeleteSession(ctx context.Context, clinicID, planID, id uuid.UUID) (uuid.UUID, error) {
-	itemID, err := r.q.DeletePlanSession(ctx, db.DeletePlanSessionParams{ID: id, ClinicID: clinicID, PlanID: planID})
+func (r *Repository) DeleteSession(ctx context.Context, clinicID, planID, id uuid.UUID) (Session, error) {
+	row, err := r.q.DeletePlanSession(ctx, db.DeletePlanSessionParams{ID: id, ClinicID: clinicID, PlanID: planID})
 	if errors.Is(err, pgx.ErrNoRows) {
-		return uuid.Nil, ErrSessionNotFound
+		return Session{}, ErrSessionNotFound
 	}
-	return itemID, err
+	return Session{ID: id, ItemID: row.ItemID, AppointmentID: row.AppointmentID}, err
 }
 
 // Sessions devolve as sessões do plano, da mais antiga à mais nova; com

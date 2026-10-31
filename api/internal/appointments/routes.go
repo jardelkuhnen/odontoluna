@@ -12,5 +12,7 @@ func Routes(h *Handler) chi.Router {
 	r.Get("/{id}", h.Get)
 	r.Put("/{id}", h.Update)
 	r.Post("/{id}/status", h.SetStatus)
+	r.Get("/{id}/procedures", h.Procedures)
+	r.Put("/{id}/procedures", h.ReplaceProcedures)
 	return r
 }

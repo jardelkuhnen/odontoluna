@@ -790,12 +790,21 @@ func TestFixedItemProgressAndUndo(t *testing.T) {
 	assert.True(t, got.Done)
 	assert.Equal(t, http.StatusConflict, c.api.register(p.ID, itemID, third).Code)
 
+	// Cada sessão gerou a linha do que foi feito na consulta, ligada ao item.
+	rows := c.api.performed(second)
+	require.Len(t, rows, 1)
+	assert.Equal(t, itemID, *rows[0].PlanItemID)
+	assert.Equal(t, p.Items[0].ProcedureID, rows[0].ProcedureID)
+	assert.EqualValues(t, 1, rows[0].Quantity)
+
 	// Desfazer volta o item a pendente e libera a vaga.
 	w := c.api.do("DELETE", sessionsPath(p.ID)+"/"+s2.ID, "")
 	require.Equal(t, http.StatusNoContent, w.Code, w.Body.String())
 	got = c.api.getPlan(p.ID).Items[0]
 	assert.Equal(t, 1, got.SessionsDone)
 	assert.False(t, got.Done)
+	assert.Empty(t, c.api.performed(second), "desfazer a sessão remove a linha da consulta")
+	assert.Len(t, c.api.performed(first), 1, "a sessão que ficou mantém a sua")
 	c.api.mustRegister(p.ID, itemID, third)
 	assert.True(t, c.api.getPlan(p.ID).Items[0].Done)
 
@@ -1031,4 +1040,56 @@ func TestSessionAndPriceTenantIsolation(t *testing.T) {
 	assert.Len(t, got.Items[3].Prices, 1)
 	// A recepção da B também não alcança a A.
 	assert.Equal(t, http.StatusNotFound, b.as(f.B.Reception).do("DELETE", sessionsPath(p.ID)+"/"+s.ID, "").Code)
+}
+
+type performedRow struct {
+	ProcedureID string  `json:"procedure_id"`
+	PlanItemID  *string `json:"plan_item_id"`
+	Quantity    float64 `json:"quantity"`
+}
+
+func (a api) performed(appointment string) []performedRow {
+	a.t.Helper()
+	w := a.do("GET", "/api/v1/appointments/"+appointment+"/procedures", "")
+	require.Equal(a.t, http.StatusOK, w.Code, w.Body.String())
+	return decode[[]performedRow](a.t, w)
+}
+
+func TestManualProceduresSurviveSessionsAndViceVersa(t *testing.T) {
+	t.Parallel()
+	c := newFixture(t).A
+	p := c.activePlan()
+	appt := c.appointment(c.patient, 0, "in_treatment")
+	s := c.api.mustRegister(p.ID, p.Items[0].ID, appt)
+
+	// O PUT da consulta troca só as linhas manuais; a da sessão fica.
+	w := c.api.do("PUT", "/api/v1/appointments/"+appt+"/procedures", fmt.Sprintf(`{"items":[{"procedure_id":%q,"quantity":2}]}`, c.doc))
+	require.Equal(t, http.StatusOK, w.Code, w.Body.String())
+	rows := c.api.performed(appt)
+	require.Len(t, rows, 2)
+	var withItem int
+	for _, r := range rows {
+		if r.PlanItemID != nil {
+			withItem++
+		}
+	}
+	assert.Equal(t, 1, withItem)
+	require.Equal(t, http.StatusOK, c.api.do("PUT", "/api/v1/appointments/"+appt+"/procedures", `{"items":[]}`).Code)
+	assert.Len(t, c.api.performed(appt), 1, "limpar as manuais não apaga a da sessão")
+
+	// Desfazer a sessão remove só a linha dela.
+	require.Equal(t, http.StatusNoContent, c.api.do("DELETE", sessionsPath(p.ID)+"/"+s.ID, "").Code)
+	assert.Empty(t, c.api.performed(appt))
+}
+
+func TestFailedSessionLeavesNoProcedureRow(t *testing.T) {
+	t.Parallel()
+	c := newFixture(t).A
+	p := c.activePlan()
+	scheduled := c.appointment(c.patient, 0, "")
+
+	w := c.api.register(p.ID, p.Items[0].ID, scheduled)
+
+	require.Equal(t, http.StatusUnprocessableEntity, w.Code)
+	assert.Empty(t, c.api.performed(scheduled))
 }
