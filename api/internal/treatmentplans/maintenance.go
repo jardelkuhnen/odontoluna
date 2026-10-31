@@ -90,8 +90,8 @@ func (s *Service) NextMaintenance(ctx context.Context, clinicID, appointmentID u
 }
 
 // ScheduleMaintenance marca a próxima manutenção do plano ativo (botão
-// "agendar" da tela do plano). Só uma em aberto por plano; conflito de
-// dentista não barra, o de sala sim.
+// "agendar" da tela do plano). Só uma em aberto por plano; dentista ou sala
+// ocupados são 409, como em qualquer consulta.
 func (s *Service) ScheduleMaintenance(ctx context.Context, clinicID, planID uuid.UUID, sch appointments.Schedule, now time.Time) (appointments.Appointment, error) {
 	var out appointments.Appointment
 	err := database.WithTx(ctx, s.pool, func(q *db.Queries) error {

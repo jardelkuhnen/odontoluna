@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest'
 import {
   dentistConflicts, durationMinutes, lastVisitLabel, maintenanceStatusLabel, maintenanceSummary, maintenanceWindow,
-  splitWallClock
+  nextFreeStart, splitWallClock
 } from '~/composables/useNextMaintenance'
-import type { Appointment, PlanMaintenance } from '~/types/api'
+import type { Appointment, ClinicHour, PlanMaintenance } from '~/types/api'
 
 function appt(patch: Partial<Appointment>): Appointment {
   return {
@@ -72,6 +72,56 @@ describe('dentistConflicts', () => {
 
   it('counts no-show as occupying the slot only when not cancelled', () => {
     expect(dentistConflicts([appt({ id: 'ns', status: 'no_show' })], 'd1', start, end, 'self')).toHaveLength(1)
+  })
+})
+
+describe('nextFreeStart', () => {
+  // 2030-04-01 é segunda-feira; 09:00 em São Paulo = 12:00Z
+  const date = '2030-04-01'
+  const at = (hhmm: string, id = 'x') => {
+    const [h, m] = hhmm.split(':').map(Number)
+    const startsAt = new Date(Date.UTC(2030, 3, 1, h! + 3, m!)).toISOString().replace('.000Z', 'Z')
+    return appt({ id, starts_at: startsAt, ends_at: new Date(Date.parse(startsAt) + 30 * 60_000).toISOString().replace('.000Z', 'Z') })
+  }
+  const open: ClinicHour[] = [
+    { weekday: 1, opens_at: '08:00', closes_at: '12:00' },
+    { weekday: 1, opens_at: '13:00', closes_at: '18:00' }
+  ]
+
+  it('returns the given time when the dentist is free', () => {
+    expect(nextFreeStart([], open, date, 540, 30, 'd1', 'self')).toBe('09:00')
+  })
+
+  it('moves to the end of the busy slot, same duration', () => {
+    expect(nextFreeStart([at('09:00')], open, date, 540, 30, 'd1', 'self')).toBe('09:30')
+    expect(nextFreeStart([at('09:00'), at('09:30')], open, date, 540, 30, 'd1', 'self')).toBe('10:00')
+  })
+
+  it('needs room for the whole duration', () => {
+    // a partir de 09:30, 60 min não cabem antes da consulta das 10:00 (até 10:30)
+    expect(nextFreeStart([at('10:00')], open, date, 570, 60, 'd1', 'self')).toBe('10:30')
+  })
+
+  it('stays inside business hours, skipping the lunch break', () => {
+    const list = [at('11:00'), at('11:30')]
+    expect(nextFreeStart(list, open, date, 660, 30, 'd1', 'self')).toBe('13:00')
+  })
+
+  it('ignores other dentists and the appointment being completed', () => {
+    const list = [appt({ ...at('09:00'), dentist_id: 'd2' }), at('09:00', 'self')]
+    expect(nextFreeStart(list, open, date, 540, 30, 'd1', 'self')).toBe('09:00')
+  })
+
+  it('returns null when the rest of the day has no room', () => {
+    const list = [at('17:00'), at('17:30')]
+    expect(nextFreeStart(list, open, date, 1020, 30, 'd1', 'self')).toBeNull()
+    expect(nextFreeStart([], open, date, 1050, 60, 'd1', 'self')).toBeNull()
+  })
+
+  it('uses the whole day when the clinic has no hours', () => {
+    expect(nextFreeStart([at('09:00')], [], date, 540, 30, 'd1', 'self')).toBe('09:30')
+    expect(nextFreeStart([], [], date, 23 * 60 + 30, 30, 'd1', 'self')).toBe('23:30')
+    expect(nextFreeStart([], [], date, 23 * 60 + 45, 30, 'd1', 'self')).toBeNull()
   })
 })
 

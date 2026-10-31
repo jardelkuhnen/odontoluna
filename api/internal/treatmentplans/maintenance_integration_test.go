@@ -180,7 +180,7 @@ func TestOnlyOneOpenMaintenancePerPlan(t *testing.T) {
 	assert.Equal(t, "2030-05-06T12:00:00Z", nextOf(c, p.ID).StartsAt)
 }
 
-func TestDentistConflictIsAllowedButRoomConflictRollsBack(t *testing.T) {
+func TestDentistOrRoomConflictRollsBackCompletion(t *testing.T) {
 	t.Parallel()
 	c := newFixture(t).A
 	p := c.activePlan()
@@ -192,11 +192,18 @@ func TestDentistConflictIsAllowedButRoomConflictRollsBack(t *testing.T) {
 			c.patient, c.Dentist.ID, room, start.Format(time.RFC3339), start.Add(30*time.Minute).Format(time.RFC3339)), http.StatusCreated)
 	}
 
-	// Mesmo dentista em outra sala: só avisa, a manutenção é criada.
+	// Mesmo dentista em outra sala: 409 com a mensagem do dentista, a
+	// conclusão volta e a consulta pode ser concluída sem agendar a próxima.
 	book(room2, when)
 	id := c.visit(p, 0)
-	c.complete(id, nextBody(p.ID, when))
-	require.NotNil(t, nextOf(c, p.ID))
+	w0 := c.completeRaw(id, nextBody(p.ID, when))
+	assert.Equal(t, http.StatusConflict, w0.Code, w0.Body.String())
+	assert.Contains(t, w0.Body.String(), "O dentista já tem consulta neste horário")
+	assert.Equal(t, "in_treatment", c.appt(id).Status)
+	assert.Nil(t, nextOf(c, p.ID))
+	c.complete(id, "")
+	assert.Equal(t, "completed", c.appt(id).Status)
+	assert.Nil(t, nextOf(c, p.ID))
 
 	// Sala ocupada: 409 com a consulta conflitante, e a conclusão volta.
 	p2 := c.activePlan()

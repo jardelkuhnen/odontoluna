@@ -1,8 +1,12 @@
 import type {
-  ApiList, ApiResponse, Appointment, MaintenanceInput, NextMaintenanceSuggestion, PendingMaintenancePlan, PlanMaintenance
+  ApiList, ApiResponse, Appointment, ClinicHour, MaintenanceInput, NextMaintenanceSuggestion, PendingMaintenancePlan, PlanMaintenance
 } from '~/types/api'
 import { fromWallClock, isDateOnly, minutesToTime, timeToMinutes, toWallClock } from '~/composables/useAppointments'
+import { isOutsideHours } from '~/composables/useClinicHours'
 import { formatDate, formatDateTime } from '~/utils/format'
+
+/** Passo da busca de horário livre, em minutos. */
+export const FREE_SLOT_STEP = 15
 
 /** Linhas por página de "Planos sem próxima manutenção". */
 export const PENDING_PAGE_SIZE = 20
@@ -31,8 +35,8 @@ export function durationMinutes(m: Pick<PlanMaintenance, 'starts_at' | 'ends_at'
 
 /**
  * Consultas do mesmo dentista que ocupam parte do período, sem contar as
- * canceladas nem a própria consulta que está sendo concluída. Só um aviso: a
- * manutenção é salva mesmo assim.
+ * canceladas nem a própria consulta que está sendo concluída. A API barra a
+ * sobreposição (409); isto avisa antes de salvar.
  */
 export function dentistConflicts(
   list: Appointment[], dentistId: string, startsAt: string, endsAt: string, ignoreId: string
@@ -46,6 +50,25 @@ export function dentistConflicts(
     && Date.parse(a.starts_at) < end
     && Date.parse(a.ends_at) > start
   )
+}
+
+/**
+ * Primeiro horário (`HH:MM`) livre do dentista no mesmo dia, de `from` (minutos
+ * desde a meia-noite) em diante, de 15 em 15 minutos, com a mesma duração e
+ * inteiro dentro do expediente da clínica (sem expediente cadastrado, o dia
+ * todo vale). Nenhum até o fim do dia → null.
+ */
+export function nextFreeStart(
+  list: Appointment[], hours: ClinicHour[], date: string, from: number,
+  duration: number, dentistId: string, ignoreId: string
+): string | null {
+  for (let m = from; m + duration <= 24 * 60; m += FREE_SLOT_STEP) {
+    if (isOutsideHours(hours, date, m, m + duration)) continue
+    const w = maintenanceWindow(date, minutesToTime(m), duration)
+    if (!w) return null
+    if (!dentistConflicts(list, dentistId, w.starts_at, w.ends_at, ignoreId).length) return minutesToTime(m)
+  }
+  return null
 }
 
 /** `01/04/2030 09:00 · Dr. Ana` */

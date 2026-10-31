@@ -107,8 +107,7 @@ func (s *Service) Update(ctx context.Context, clinicID, id uuid.UUID, sch Schedu
 }
 
 // CreateMaintenance agenda, na transação q, a próxima manutenção do plano.
-// Conflito de dentista não barra (a manutenção fica fora dessa restrição);
-// a sala ocupada é ConflictError. O plano (ativo, sem outra manutenção em
+// Dentista ou sala ocupados são ConflictError, como em qualquer consulta. O plano (ativo, sem outra manutenção em
 // aberto) é conferido por quem chama, com o plano travado.
 func (s *Service) CreateMaintenance(ctx context.Context, q *db.Queries, clinicID, patientID, planID uuid.UUID, sch Schedule) (Appointment, error) {
 	sch, err := sch.normalize()

@@ -3,32 +3,51 @@
  * Bloco "Próxima manutenção" do modal de conclusão: sugere a data (consulta +
  * intervalo do plano, no mesmo dia da semana e horário), deixa ajustar,
  * confirmar ou pular. Sem manutenção de plano ativo na consulta, não aparece.
- * Conflito com outra consulta do mesmo dentista só avisa. Nunca bloqueia a
- * conclusão: pular é o mesmo que desligar o bloco.
+ * Antes de salvar confere a agenda do dentista: horário ocupado mostra o aviso
+ * e já sugere o próximo livre do dia (mesma duração, dentro do expediente). Se
+ * insistir, a API devolve 409 e a conclusão não se perde: pular é o mesmo que
+ * desligar o bloco.
  */
-import type { Appointment, NextMaintenanceChoice, NextMaintenanceSuggestion } from '~/types/api'
+import type { Appointment, ClinicHour, NextMaintenanceChoice, NextMaintenanceSuggestion } from '~/types/api'
 
 const props = defineProps<{ appointmentId: string, open: boolean }>()
 const model = defineModel<NextMaintenanceChoice | null>({ default: null })
 
 const maintenance = useNextMaintenance()
+const clinicHours = useClinicHours()
 const appointments = useAppointments()
 
 const suggestion = ref<NextMaintenanceSuggestion | null>(null)
 const enabled = ref(true)
 const date = ref('')
 const time = ref('')
-const conflicts = ref<Appointment[]>([])
+const dayList = ref<Appointment[]>([])
+const hours = ref<ClinicHour[]>([])
+const autoMoved = ref<{ from: string, to: string } | null>(null)
+let settling = false
 const loadError = ref(false)
 
 const duration = computed(() => suggestion.value?.suggested ? durationMinutes(suggestion.value.suggested) : 0)
 const window = computed(() => maintenanceWindow(date.value, time.value, duration.value))
+const conflicts = computed(() => {
+  const w = window.value
+  const dentist = suggestion.value?.suggested?.dentist_id
+  return w && dentist ? dentistConflicts(dayList.value, dentist, w.starts_at, w.ends_at, props.appointmentId) : []
+})
+const freeStart = computed(() => {
+  const dentist = suggestion.value?.suggested?.dentist_id
+  const from = timeToMinutes(time.value)
+  if (!conflicts.value.length || !dentist || from === null || !isDateOnly(date.value)) return null
+  return nextFreeStart(dayList.value, hours.value, date.value, from, duration.value, dentist, props.appointmentId)
+})
 const dateError = computed(() => (enabled.value && !window.value ? 'Informe data e hora válidas' : ''))
 
 async function load() {
   suggestion.value = null
   model.value = null
-  conflicts.value = []
+  dayList.value = []
+  autoMoved.value = null
+  settling = true
   loadError.value = false
   enabled.value = true
   try {
@@ -38,10 +57,14 @@ async function load() {
       const parts = splitWallClock(s.suggested.starts_at)
       date.value = parts.date
       time.value = parts.time
+      hours.value = await clinicHours.list().catch(() => [])
+      await loadDay(true)
     }
   } catch {
     // Sem a sugestão, a conclusão segue normalmente.
     loadError.value = true
+  } finally {
+    settling = false
   }
 }
 
@@ -57,21 +80,33 @@ watch([enabled, window, suggestion], () => {
     : null
 })
 
-// Aviso de conflito com o mesmo dentista, consultado ao mudar o horário.
+// Agenda do dentista no dia escolhido. Na abertura, se o horário sugerido está
+// ocupado, já passa para o próximo livre; depois só oferece o botão.
 let check = 0
-watch(window, async (w) => {
-  const s = suggestion.value
+async function loadDay(initial = false) {
+  const dentist = suggestion.value?.suggested?.dentist_id
   const mine = ++check
-  if (!w || !s?.suggested) {
-    conflicts.value = []
+  if (!dentist || !isDateOnly(date.value)) {
+    dayList.value = []
     return
   }
   try {
-    const list = await appointments.list({ from: w.starts_at, to: w.ends_at }, { dentistId: s.suggested.dentist_id })
-    if (mine === check) conflicts.value = dentistConflicts(list, s.suggested.dentist_id, w.starts_at, w.ends_at, props.appointmentId)
+    const list = await appointments.list(
+      { from: fromWallClock(date.value, 0), to: fromWallClock(date.value, 24 * 60) }, { dentistId: dentist }
+    )
+    if (mine !== check) return
+    dayList.value = list
+    if (initial && freeStart.value) {
+      autoMoved.value = { from: time.value, to: freeStart.value }
+      time.value = freeStart.value
+    }
   } catch {
-    if (mine === check) conflicts.value = []
+    if (mine === check) dayList.value = []
   }
+}
+watch(date, () => {
+  autoMoved.value = null
+  if (suggestion.value && !settling) loadDay()
 })
 </script>
 
@@ -147,12 +182,22 @@ watch(window, async (w) => {
         </UFormField>
       </div>
       <UAlert
+        v-if="enabled && autoMoved && autoMoved.to === time && !conflicts.length"
+        color="warning"
+        variant="soft"
+        icon="i-lucide-triangle-alert"
+        :title="`O dentista já tem consulta às ${autoMoved.from}`"
+        :description="`Passamos para o próximo horário livre do dia, ${autoMoved.to}.`"
+        data-testid="next-maintenance-moved"
+      />
+      <UAlert
         v-if="enabled && conflicts.length"
         color="warning"
         variant="soft"
         icon="i-lucide-triangle-alert"
         title="O dentista já tem consulta neste horário"
         :description="conflicts.map(conflictSummary).join('; ')"
+        :actions="freeStart ? [{ label: `Usar ${freeStart}`, color: 'neutral', variant: 'outline', onClick: () => { time = freeStart! } }] : []"
         data-testid="next-maintenance-conflict"
       />
     </template>

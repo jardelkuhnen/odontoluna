@@ -19,15 +19,6 @@ create index appointments_clinic_id_treatment_plan_id_idx on appointments (clini
 create unique index appointments_open_maintenance_idx on appointments (clinic_id, treatment_plan_id)
   where maintenance and status in ('scheduled', 'confirmed', 'checked_in', 'in_treatment');
 
--- A manutenção agendada ao concluir a consulta pode cair no horário de outra
--- do mesmo dentista: a recepção é avisada, mas a gravação não é barrada. Por
--- isso a manutenção sai da restrição do dentista; a da sala continua valendo
--- para todas.
-alter table appointments drop constraint appointments_dentist_overlap;
-alter table appointments add constraint appointments_dentist_overlap exclude using gist (
-  clinic_id with =, dentist_id with =, tstzrange(starts_at, ends_at) with &&
-) where (status <> 'cancelled' and not maintenance);
-
 -- appointment_details é `select a.*`: recriada para incluir as colunas novas.
 drop view appointment_details;
 create view appointment_details as
@@ -39,13 +30,6 @@ join rooms r on r.id = a.room_id and r.clinic_id = a.clinic_id;
 
 -- +goose Down
 drop view appointment_details;
--- uma manutenção sobreposta já gravada impediria a restrição antiga
-update appointments set status = 'cancelled', cancellation_reason = 'Migração desfeita'
-where maintenance and status in ('scheduled', 'confirmed', 'checked_in', 'in_treatment');
-alter table appointments drop constraint appointments_dentist_overlap;
-alter table appointments add constraint appointments_dentist_overlap exclude using gist (
-  clinic_id with =, dentist_id with =, tstzrange(starts_at, ends_at) with &&
-) where (status <> 'cancelled');
 drop index appointments_open_maintenance_idx;
 drop index appointments_clinic_id_treatment_plan_id_idx;
 alter table appointments drop column maintenance, drop column treatment_plan_id;

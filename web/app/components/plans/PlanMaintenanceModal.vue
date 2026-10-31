@@ -2,7 +2,7 @@
 /**
  * Agenda a próxima manutenção do plano pela tela do plano: dentista, sala,
  * data e hora. A data já vem sugerida (hoje + intervalo do plano). Sobreposição
- * com outra consulta do dentista só avisa; sala ocupada volta como erro da API.
+ * com outra consulta do dentista ou da sala volta como 409 da API.
  */
 import type { Appointment, PlanMaintenance, Professional, Room, TreatmentPlan } from '~/types/api'
 import { ApiError } from '~/composables/useApi'
