@@ -170,6 +170,10 @@ function goBack() {
             v-if="auth.hasRole(...NOTE_ROLES)"
             :patient-id="patient.id"
           />
+          <PatientPlansCard
+            :patient="patient"
+            :archived="isArchived"
+          />
           <PatientQuotesCard
             :patient="patient"
             :archived="isArchived"

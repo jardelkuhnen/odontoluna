@@ -139,7 +139,7 @@ delete from treatment_plan_sessions s
 using treatment_plan_items it
 where s.id = $1 and s.clinic_id = $2
   and it.id = s.item_id and it.clinic_id = s.clinic_id and it.plan_id = $3
-returning s.item_id
+returning s.item_id, s.appointment_id
 `
 
 type DeletePlanSessionParams struct {
@@ -148,12 +148,17 @@ type DeletePlanSessionParams struct {
 	PlanID   uuid.UUID
 }
 
-// Apaga a sessão do plano informado e devolve o item dela.
-func (q *Queries) DeletePlanSession(ctx context.Context, arg DeletePlanSessionParams) (uuid.UUID, error) {
+type DeletePlanSessionRow struct {
+	ItemID        uuid.UUID
+	AppointmentID uuid.UUID
+}
+
+// Apaga a sessão do plano informado e devolve o item e a consulta dela.
+func (q *Queries) DeletePlanSession(ctx context.Context, arg DeletePlanSessionParams) (DeletePlanSessionRow, error) {
 	row := q.db.QueryRow(ctx, deletePlanSession, arg.ID, arg.ClinicID, arg.PlanID)
-	var item_id uuid.UUID
-	err := row.Scan(&item_id)
-	return item_id, err
+	var i DeletePlanSessionRow
+	err := row.Scan(&i.ItemID, &i.AppointmentID)
+	return i, err
 }
 
 const getPlan = `-- name: GetPlan :one

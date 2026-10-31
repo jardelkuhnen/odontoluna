@@ -359,7 +359,7 @@ func (s *Service) AddPrice(ctx context.Context, clinicID, userID, planID, itemID
 	if msg := priceStartError(startsOn, today(now)); msg != "" {
 		return Plan{}, httpx.ValidationError(map[string]string{"starts_on": msg})
 	}
-	err := s.onItem(ctx, clinicID, planID, itemID, func(repo *Repository, cur Plan, it Item) error {
+	err := s.onItem(ctx, clinicID, planID, itemID, func(_ *db.Queries, repo *Repository, cur Plan, it Item) error {
 		if cur.Status == StatusCompleted || cur.Status == StatusClosed {
 			return ErrPlanFinished
 		}
@@ -383,7 +383,7 @@ func (s *Service) AddPrice(ctx context.Context, clinicID, userID, planID, itemID
 
 // DeletePrice apaga um reajuste que ainda não começou.
 func (s *Service) DeletePrice(ctx context.Context, clinicID, planID, itemID, priceID uuid.UUID, now time.Time) (Plan, error) {
-	err := s.onItem(ctx, clinicID, planID, itemID, func(repo *Repository, _ Plan, _ Item) error {
+	err := s.onItem(ctx, clinicID, planID, itemID, func(_ *db.Queries, repo *Repository, _ Plan, _ Item) error {
 		return repo.DeletePrice(ctx, clinicID, planID, itemID, priceID, today(now))
 	})
 	if err != nil {
@@ -403,7 +403,7 @@ func (s *Service) RegisterSession(ctx context.Context, clinicID, userID, planID,
 		return Session{}, apptErr
 	}
 	var out Session
-	err := s.onItem(ctx, clinicID, planID, itemID, func(repo *Repository, cur Plan, it Item) error {
+	err := s.onItem(ctx, clinicID, planID, itemID, func(q *db.Queries, repo *Repository, cur Plan, it Item) error {
 		if cur.Status != StatusActive {
 			return ErrNotActive
 		}
@@ -430,6 +430,10 @@ func (s *Service) RegisterSession(ctx context.Context, clinicID, userID, planID,
 		if out, err = repo.InsertSession(ctx, clinicID, Session{ItemID: itemID, AppointmentID: appointmentID, PerformedBy: userID, PerformedAt: now}); err != nil {
 			return err
 		}
+		// A consulta e a sessão não divergem: a linha do que foi feito nasce na mesma transação.
+		if err := s.appts.RecordSessionProcedure(ctx, q, clinicID, userID, appointmentID, it.ProcedureID, itemID); err != nil {
+			return err
+		}
 		if itemCompleted(it.Type, done+1, it.Sessions) {
 			return repo.SetItemDone(ctx, clinicID, itemID, true)
 		}
@@ -450,11 +454,14 @@ func (s *Service) UndoSession(ctx context.Context, clinicID, planID, sessionID u
 		if cur.Status != StatusActive {
 			return ErrNotActive
 		}
-		itemID, err := repo.DeleteSession(ctx, clinicID, planID, sessionID)
+		sess, err := repo.DeleteSession(ctx, clinicID, planID, sessionID)
 		if err != nil {
 			return err
 		}
-		return repo.SetItemDone(ctx, clinicID, itemID, false)
+		if err := s.appts.RemoveSessionProcedure(ctx, q, clinicID, sess.AppointmentID, sess.ItemID); err != nil {
+			return err
+		}
+		return repo.SetItemDone(ctx, clinicID, sess.ItemID, false)
 	})
 }
 
@@ -467,7 +474,7 @@ func (s *Service) Sessions(ctx context.Context, clinicID, planID uuid.UUID, appo
 }
 
 // onItem trava o plano e o item numa transação e roda fn.
-func (s *Service) onItem(ctx context.Context, clinicID, planID, itemID uuid.UUID, fn func(*Repository, Plan, Item) error) error {
+func (s *Service) onItem(ctx context.Context, clinicID, planID, itemID uuid.UUID, fn func(*db.Queries, *Repository, Plan, Item) error) error {
 	return database.WithTx(ctx, s.pool, func(q *db.Queries) error {
 		repo := NewRepository(q)
 		cur, err := repo.Lock(ctx, clinicID, planID)
@@ -478,6 +485,6 @@ func (s *Service) onItem(ctx context.Context, clinicID, planID, itemID uuid.UUID
 		if err != nil {
 			return err
 		}
-		return fn(repo, cur, it)
+		return fn(q, repo, cur, it)
 	})
 }

@@ -46,6 +46,17 @@ type AppointmentDetail struct {
 	RoomName           string
 }
 
+type AppointmentProcedure struct {
+	ID            uuid.UUID
+	ClinicID      uuid.UUID
+	AppointmentID uuid.UUID
+	ProcedureID   uuid.UUID
+	PlanItemID    *uuid.UUID
+	Quantity      pgtype.Numeric
+	CreatedBy     uuid.UUID
+	CreatedAt     time.Time
+}
+
 type Clinic struct {
 	ID             uuid.UUID
 	LegalName      *string

@@ -13,6 +13,7 @@ import (
 	"github.com/jardelkuhnen/odontoluna/api/internal/patients"
 	"github.com/jardelkuhnen/odontoluna/api/internal/platform/br"
 	"github.com/jardelkuhnen/odontoluna/api/internal/platform/httpx"
+	"github.com/jardelkuhnen/odontoluna/api/internal/procedures"
 	"github.com/jardelkuhnen/odontoluna/api/internal/rooms"
 	"github.com/jardelkuhnen/odontoluna/api/internal/users"
 	"github.com/jardelkuhnen/odontoluna/api/internal/visitnotes"
@@ -147,7 +148,8 @@ func seedAppointments(ctx context.Context, q *db.Queries, clinicID uuid.UUID, no
 	patientsSvc := patients.NewService(patients.NewRepository(q))
 	roomsSvc := rooms.NewService(rooms.NewRepository(q))
 	usersSvc := users.NewService(nil, users.NewRepository(q))
-	apptSvc := appointments.NewService(appointments.NewRepository(q), patientsSvc, roomsSvc, usersSvc)
+	apptSvc := appointments.NewService(nil, appointments.NewRepository(q), patientsSvc, roomsSvc, usersSvc,
+		procedures.NewService(nil, procedures.NewRepository(q)))
 	notesSvc := visitnotes.NewService(visitnotes.NewRepository(q), apptSvc, patientsSvc)
 
 	if err := seedHours(ctx, q, clinicID); err != nil {

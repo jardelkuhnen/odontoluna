@@ -53,9 +53,9 @@ export function quoteActions(status: QuoteStatus): QuoteActionInfo[] {
   return ACTIONS_BY_STATUS[status].map(a => ACTIONS[a])
 }
 
-/** Só o rascunho aceita edição de dados e itens. */
-export function isQuoteEditable(status: QuoteStatus): boolean {
-  return status === 'draft'
+/** Só o rascunho aceita edição de dados e itens; o gerado de um plano muda pelo plano. */
+export function isQuoteEditable(status: QuoteStatus, planId: string | null = null): boolean {
+  return status === 'draft' && !planId
 }
 
 /** `42` → `#0042`. */
@@ -95,6 +95,8 @@ export interface QuoteItemForm {
   unit_price_cents: number
   /** Desconto do item digitado em reais. */
   discount: string
+  /** Linha que só informa (manutenção do plano): não entra no subtotal. */
+  informational: boolean
 }
 
 export interface QuoteForm {
@@ -110,7 +112,7 @@ export interface QuoteForm {
 export function itemFromProcedure(p: Procedure): QuoteItemForm {
   return {
     procedure_id: p.id, name: p.name, description: '', tooth: '', quantity: 1,
-    unit_price_cents: p.price_cents, discount: ''
+    unit_price_cents: p.price_cents, discount: '', informational: false
   }
 }
 
@@ -123,7 +125,8 @@ export function itemToForm(it: QuoteItem): QuoteItemForm {
     tooth: it.tooth ?? '',
     quantity: it.quantity,
     unit_price_cents: it.unit_price_cents,
-    discount: it.discount_cents ? centsToPriceInput(it.discount_cents) : ''
+    discount: it.discount_cents ? centsToPriceInput(it.discount_cents) : '',
+    informational: it.informational
   }
 }
 
@@ -148,7 +151,10 @@ export function itemFormLineTotal(it: QuoteItemForm): number {
 }
 
 export function formTotals(form: QuoteForm): { subtotal: number, total: number } {
-  return quoteTotals(form.items.map(itemFormLineTotal), parseDiscount(form.discount) ?? 0)
+  return quoteTotals(
+    form.items.filter(it => !it.informational).map(itemFormLineTotal),
+    parseDiscount(form.discount) ?? 0
+  )
 }
 
 /** Corpo da API. Supõe o formulário já validado (descontos válidos). */

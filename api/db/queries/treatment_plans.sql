@@ -171,12 +171,12 @@ select count(*) from treatment_plan_sessions
 where clinic_id = @clinic_id and item_id = @item_id;
 
 -- name: DeletePlanSession :one
--- Apaga a sessão do plano informado e devolve o item dela.
+-- Apaga a sessão do plano informado e devolve o item e a consulta dela.
 delete from treatment_plan_sessions s
 using treatment_plan_items it
 where s.id = @id and s.clinic_id = @clinic_id
   and it.id = s.item_id and it.clinic_id = s.clinic_id and it.plan_id = @plan_id
-returning s.item_id;
+returning s.item_id, s.appointment_id;
 
 -- name: ListPlanSessions :many
 select s.* from treatment_plan_sessions s

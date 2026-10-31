@@ -25,12 +25,12 @@ function form(patch: Partial<QuoteForm> = {}): QuoteForm {
 }
 
 const quote: Quote = {
-  id: 'q1', number: 7, patient_id: 'pat1', patient_name: 'Ana', dentist_id: 'den1', dentist_name: 'Dr. Lia',
+  id: 'q1', number: 7, patient_id: 'pat1', patient_name: 'Ana', dentist_id: 'den1', dentist_name: 'Dr. Lia', plan_id: null,
   status: 'draft', subtotal_cents: 30000, discount_cents: 5000, total_cents: 25000,
   valid_until: '2026-12-31', notes: 'Obs', presented_at: null, decided_at: null, rejection_reason: null,
   created_at: '2026-01-01T00:00:00Z', updated_at: '2026-01-01T00:00:00Z',
   items: [{
-    id: 'i1', procedure_id: 'proc1', description: 'Restauração', tooth: '16', quantity: 2,
+    id: 'i1', procedure_id: 'proc1', plan_item_id: null, informational: false, description: 'Restauração', tooth: '16', quantity: 2,
     unit_price_cents: 15000, discount_cents: 1000, total_cents: 29000, position: 0
   }]
 }
@@ -56,6 +56,11 @@ describe('isQuoteEditable', () => {
   ])('%s → %s', (status, expected) => {
     expect(isQuoteEditable(status)).toBe(expected)
   })
+
+  it('orçamento gerado de plano não se edita à mão, nem em rascunho', () => {
+    expect(isQuoteEditable('draft', 'plan1')).toBe(false)
+    expect(isQuoteEditable('draft', null)).toBe(true)
+  })
 })
 
 describe('formatQuoteNumber', () => {
@@ -78,6 +83,17 @@ describe('cálculos', () => {
   it('itemFormLineTotal usa o desconto digitado em reais', () => {
     expect(itemFormLineTotal(item({ quantity: 2, discount: '50,00' }))).toBe(25000)
     expect(itemFormLineTotal(item({ quantity: 2, discount: 'abc' }))).toBe(30000)
+  })
+
+  it('formTotals deixa a linha informativa fora do subtotal', () => {
+    const f = form({ items: [item({ quantity: 1 }), item({ informational: true, unit_price_cents: 20000 })] })
+    expect(formTotals(f)).toEqual({ subtotal: 15000, total: 15000 })
+  })
+
+  it('quoteToForm leva o marcador informativo', () => {
+    const q: Quote = { ...quote, items: [{ ...quote.items![0]!, informational: true }] }
+    expect(quoteToForm(q).items[0]!.informational).toBe(true)
+    expect(quoteToForm(quote).items[0]!.informational).toBe(false)
   })
 
   it('formTotals combina itens e desconto do orçamento', () => {
