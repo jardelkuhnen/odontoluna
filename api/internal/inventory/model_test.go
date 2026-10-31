@@ -127,26 +127,3 @@ func TestMergeUsages(t *testing.T) {
 		"materials[2].quantity": "No máximo três casas decimais",
 	}, e.Fields)
 }
-
-func TestMovementFor(t *testing.T) {
-	t.Parallel()
-	tests := []struct {
-		name     string
-		quantity float64
-		reverse  bool
-		kind     Kind
-		want     float64
-	}{
-		{"baixa", 2, false, KindConsumption, -2},
-		{"estorno", 2, true, KindConsumptionReversal, 2},
-		{"fração", 0.5, false, KindConsumption, -0.5},
-	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			t.Parallel()
-			kind, qty := movementFor(tt.quantity, tt.reverse)
-			assert.Equal(t, tt.kind, kind)
-			assert.Equal(t, tt.want, qty)
-		})
-	}
-}

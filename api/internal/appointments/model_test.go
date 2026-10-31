@@ -235,3 +235,23 @@ func TestFollowupError(t *testing.T) {
 		})
 	}
 }
+
+func TestCoversProcedure(t *testing.T) {
+	t.Parallel()
+	a, b := uuid.New(), uuid.New()
+	tests := []struct {
+		name  string
+		lines []PerformedProcedure
+		want  bool
+	}{
+		{"sem linhas", nil, false},
+		{"outro procedimento", []PerformedProcedure{{ProcedureID: b}}, false},
+		{"mesmo procedimento", []PerformedProcedure{{ProcedureID: b}, {ProcedureID: a}}, true},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			assert.Equal(t, tt.want, coversProcedure(tt.lines, a))
+		})
+	}
+}

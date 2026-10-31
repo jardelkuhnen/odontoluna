@@ -64,6 +64,21 @@ func TestSessionOnCompletedAppointmentDeductsAndUndoReverses(t *testing.T) {
 	assert.Equal(t, []string{"consumption_reversal:2", "consumption:-2", "purchase:10"}, c.kinds(mat))
 }
 
+// completeWith conclui a consulta em atendimento; extra é o trecho JSON de
+// materials (corrigidos) ou vazio.
+func (c clinic) completeWith(appt, extra string) {
+	c.api.t.Helper()
+	w := c.api.do("POST", "/api/v1/appointments/"+appt+"/status", `{"status":"completed"`+extra+`}`)
+	require.Equal(c.api.t, http.StatusOK, w.Code, w.Body.String())
+}
+
+func (c clinic) manualLine(appt string) {
+	c.api.t.Helper()
+	w := c.api.do("PUT", "/api/v1/appointments/"+appt+"/procedures",
+		fmt.Sprintf(`{"items":[{"procedure_id":%q,"quantity":1}]}`, c.maint))
+	require.Equal(c.api.t, http.StatusOK, w.Code, w.Body.String())
+}
+
 func TestSessionBeforeCompletionDeductsOnlyOnce(t *testing.T) {
 	t.Parallel()
 	c := newFixture(t).A
@@ -74,13 +89,62 @@ func TestSessionBeforeCompletionDeductsOnlyOnce(t *testing.T) {
 	s := c.api.mustRegister(p.ID, p.Items[3].ID, appt)
 	assert.Equal(t, 10.0, c.balance(mat), "em atendimento não baixa")
 
-	w := c.api.do("POST", "/api/v1/appointments/"+appt+"/status", `{"status":"completed"}`)
-	require.Equal(t, http.StatusOK, w.Code, w.Body.String())
+	c.completeWith(appt, "")
 	assert.Equal(t, 8.0, c.balance(mat), "baixa só na conclusão, sem dobrar")
 
-	// Desfazer depois da conclusão estorna a baixa da sessão.
+	// A sessão não baixou nada, então desfazer não estorna nada.
 	require.Equal(t, http.StatusNoContent, c.api.do("DELETE", sessionsPath(p.ID)+"/"+s.ID, "").Code)
-	assert.Equal(t, 10.0, c.balance(mat))
+	assert.Equal(t, 8.0, c.balance(mat))
+}
+
+func TestSessionAfterCompletionCoveredByManualLineDoesNotDoubleDeduct(t *testing.T) {
+	t.Parallel()
+	c := newFixture(t).A
+	mat := c.stockSetup()
+	p := c.activePlan()
+	appt := c.appointment(c.patient, 0, "in_treatment")
+	c.manualLine(appt)
+	c.completeWith(appt, "")
+	require.Equal(t, 8.0, c.balance(mat))
+
+	s := c.api.mustRegister(p.ID, p.Items[3].ID, appt)
+	assert.Equal(t, 8.0, c.balance(mat), "a conclusão já cobriu o procedimento")
+
+	require.Equal(t, http.StatusNoContent, c.api.do("DELETE", sessionsPath(p.ID)+"/"+s.ID, "").Code)
+	assert.Equal(t, 8.0, c.balance(mat), "a sessão não baixou, não estorna")
+}
+
+func TestSessionAfterCompletionWithCorrectedMaterialsDoesNotDoubleDeduct(t *testing.T) {
+	t.Parallel()
+	c := newFixture(t).A
+	mat := c.stockSetup()
+	p := c.activePlan()
+	appt := c.appointment(c.patient, 0, "in_treatment")
+	c.manualLine(appt)
+	c.completeWith(appt, fmt.Sprintf(`,"materials":[{"material_id":%q,"quantity":3}]`, mat))
+	require.Equal(t, 7.0, c.balance(mat))
+
+	s := c.api.mustRegister(p.ID, p.Items[3].ID, appt)
+	assert.Equal(t, 7.0, c.balance(mat))
+	require.Equal(t, http.StatusNoContent, c.api.do("DELETE", sessionsPath(p.ID)+"/"+s.ID, "").Code)
+	assert.Equal(t, 7.0, c.balance(mat))
+}
+
+func TestUndoReversesWhatSessionDeductedEvenIfSheetChanged(t *testing.T) {
+	t.Parallel()
+	c := newFixture(t).A
+	mat := c.stockSetup()
+	p := c.activePlan()
+	appt := c.appointment(c.patient, 0, "completed")
+
+	s := c.api.mustRegister(p.ID, p.Items[3].ID, appt)
+	require.Equal(t, 8.0, c.balance(mat))
+	w := c.api.do("PUT", "/api/v1/procedures/"+c.maint+"/materials",
+		fmt.Sprintf(`{"items":[{"material_id":%q,"quantity":5}]}`, mat))
+	require.Equal(t, http.StatusOK, w.Code, w.Body.String())
+
+	require.Equal(t, http.StatusNoContent, c.api.do("DELETE", sessionsPath(p.ID)+"/"+s.ID, "").Code)
+	assert.Equal(t, 10.0, c.balance(mat), "estorna os 2 que a sessão baixou, não os 5 da ficha nova")
 }
 
 func TestUndoSessionBeforeCompletionNeverTouchesStock(t *testing.T) {

@@ -464,7 +464,7 @@ func (s *Service) RegisterSession(ctx context.Context, clinicID, userID, planID,
 			}
 		}
 		// A consulta e a sessão não divergem: a linha do que foi feito nasce na mesma transação.
-		if err := s.appts.RecordSessionProcedure(ctx, q, clinicID, userID, appointmentID, it.ProcedureID, itemID); err != nil {
+		if err := s.appts.RecordSessionProcedure(ctx, q, clinicID, userID, appointmentID, out.ID, it.ProcedureID, itemID); err != nil {
 			return err
 		}
 		if itemCompleted(it.Type, done+1, it.Sessions) {
@@ -495,11 +495,7 @@ func (s *Service) UndoSession(ctx context.Context, clinicID, userID, planID, ses
 		if err != nil {
 			return err
 		}
-		it, err := repo.Item(ctx, clinicID, planID, sess.ItemID)
-		if err != nil {
-			return err
-		}
-		if err := s.appts.RemoveSessionProcedure(ctx, q, clinicID, userID, sess.AppointmentID, it.ProcedureID, sess.ItemID); err != nil {
+		if err := s.appts.RemoveSessionProcedure(ctx, q, clinicID, userID, sess.AppointmentID, sessionID, sess.ItemID); err != nil {
 			return err
 		}
 		return repo.SetItemDone(ctx, clinicID, sess.ItemID, false)

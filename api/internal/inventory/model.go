@@ -177,12 +177,3 @@ func mergeUsages(field string, in []Usage) ([]Usage, error) {
 func usageField(field string, i int) string {
 	return fmt.Sprintf("%s[%d].quantity", field, i)
 }
-
-// movementFor devolve o tipo e a quantidade assinada do lançamento de uma
-// baixa de quantity: negativa na baixa, positiva no estorno.
-func movementFor(quantity float64, reverse bool) (Kind, float64) {
-	if reverse {
-		return KindConsumptionReversal, quantity
-	}
-	return KindConsumption, -quantity
-}
