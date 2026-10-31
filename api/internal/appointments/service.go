@@ -106,17 +106,55 @@ func (s *Service) Update(ctx context.Context, clinicID, id uuid.UUID, sch Schedu
 	return s.repo.Get(ctx, clinicID, id)
 }
 
+// CreateMaintenance agenda, na transação q, a próxima manutenção do plano.
+// Dentista ou sala ocupados são ConflictError, como em qualquer consulta. O plano (ativo, sem outra manutenção em
+// aberto) é conferido por quem chama, com o plano travado.
+func (s *Service) CreateMaintenance(ctx context.Context, q *db.Queries, clinicID, patientID, planID uuid.UUID, sch Schedule) (Appointment, error) {
+	sch, err := sch.normalize()
+	if err != nil {
+		return Appointment{}, err
+	}
+	if err := s.checkRefs(ctx, clinicID, &patientID, sch); err != nil {
+		return Appointment{}, err
+	}
+	id, err := NewRepository(q).CreateMaintenance(ctx, clinicID, patientID, planID, sch)
+	if errors.Is(err, errOverlap) {
+		return Appointment{}, s.conflict(ctx, clinicID, uuid.Nil, sch)
+	}
+	if err != nil {
+		return Appointment{}, err
+	}
+	return NewRepository(q).Get(ctx, clinicID, id)
+}
+
+// OpenMaintenance devolve a próxima manutenção do plano (ainda em aberto);
+// nenhuma é ErrAppointmentNotFound.
+func (s *Service) OpenMaintenance(ctx context.Context, clinicID, planID uuid.UUID) (Appointment, error) {
+	return s.repo.OpenMaintenance(ctx, clinicID, planID)
+}
+
+// CancelMaintenance cancela, na transação q, a manutenção do plano ainda
+// agendada ou confirmada.
+func (s *Service) CancelMaintenance(ctx context.Context, q *db.Queries, clinicID, planID uuid.UUID, reason string) error {
+	return NewRepository(q).CancelMaintenance(ctx, clinicID, planID, reason)
+}
+
 // SetStatus muda o status conforme as transições permitidas. reason é o
 // motivo do cancelamento e só é aceito nele. Concluir a consulta dá baixa no
 // estoque na mesma transação: materials nil usa a ficha técnica dos
 // procedimentos feitos; materials preenchido (mesmo vazio) a substitui, e só
 // é aceito na conclusão. Consulta cancelada ou com falta não dá baixa.
-func (s *Service) SetStatus(ctx context.Context, clinicID, userID, id uuid.UUID, to Status, reason *string, materials []inventory.Usage) (Appointment, error) {
+// followup (só na conclusão) agenda a próxima manutenção do plano na mesma
+// transação: se falhar, a conclusão inteira volta.
+func (s *Service) SetStatus(ctx context.Context, clinicID, userID, id uuid.UUID, to Status, reason *string, materials []inventory.Usage, followup *Followup) (Appointment, error) {
 	reason, err := cancellationReason(to, reason)
 	if err != nil {
 		return Appointment{}, err
 	}
 	if err := materialsError(to, materials); err != nil {
+		return Appointment{}, err
+	}
+	if err := followupError(to, followup); err != nil {
 		return Appointment{}, err
 	}
 	cur, err := s.repo.Get(ctx, clinicID, id)
@@ -126,7 +164,7 @@ func (s *Service) SetStatus(ctx context.Context, clinicID, userID, id uuid.UUID,
 	if !cur.Status.CanTransitionTo(to) {
 		return Appointment{}, ErrInvalidTransition
 	}
-	if err := s.applyStatus(ctx, clinicID, userID, cur, to, reason, materials); err != nil {
+	if err := s.applyStatus(ctx, clinicID, userID, cur, to, reason, materials, followup); err != nil {
 		return Appointment{}, err
 	}
 	return s.repo.Get(ctx, clinicID, id)
@@ -135,7 +173,7 @@ func (s *Service) SetStatus(ctx context.Context, clinicID, userID, id uuid.UUID,
 // StatusHook é chamado, na transação da mudança de status, depois de gravar o
 // novo status. Quem registra o hook (internal/server) leva a mudança a outros
 // domínios sem que appointments os importe.
-type StatusHook func(ctx context.Context, q *db.Queries, clinicID uuid.UUID, appt Appointment, to Status, now time.Time) error
+type StatusHook func(ctx context.Context, q *db.Queries, clinicID uuid.UUID, appt Appointment, to Status, followup *Followup, now time.Time) error
 
 // OnStatus registra o StatusHook; chamado uma vez na montagem do servidor.
 func (s *Service) OnStatus(h StatusHook) { s.statusHook = h }
@@ -143,7 +181,7 @@ func (s *Service) OnStatus(h StatusHook) { s.statusHook = h }
 // applyStatus grava o novo status. Concluir dá a baixa de estoque e reabrir
 // (de concluída) a estorna; com hook registrado, ele roda também. Tudo na
 // mesma transação.
-func (s *Service) applyStatus(ctx context.Context, clinicID, userID uuid.UUID, cur Appointment, to Status, reason *string, materials []inventory.Usage) error {
+func (s *Service) applyStatus(ctx context.Context, clinicID, userID uuid.UUID, cur Appointment, to Status, reason *string, materials []inventory.Usage, followup *Followup) error {
 	if s.statusHook == nil && to != StatusCompleted && cur.Status != StatusCompleted {
 		return s.repo.SetStatus(ctx, clinicID, cur.ID, cur.Status, to, reason)
 	}
@@ -164,7 +202,7 @@ func (s *Service) applyStatus(ctx context.Context, clinicID, userID uuid.UUID, c
 		if s.statusHook == nil {
 			return nil
 		}
-		return s.statusHook(ctx, q, clinicID, cur, to, s.now())
+		return s.statusHook(ctx, q, clinicID, cur, to, followup, s.now())
 	})
 }
 
@@ -180,7 +218,7 @@ func (s *Service) Reopen(ctx context.Context, clinicID, userID, id uuid.UUID) (A
 	if cur.Status != StatusCompleted {
 		return Appointment{}, ErrNotCompleted
 	}
-	if err := s.applyStatus(ctx, clinicID, userID, cur, StatusInTreatment, nil, nil); err != nil {
+	if err := s.applyStatus(ctx, clinicID, userID, cur, StatusInTreatment, nil, nil, nil); err != nil {
 		return Appointment{}, err
 	}
 	return s.repo.Get(ctx, clinicID, id)

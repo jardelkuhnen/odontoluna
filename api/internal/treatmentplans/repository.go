@@ -10,6 +10,7 @@ import (
 
 	"github.com/jardelkuhnen/odontoluna/api/internal/db"
 	"github.com/jardelkuhnen/odontoluna/api/internal/platform/br"
+	"github.com/jardelkuhnen/odontoluna/api/internal/platform/httpx"
 )
 
 type Repository struct {
@@ -31,6 +32,7 @@ func (r *Repository) Create(ctx context.Context, clinicID uuid.UUID, d Data) (uu
 	return r.q.CreatePlan(ctx, db.CreatePlanParams{
 		ClinicID: clinicID, PatientID: d.PatientID, DentistID: d.DentistID,
 		Title: d.Title, Kind: string(d.Kind), Notes: d.Notes,
+		MaintenanceIntervalDays: d.MaintenanceIntervalDays,
 	})
 }
 
@@ -47,12 +49,14 @@ func (r *Repository) Lock(ctx context.Context, clinicID, id uuid.UUID) (Plan, er
 	return Plan{
 		ID: p.ID, ClinicID: p.ClinicID, PatientID: p.PatientID, DentistID: p.DentistID,
 		Status: Status(p.Status), CloseReason: reason(p.CloseReason),
+		MaintenanceIntervalDays: p.MaintenanceIntervalDays,
 	}, nil
 }
 
 func (r *Repository) Update(ctx context.Context, clinicID, id uuid.UUID, d Data) error {
 	return r.q.UpdatePlan(ctx, db.UpdatePlanParams{
 		ID: id, ClinicID: clinicID, DentistID: d.DentistID, Title: d.Title, Kind: string(d.Kind), Notes: d.Notes,
+		MaintenanceIntervalDays: d.MaintenanceIntervalDays,
 	})
 }
 
@@ -79,6 +83,7 @@ func (r *Repository) Get(ctx context.Context, clinicID, id uuid.UUID, today time
 		ID: row.ID, ClinicID: row.ClinicID, Number: row.Number, PatientID: row.PatientID, PatientName: row.PatientName,
 		DentistID: row.DentistID, DentistName: row.DentistName, Title: row.Title, Kind: Kind(row.Kind), Notes: row.Notes,
 		Status: Status(row.Status), CloseReason: reason(row.CloseReason), CreatedAt: row.CreatedAt, UpdatedAt: row.UpdatedAt,
+		MaintenanceIntervalDays: row.MaintenanceIntervalDays,
 	}
 	p.Items, err = r.Items(ctx, clinicID, id, today)
 	return p, err
@@ -316,6 +321,7 @@ func (r *Repository) List(ctx context.Context, clinicID uuid.UUID, f ListFilter)
 			ID: row.ID, ClinicID: row.ClinicID, Number: row.Number, PatientID: row.PatientID, PatientName: row.PatientName,
 			DentistID: row.DentistID, DentistName: row.DentistName, Title: row.Title, Kind: Kind(row.Kind), Notes: row.Notes,
 			Status: Status(row.Status), CloseReason: reason(row.CloseReason), CreatedAt: row.CreatedAt, UpdatedAt: row.UpdatedAt,
+			MaintenanceIntervalDays: row.MaintenanceIntervalDays,
 		}
 	}
 	return out, total, nil
@@ -368,4 +374,31 @@ func (r *Repository) MaintenanceSessions(ctx context.Context, clinicID, appointm
 		}
 	}
 	return out, nil
+}
+
+// PendingMaintenance devolve a página dos planos ativos de ortodontia sem
+// manutenção em aberto (visita mais antiga primeiro) e o total.
+func (r *Repository) PendingMaintenance(ctx context.Context, clinicID uuid.UUID, p httpx.Pagination) ([]PendingPlan, int64, error) {
+	total, err := r.q.CountPendingMaintenancePlans(ctx, clinicID)
+	if err != nil {
+		return nil, 0, err
+	}
+	rows, err := r.q.ListPendingMaintenancePlans(ctx, db.ListPendingMaintenancePlansParams{
+		ClinicID: clinicID, PageLimit: p.Limit(), PageOffset: p.Offset(),
+	})
+	if err != nil {
+		return nil, 0, err
+	}
+	out := make([]PendingPlan, len(rows))
+	for i, row := range rows {
+		out[i].Plan = Plan{
+			ID: row.ID, ClinicID: row.ClinicID, Number: row.Number, PatientID: row.PatientID, PatientName: row.PatientName,
+			DentistID: row.DentistID, DentistName: row.DentistName, Title: row.Title, Kind: Kind(row.Kind),
+			Status: Status(row.Status), MaintenanceIntervalDays: row.MaintenanceIntervalDays,
+		}
+		if t, ok := row.LastVisitAt.(time.Time); ok {
+			out[i].LastVisitAt = &t
+		}
+	}
+	return out, total, nil
 }

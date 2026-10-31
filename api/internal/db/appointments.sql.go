@@ -12,6 +12,28 @@ import (
 	"github.com/google/uuid"
 )
 
+const cancelPlanMaintenance = `-- name: CancelPlanMaintenance :execrows
+update appointments set
+  status = 'cancelled', status_changed_at = now(), cancellation_reason = $1, updated_at = now()
+where clinic_id = $2 and treatment_plan_id = $3 and maintenance
+  and status in ('scheduled', 'confirmed')
+`
+
+type CancelPlanMaintenanceParams struct {
+	Reason   *string
+	ClinicID uuid.UUID
+	PlanID   *uuid.UUID
+}
+
+// Plano concluído ou encerrado: a manutenção que ainda não começou é cancelada.
+func (q *Queries) CancelPlanMaintenance(ctx context.Context, arg CancelPlanMaintenanceParams) (int64, error) {
+	result, err := q.db.Exec(ctx, cancelPlanMaintenance, arg.Reason, arg.ClinicID, arg.PlanID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const countPatientAppointments = `-- name: CountPatientAppointments :one
 select count(*) from appointment_details
 where clinic_id = $1 and patient_id = $2
@@ -71,8 +93,42 @@ func (q *Queries) CreateAppointment(ctx context.Context, arg CreateAppointmentPa
 	return id, err
 }
 
+const createMaintenanceAppointment = `-- name: CreateMaintenanceAppointment :one
+insert into appointments (clinic_id, patient_id, dentist_id, room_id, starts_at, ends_at, reason, treatment_plan_id, maintenance)
+values ($1, $2, $3, $4, $5, $6, $7, $8, true)
+returning id
+`
+
+type CreateMaintenanceAppointmentParams struct {
+	ClinicID        uuid.UUID
+	PatientID       uuid.UUID
+	DentistID       uuid.UUID
+	RoomID          uuid.UUID
+	StartsAt        time.Time
+	EndsAt          time.Time
+	Reason          *string
+	TreatmentPlanID *uuid.UUID
+}
+
+// Próxima manutenção de um plano (treatment_plan_id e maintenance andam juntos).
+func (q *Queries) CreateMaintenanceAppointment(ctx context.Context, arg CreateMaintenanceAppointmentParams) (uuid.UUID, error) {
+	row := q.db.QueryRow(ctx, createMaintenanceAppointment,
+		arg.ClinicID,
+		arg.PatientID,
+		arg.DentistID,
+		arg.RoomID,
+		arg.StartsAt,
+		arg.EndsAt,
+		arg.Reason,
+		arg.TreatmentPlanID,
+	)
+	var id uuid.UUID
+	err := row.Scan(&id)
+	return id, err
+}
+
 const findAppointmentConflict = `-- name: FindAppointmentConflict :one
-select id, clinic_id, patient_id, dentist_id, room_id, starts_at, ends_at, status, status_changed_at, reason, cancellation_reason, created_at, updated_at, patient_name, dentist_name, room_name from appointment_details
+select id, clinic_id, patient_id, dentist_id, room_id, starts_at, ends_at, status, status_changed_at, reason, cancellation_reason, created_at, updated_at, treatment_plan_id, maintenance, patient_name, dentist_name, room_name from appointment_details
 where clinic_id = $1
   and status <> 'cancelled'
   and id <> $2
@@ -117,6 +173,8 @@ func (q *Queries) FindAppointmentConflict(ctx context.Context, arg FindAppointme
 		&i.CancellationReason,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.TreatmentPlanID,
+		&i.Maintenance,
 		&i.PatientName,
 		&i.DentistName,
 		&i.RoomName,
@@ -125,7 +183,7 @@ func (q *Queries) FindAppointmentConflict(ctx context.Context, arg FindAppointme
 }
 
 const getAppointment = `-- name: GetAppointment :one
-select id, clinic_id, patient_id, dentist_id, room_id, starts_at, ends_at, status, status_changed_at, reason, cancellation_reason, created_at, updated_at, patient_name, dentist_name, room_name from appointment_details
+select id, clinic_id, patient_id, dentist_id, room_id, starts_at, ends_at, status, status_changed_at, reason, cancellation_reason, created_at, updated_at, treatment_plan_id, maintenance, patient_name, dentist_name, room_name from appointment_details
 where id = $1 and clinic_id = $2
 `
 
@@ -151,6 +209,8 @@ func (q *Queries) GetAppointment(ctx context.Context, arg GetAppointmentParams) 
 		&i.CancellationReason,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.TreatmentPlanID,
+		&i.Maintenance,
 		&i.PatientName,
 		&i.DentistName,
 		&i.RoomName,
@@ -159,7 +219,7 @@ func (q *Queries) GetAppointment(ctx context.Context, arg GetAppointmentParams) 
 }
 
 const listAppointments = `-- name: ListAppointments :many
-select id, clinic_id, patient_id, dentist_id, room_id, starts_at, ends_at, status, status_changed_at, reason, cancellation_reason, created_at, updated_at, patient_name, dentist_name, room_name from appointment_details
+select id, clinic_id, patient_id, dentist_id, room_id, starts_at, ends_at, status, status_changed_at, reason, cancellation_reason, created_at, updated_at, treatment_plan_id, maintenance, patient_name, dentist_name, room_name from appointment_details
 where clinic_id = $1
   and starts_at < $2 and ends_at > $3
   and ($4::uuid is null or room_id = $4)
@@ -208,6 +268,8 @@ func (q *Queries) ListAppointments(ctx context.Context, arg ListAppointmentsPara
 			&i.CancellationReason,
 			&i.CreatedAt,
 			&i.UpdatedAt,
+			&i.TreatmentPlanID,
+			&i.Maintenance,
 			&i.PatientName,
 			&i.DentistName,
 			&i.RoomName,
@@ -224,7 +286,7 @@ func (q *Queries) ListAppointments(ctx context.Context, arg ListAppointmentsPara
 
 const listPatientAppointments = `-- name: ListPatientAppointments :many
 
-select id, clinic_id, patient_id, dentist_id, room_id, starts_at, ends_at, status, status_changed_at, reason, cancellation_reason, created_at, updated_at, patient_name, dentist_name, room_name from appointment_details
+select id, clinic_id, patient_id, dentist_id, room_id, starts_at, ends_at, status, status_changed_at, reason, cancellation_reason, created_at, updated_at, treatment_plan_id, maintenance, patient_name, dentist_name, room_name from appointment_details
 where clinic_id = $1 and patient_id = $2
   and (starts_at >= $3) = $4::bool
 order by
@@ -276,6 +338,8 @@ func (q *Queries) ListPatientAppointments(ctx context.Context, arg ListPatientAp
 			&i.CancellationReason,
 			&i.CreatedAt,
 			&i.UpdatedAt,
+			&i.TreatmentPlanID,
+			&i.Maintenance,
 			&i.PatientName,
 			&i.DentistName,
 			&i.RoomName,
@@ -288,6 +352,44 @@ func (q *Queries) ListPatientAppointments(ctx context.Context, arg ListPatientAp
 		return nil, err
 	}
 	return items, nil
+}
+
+const openPlanMaintenance = `-- name: OpenPlanMaintenance :one
+select id, clinic_id, patient_id, dentist_id, room_id, starts_at, ends_at, status, status_changed_at, reason, cancellation_reason, created_at, updated_at, treatment_plan_id, maintenance, patient_name, dentist_name, room_name from appointment_details
+where clinic_id = $1 and treatment_plan_id = $2 and maintenance
+  and status in ('scheduled', 'confirmed', 'checked_in', 'in_treatment')
+`
+
+type OpenPlanMaintenanceParams struct {
+	ClinicID uuid.UUID
+	PlanID   *uuid.UUID
+}
+
+// A próxima manutenção do plano: a consulta de manutenção ainda em aberto.
+func (q *Queries) OpenPlanMaintenance(ctx context.Context, arg OpenPlanMaintenanceParams) (AppointmentDetail, error) {
+	row := q.db.QueryRow(ctx, openPlanMaintenance, arg.ClinicID, arg.PlanID)
+	var i AppointmentDetail
+	err := row.Scan(
+		&i.ID,
+		&i.ClinicID,
+		&i.PatientID,
+		&i.DentistID,
+		&i.RoomID,
+		&i.StartsAt,
+		&i.EndsAt,
+		&i.Status,
+		&i.StatusChangedAt,
+		&i.Reason,
+		&i.CancellationReason,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+		&i.TreatmentPlanID,
+		&i.Maintenance,
+		&i.PatientName,
+		&i.DentistName,
+		&i.RoomName,
+	)
+	return i, err
 }
 
 const setAppointmentStatus = `-- name: SetAppointmentStatus :execrows

@@ -55,11 +55,19 @@ async function onCreated(p: TreatmentPlan) {
       :total-pages="totalPages"
       @update:page="(page) => setFilters({ page })"
     >
-      <template
-        v-if="canWrite"
-        #actions
-      >
+      <template #actions>
         <UButton
+          to="/plans/pending-maintenance"
+          variant="soft"
+          color="neutral"
+          icon="i-lucide-calendar-clock"
+          data-testid="pending-maintenance-link"
+        >
+          <span class="hidden sm:inline">Sem próxima manutenção</span>
+          <span class="sm:hidden">Pendentes</span>
+        </UButton>
+        <UButton
+          v-if="canWrite"
           color="primary"
           variant="soft"
           icon="i-lucide-plus"

@@ -46,7 +46,18 @@ func (s *Service) List(ctx context.Context, clinicID uuid.UUID, f ListFilter) ([
 // hoje (now no fuso da clínica). Inexistente ou de outra clínica é
 // ErrPlanNotFound.
 func (s *Service) Get(ctx context.Context, clinicID, id uuid.UUID, now time.Time) (Plan, error) {
-	return s.repo.Get(ctx, clinicID, id, today(now))
+	p, err := s.repo.Get(ctx, clinicID, id, today(now))
+	if err != nil {
+		return Plan{}, err
+	}
+	open, err := s.appts.OpenMaintenance(ctx, clinicID, id)
+	switch {
+	case err == nil:
+		p.NextMaintenance = &open
+	case !errors.Is(err, appointments.ErrAppointmentNotFound):
+		return Plan{}, err
+	}
+	return p, nil
 }
 
 // Create grava um plano em rascunho com o próximo número da clínica. Os
@@ -205,7 +216,14 @@ func (s *Service) Transition(ctx context.Context, clinicID, id uuid.UUID, a Acti
 			}
 			return s.sync(ctx, q, repo, clinicID, cur, now, true)
 		}
-		return repo.SetStatus(ctx, clinicID, id, status, why)
+		if err := repo.SetStatus(ctx, clinicID, id, status, why); err != nil {
+			return err
+		}
+		// Plano concluído ou encerrado não tem próxima manutenção.
+		if status == StatusCompleted || status == StatusClosed {
+			return s.appts.CancelMaintenance(ctx, q, clinicID, id, "Plano encerrado")
+		}
+		return nil
 	})
 	if err != nil {
 		return Plan{}, err
@@ -298,6 +316,12 @@ func (s *Service) prepare(ctx context.Context, clinicID uuid.UUID, d Data) (Data
 	}
 	if !d.Kind.valid() {
 		fields["kind"] = "Tipo inválido"
+	}
+	if d.MaintenanceIntervalDays == 0 {
+		d.MaintenanceIntervalDays = defaultMaintenanceIntervalDays
+	}
+	if d.MaintenanceIntervalDays < 1 || d.MaintenanceIntervalDays > maxIntervalDays {
+		fields["maintenance_interval_days"] = fmt.Sprintf("Deve estar entre 1 e %d dias", maxIntervalDays)
 	}
 	ok, err := s.patients.Exists(ctx, clinicID, d.PatientID)
 	if err != nil {
@@ -484,7 +508,12 @@ func (s *Service) UndoSession(ctx context.Context, clinicID, planID, sessionID u
 // cobranças se ainda não foram pagas; com pagamento, é 409 (estorne o
 // pagamento antes), como ao desfazer a sessão. As sessões ficam como estão:
 // concluir de novo gera cobrança nova. Roda na transação da mudança de status.
-func (s *Service) AppointmentStatusChanged(ctx context.Context, q *db.Queries, clinicID uuid.UUID, appt appointments.Appointment, to appointments.Status, now time.Time) error {
+func (s *Service) AppointmentStatusChanged(ctx context.Context, q *db.Queries, clinicID uuid.UUID, appt appointments.Appointment, to appointments.Status, followup *appointments.Followup, now time.Time) error {
+	if followup != nil {
+		if err := s.scheduleFollowup(ctx, q, clinicID, appt, *followup, now); err != nil {
+			return err
+		}
+	}
 	reopened := appt.Status == appointments.StatusCompleted && to != appointments.StatusCompleted
 	if to != appointments.StatusCompleted && !reopened {
 		return nil

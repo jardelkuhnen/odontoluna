@@ -1,5 +1,5 @@
 import type {
-  Appointment, AppointmentInput, AppointmentSchedule, AppointmentStatus, ApiList, ApiResponse, PerformedProcedure, Professional
+  Appointment, AppointmentInput, AppointmentSchedule, AppointmentStatus, ApiList, ApiResponse, NextMaintenanceChoice, PerformedProcedure, Professional
 } from '~/types/api'
 import { ApiError } from '~/composables/useApi'
 import { formatDateTime } from '~/utils/format'
@@ -475,8 +475,15 @@ export function useAppointments() {
      * Muda o status. `materials` (só em `completed`) corrige os materiais da
      * baixa de estoque; omitido, vale a ficha técnica dos procedimentos feitos.
      */
-    setStatus: async (id: string, status: AppointmentStatus, materials?: { material_id: string, quantity: number }[]) =>
-      (await post<ApiResponse<Appointment>>(`/appointments/${id}/status`, materials ? { status, materials } : { status })).data,
+    setStatus: async (
+      id: string, status: AppointmentStatus, materials?: { material_id: string, quantity: number }[],
+      nextMaintenance?: NextMaintenanceChoice
+    ) =>
+      (await post<ApiResponse<Appointment>>(`/appointments/${id}/status`, {
+        status,
+        ...(materials ? { materials } : {}),
+        ...(nextMaintenance ? { next_maintenance: nextMaintenance } : {})
+      })).data,
     /** Reabre a consulta concluída (volta a em atendimento) e estorna a baixa de estoque. */
     reopen: async (id: string) =>
       (await post<ApiResponse<Appointment>>(`/appointments/${id}/reopen`)).data,

@@ -268,6 +268,9 @@ export interface Appointment {
   status_changed_at: string
   reason: string | null
   cancellation_reason: string | null
+  /** Plano a que a consulta de manutenção pertence. */
+  treatment_plan_id: string | null
+  maintenance: boolean
   created_at: string
   updated_at: string
 }
@@ -492,7 +495,64 @@ export interface TreatmentPlan {
   close_reason: PlanCloseReason | null
   created_at: string
   updated_at: string
+  /** Dias até a próxima manutenção sugerida (1 a 365). */
+  maintenance_interval_days: number
+  /** A manutenção marcada (só no detalhe do plano); null = sem próxima. */
+  next_maintenance: PlanMaintenance | null
   items?: PlanItem[]
+}
+
+/** Consulta de manutenção marcada para o plano. */
+export interface PlanMaintenance {
+  id: string
+  starts_at: string
+  ends_at: string
+  status: AppointmentStatus
+  dentist_id: string
+  dentist_name: string
+  room_id: string
+  room_name: string
+}
+
+/** Bloco "Próxima manutenção" do modal de conclusão. */
+export interface NextMaintenanceSuggestion {
+  plan_id: string
+  plan_number: number
+  plan_title: string
+  interval_days: number
+  /** Já marcada: nada é sugerido. */
+  existing: PlanMaintenance | null
+  /** Horário sugerido (sem id), com o dentista e a sala da consulta. */
+  suggested: PlanMaintenance | null
+}
+
+/** A manutenção escolhida no modal de conclusão (`next_maintenance` do status). */
+export interface NextMaintenanceChoice {
+  plan_id: string
+  starts_at: string
+  ends_at: string
+}
+
+/** Corpo de POST /treatment-plans/{id}/next-maintenance. */
+export interface MaintenanceInput {
+  dentist_id: string
+  room_id: string
+  starts_at: string
+  ends_at: string
+}
+
+/** Linha de "Planos sem próxima manutenção". */
+export interface PendingMaintenancePlan {
+  plan_id: string
+  plan_number: number
+  title: string
+  patient_id: string
+  patient_name: string
+  dentist_id: string
+  dentist_name: string | null
+  interval_days: number
+  /** Início da última consulta concluída do plano; null = nenhuma ainda. */
+  last_visit_at: string | null
 }
 
 /** Item do plano. Os campos do outro tipo vêm `null`. */
@@ -537,6 +597,7 @@ export interface PlanInput {
   title: string
   kind: PlanKind
   notes: string | null
+  maintenance_interval_days: number
   items?: PlanItemInput[]
 }
 

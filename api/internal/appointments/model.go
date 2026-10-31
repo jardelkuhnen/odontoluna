@@ -59,11 +59,14 @@ type Appointment struct {
 	Status             Status
 	StatusChangedAt    time.Time
 	CancellationReason *string
-	PatientName        string
-	DentistName        string
-	RoomName           string
-	CreatedAt          time.Time
-	UpdatedAt          time.Time
+	// TreatmentPlanID e Maintenance marcam a próxima manutenção de um plano.
+	TreatmentPlanID *uuid.UUID
+	Maintenance     bool
+	PatientName     string
+	DentistName     string
+	RoomName        string
+	CreatedAt       time.Time
+	UpdatedAt       time.Time
 }
 
 // Schedule são os campos que a consulta muda ao ser movida ou redimensionada.
@@ -73,6 +76,22 @@ type Schedule struct {
 	StartsAt  time.Time
 	EndsAt    time.Time
 	Reason    *string
+}
+
+// Followup é a próxima manutenção pedida junto com a conclusão da consulta:
+// o plano e o novo horário. Dentista e sala são os da consulta concluída.
+type Followup struct {
+	PlanID           uuid.UUID
+	StartsAt, EndsAt time.Time
+}
+
+// followupError: a próxima manutenção só existe na conclusão; em outra
+// mudança de status é erro de validação, em vez de ser descartada.
+func followupError(to Status, f *Followup) error {
+	if f != nil && to != StatusCompleted {
+		return httpx.ValidationError(map[string]string{"next_maintenance": "Só é aceito na conclusão"})
+	}
+	return nil
 }
 
 // ListFilter: consultas que se sobrepõem a [From, To).

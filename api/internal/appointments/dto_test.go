@@ -127,3 +127,17 @@ func TestStatusRequestToUsages(t *testing.T) {
 	assert.Equal(t, id, got[0].MaterialID)
 	assert.Equal(t, 2.5, got[0].Quantity)
 }
+
+func TestStatusRequestToFollowup(t *testing.T) {
+	t.Parallel()
+	assert.Nil(t, statusRequest{Status: "completed"}.toFollowup())
+
+	plan := uuid.New()
+	got := statusRequest{Status: "completed", NextMaintenance: &nextMaintenanceRequest{
+		PlanID: plan.String(), StartsAt: "2030-04-01T09:00:00-03:00", EndsAt: "2030-04-01T12:30:00Z",
+	}}.toFollowup()
+	require.NotNil(t, got)
+	assert.Equal(t, plan, got.PlanID)
+	assert.True(t, time.Date(2030, 4, 1, 12, 0, 0, 0, time.UTC).Equal(got.StartsAt))
+	assert.True(t, time.Date(2030, 4, 1, 12, 30, 0, 0, time.UTC).Equal(got.EndsAt))
+}

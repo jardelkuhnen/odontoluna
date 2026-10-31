@@ -215,3 +215,23 @@ func TestMaterialsError(t *testing.T) {
 		}
 	}
 }
+
+func TestFollowupError(t *testing.T) {
+	t.Parallel()
+	f := &Followup{PlanID: uuid.New()}
+	for _, to := range allStatuses {
+		t.Run(string(to), func(t *testing.T) {
+			t.Parallel()
+			// Sem pedido, nenhum status reclama.
+			require.NoError(t, followupError(to, nil))
+			err := followupError(to, f)
+			if to == StatusCompleted {
+				require.NoError(t, err)
+				return
+			}
+			var e *httpx.Error
+			require.ErrorAs(t, err, &e)
+			assert.Equal(t, map[string]string{"next_maintenance": "Só é aceito na conclusão"}, e.Fields)
+		})
+	}
+}

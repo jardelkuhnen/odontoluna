@@ -17,6 +17,8 @@ export const SESSION_ROLES: Role[] = ['admin', 'dentist', 'reception']
 
 export const MAX_SESSIONS = 60
 export const MAX_INTERVAL_DAYS = 365
+/** Intervalo padrão entre manutenções do plano. */
+export const DEFAULT_MAINTENANCE_DAYS = 30
 
 // --- Estados ------------------------------------------------------------
 
@@ -140,15 +142,18 @@ export interface PlanForm {
   title: string
   kind: PlanKind
   notes: string
+  /** Dias até a próxima manutenção; digitado, então pode vir vazio. */
+  maintenance_interval_days: number | null
 }
 
 export function emptyPlanForm(): PlanForm {
-  return { patient_id: '', dentist_id: '', title: '', kind: 'general', notes: '' }
+  return { patient_id: '', dentist_id: '', title: '', kind: 'general', notes: '', maintenance_interval_days: DEFAULT_MAINTENANCE_DAYS }
 }
 
 export function planToForm(p: TreatmentPlan): PlanForm {
   return {
-    patient_id: p.patient_id, dentist_id: p.dentist_id, title: p.title, kind: p.kind, notes: p.notes ?? ''
+    patient_id: p.patient_id, dentist_id: p.dentist_id, title: p.title, kind: p.kind, notes: p.notes ?? '',
+    maintenance_interval_days: p.maintenance_interval_days
   }
 }
 
@@ -159,7 +164,8 @@ export function formToPlanInput(form: PlanForm): PlanInput {
     dentist_id: form.dentist_id,
     title: form.title.trim(),
     kind: form.kind,
-    notes: form.notes.trim() || null
+    notes: form.notes.trim() || null,
+    maintenance_interval_days: form.maintenance_interval_days ?? DEFAULT_MAINTENANCE_DAYS
   }
 }
 
@@ -169,6 +175,10 @@ export function planFormErrors(form: PlanForm): Record<string, string> {
   if (!form.patient_id) errors.patient_id = 'Escolha o paciente'
   if (!form.dentist_id) errors.dentist_id = 'Campo obrigatório'
   if (!form.title.trim()) errors.title = 'Campo obrigatório'
+  const days = form.maintenance_interval_days
+  if (days !== null && (!Number.isInteger(days) || days < 1 || days > MAX_INTERVAL_DAYS)) {
+    errors.maintenance_interval_days = `Informe de 1 a ${MAX_INTERVAL_DAYS} dias`
+  }
   return errors
 }
 

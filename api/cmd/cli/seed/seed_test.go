@@ -49,7 +49,7 @@ func TestDemoIdempotentAndLogin(t *testing.T) {
 	require.NoError(t, pool.QueryRow(ctx, "select count(*) from visit_notes n join appointments a on a.id = n.appointment_id where n.clinic_id = $1 and a.status <> 'completed'", first).Scan(&noteCount))
 	require.NoError(t, pool.QueryRow(ctx, "select count(*) from clinic_hours where clinic_id = $1", first).Scan(&hourCount))
 	require.NoError(t, pool.QueryRow(ctx, "select count(*) from rooms where clinic_id = $1", first).Scan(&roomCount))
-	assert.Equal(t, 29, apptCount) // 23 da semana + 6 manutenções do plano ortodôntico
+	assert.Equal(t, 30, apptCount) // 23 da semana + 6 manutenções do plano ortodôntico + a próxima manutenção marcada do segundo plano
 	assert.GreaterOrEqual(t, statusCount, 3)
 	assert.Zero(t, noteCount)
 	assert.Equal(t, 11, hourCount)
@@ -61,7 +61,7 @@ func TestDemoIdempotentAndLogin(t *testing.T) {
 	require.NoError(t, pool.QueryRow(ctx, `select count(*) from quotes q where q.clinic_id = $1
 		and q.total_cents <> (select coalesce(sum(total_cents), 0) from quote_items where quote_id = q.id and not informational) - q.discount_cents`, first).Scan(&badTotals))
 	require.NoError(t, pool.QueryRow(ctx, "select count(*) from quotes q where q.clinic_id = $1 and not exists (select 1 from quote_items where quote_id = q.id)", first).Scan(&itemless))
-	assert.Equal(t, 11, quoteCount) // 10 demo + o do plano ortodôntico
+	assert.Equal(t, 12, quoteCount) // 10 demo + os dois dos planos de ortodontia
 	assert.Equal(t, 4, quoteStatuses)
 	assert.Zero(t, badTotals)
 	assert.Zero(t, itemless)
@@ -85,7 +85,8 @@ func TestDemoIdempotentAndLogin(t *testing.T) {
 	assert.Equal(t, 1, fullyPaid)
 	assert.Equal(t, 2, partial)
 
-	// Planos: um de ortodontia ativo (reajuste e 6 manutenções feitas) e um em rascunho.
+	// Planos: dois de ortodontia ativos (o primeiro com reajuste e 6 manutenções feitas, o
+	// segundo sem visitas e com a próxima marcada) e um em rascunho.
 	var planStatuses string
 	var planCount, sessions, prices, informational, procedureRows int
 	require.NoError(t, pool.QueryRow(ctx, "select count(*), string_agg(status, ',' order by number) from treatment_plans where clinic_id = $1", first).Scan(&planCount, &planStatuses))
@@ -94,12 +95,22 @@ func TestDemoIdempotentAndLogin(t *testing.T) {
 	require.NoError(t, pool.QueryRow(ctx, "select count(*) from treatment_plan_maintenance_prices where clinic_id = $1", first).Scan(&prices))
 	require.NoError(t, pool.QueryRow(ctx, "select count(*) from quote_items where clinic_id = $1 and informational", first).Scan(&informational))
 	require.NoError(t, pool.QueryRow(ctx, "select count(*) from appointment_procedures where clinic_id = $1 and plan_item_id is not null", first).Scan(&procedureRows))
-	assert.Equal(t, 2, planCount)
-	assert.Equal(t, "active,draft", planStatuses)
+	assert.Equal(t, 3, planCount)
+	assert.Equal(t, "active,active,draft", planStatuses)
 	assert.Equal(t, 6, sessions)
-	assert.Equal(t, 2, prices, "preço inicial e reajuste")
-	assert.Equal(t, 1, informational, "a manutenção entra no orçamento como linha informativa")
+	assert.Equal(t, 3, prices, "preço inicial e reajuste do primeiro plano + preço inicial do segundo")
+	assert.Equal(t, 2, informational, "a manutenção entra no orçamento como linha informativa")
 	assert.Equal(t, 6, procedureRows, "cada sessão gerou a linha do que foi feito")
+
+	// Próxima manutenção: um plano ativo de ortodontia com ela marcada e outro pendente.
+	var scheduledNext, pendingPlans int
+	require.NoError(t, pool.QueryRow(ctx, `select count(*) from appointments
+		where clinic_id = $1 and maintenance and treatment_plan_id is not null and status = 'scheduled' and starts_at > now()`, first).Scan(&scheduledNext))
+	require.NoError(t, pool.QueryRow(ctx, `select count(*) from treatment_plans p where p.clinic_id = $1 and p.kind = 'orthodontics' and p.status = 'active'
+		and not exists (select 1 from appointments a where a.clinic_id = p.clinic_id and a.treatment_plan_id = p.id and a.maintenance
+			and a.status in ('scheduled', 'confirmed', 'checked_in', 'in_treatment'))`, first).Scan(&pendingPlans))
+	assert.Equal(t, 1, scheduledNext)
+	assert.Equal(t, 1, pendingPlans)
 
 	// Cobranças de manutenção: 6 (uma por visita), 4 pagas, 1 parcial e 1 em
 	// aberto; só a última, de depois do reajuste, vale R$ 220,00.

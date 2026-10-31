@@ -74,7 +74,7 @@ func (h *Handler) Create(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
 	a, err := h.svc.Create(ctx, auth.ClinicID(ctx), uuid.MustParse(req.PatientID), req.toSchedule())
 	if err != nil {
-		writeError(w, err)
+		WriteError(w, err)
 		return
 	}
 	httpx.WriteJSON(w, http.StatusCreated, toResponse(a))
@@ -107,7 +107,7 @@ func (h *Handler) Update(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
 	a, err := h.svc.Update(ctx, auth.ClinicID(ctx), id, req.toSchedule())
 	if err != nil {
-		writeError(w, err)
+		WriteError(w, err)
 		return
 	}
 	httpx.WriteJSON(w, http.StatusOK, toResponse(a))
@@ -124,9 +124,9 @@ func (h *Handler) SetStatus(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	ctx := r.Context()
-	a, err := h.svc.SetStatus(ctx, auth.ClinicID(ctx), auth.UserID(ctx), id, Status(req.Status), req.Reason, req.toUsages())
+	a, err := h.svc.SetStatus(ctx, auth.ClinicID(ctx), auth.UserID(ctx), id, Status(req.Status), req.Reason, req.toUsages(), req.toFollowup())
 	if err != nil {
-		httpx.WriteError(w, err)
+		WriteError(w, err)
 		return
 	}
 	httpx.WriteJSON(w, http.StatusOK, toResponse(a))
@@ -162,9 +162,9 @@ func (h *Handler) ExpectedMaterials(w http.ResponseWriter, r *http.Request) {
 	httpx.WriteJSON(w, http.StatusOK, inventory.ToUsageResponses(us))
 }
 
-// writeError escreve o conflito de horário com a consulta conflitante; os
+// WriteError escreve o conflito de horário com a consulta conflitante; os
 // demais erros seguem httpx.WriteError.
-func writeError(w http.ResponseWriter, err error) {
+func WriteError(w http.ResponseWriter, err error) {
 	var ce *ConflictError
 	if !errors.As(err, &ce) {
 		httpx.WriteError(w, err)
