@@ -623,3 +623,30 @@ export interface PerformedProcedure {
   created_by: string
   created_at: string
 }
+
+// reports
+
+/** Recebido, estornado e líquido em centavos. */
+export interface ReportTotals {
+  received_cents: number
+  refunded_cents: number
+  net_cents: number
+}
+
+export interface MethodTotals extends ReportTotals {
+  method: PaymentMethod
+}
+
+export interface DayTotals extends ReportTotals {
+  /** `YYYY-MM-DD` */
+  date: string
+  by_method: MethodTotals[]
+}
+
+/** `data` de GET /reports/received?from=&to= (admin). */
+export interface ReceivedReport extends ReportTotals {
+  from: string
+  to: string
+  by_method: MethodTotals[]
+  days: DayTotals[]
+}
