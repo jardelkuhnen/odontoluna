@@ -95,7 +95,7 @@ function navClass(to: string): string {
           aria-label="OdontoLuna"
         >
           <img
-            src="/logo-icon.svg"
+            src="/brand/logo.png"
             alt=""
             width="32"
             height="32"
@@ -173,7 +173,7 @@ function navClass(to: string): string {
               @click="mobileNavOpen = false"
             >
               <img
-                src="/logo-icon.svg"
+                src="/brand/logo.png"
                 alt=""
                 width="32"
                 height="32"

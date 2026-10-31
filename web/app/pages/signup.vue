@@ -94,7 +94,7 @@ for (const [field, source] of Object.entries(fieldSources)) {
   <div class="w-full max-w-[440px] p-6">
     <div class="text-center mb-6">
       <img
-        src="/logo-icon.svg"
+        src="/brand/logo.png"
         alt=""
         width="56"
         height="56"

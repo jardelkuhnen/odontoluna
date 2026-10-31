@@ -42,7 +42,7 @@ watch(email, () => {
   <div class="w-full max-w-[400px] p-6">
     <div class="text-center mb-6">
       <img
-        src="/logo-icon.svg"
+        src="/brand/logo.png"
         alt=""
         width="56"
         height="56"
