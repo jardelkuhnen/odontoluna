@@ -101,6 +101,22 @@ type Patient struct {
 	UpdatedAt  time.Time
 }
 
+type Payment struct {
+	ID           uuid.UUID
+	ClinicID     uuid.UUID
+	PatientID    uuid.UUID
+	QuoteID      uuid.UUID
+	Kind         string
+	Method       string
+	Installments *int32
+	AmountCents  int64
+	PaidAt       time.Time
+	RefundOfID   *uuid.UUID
+	Reason       *string
+	CreatedBy    uuid.UUID
+	CreatedAt    time.Time
+}
+
 type Procedure struct {
 	ID              uuid.UUID
 	ClinicID        uuid.UUID
