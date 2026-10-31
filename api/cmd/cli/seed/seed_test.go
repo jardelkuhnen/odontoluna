@@ -49,7 +49,7 @@ func TestDemoIdempotentAndLogin(t *testing.T) {
 	require.NoError(t, pool.QueryRow(ctx, "select count(*) from visit_notes n join appointments a on a.id = n.appointment_id where n.clinic_id = $1 and a.status <> 'completed'", first).Scan(&noteCount))
 	require.NoError(t, pool.QueryRow(ctx, "select count(*) from clinic_hours where clinic_id = $1", first).Scan(&hourCount))
 	require.NoError(t, pool.QueryRow(ctx, "select count(*) from rooms where clinic_id = $1", first).Scan(&roomCount))
-	assert.Equal(t, 23, apptCount)
+	assert.Equal(t, 29, apptCount) // 23 da semana + 6 manutenções do plano ortodôntico
 	assert.GreaterOrEqual(t, statusCount, 3)
 	assert.Zero(t, noteCount)
 	assert.Equal(t, 11, hourCount)
@@ -59,12 +59,28 @@ func TestDemoIdempotentAndLogin(t *testing.T) {
 	var quoteCount, quoteStatuses, badTotals, itemless int
 	require.NoError(t, pool.QueryRow(ctx, "select count(*), count(distinct status) from quotes where clinic_id = $1", first).Scan(&quoteCount, &quoteStatuses))
 	require.NoError(t, pool.QueryRow(ctx, `select count(*) from quotes q where q.clinic_id = $1
-		and q.total_cents <> (select coalesce(sum(total_cents), 0) from quote_items where quote_id = q.id) - q.discount_cents`, first).Scan(&badTotals))
+		and q.total_cents <> (select coalesce(sum(total_cents), 0) from quote_items where quote_id = q.id and not informational) - q.discount_cents`, first).Scan(&badTotals))
 	require.NoError(t, pool.QueryRow(ctx, "select count(*) from quotes q where q.clinic_id = $1 and not exists (select 1 from quote_items where quote_id = q.id)", first).Scan(&itemless))
-	assert.Equal(t, 10, quoteCount)
+	assert.Equal(t, 11, quoteCount) // 10 demo + o do plano ortodôntico
 	assert.Equal(t, 4, quoteStatuses)
 	assert.Zero(t, badTotals)
 	assert.Zero(t, itemless)
+
+	// Planos: um de ortodontia ativo (reajuste e 6 manutenções feitas) e um em rascunho.
+	var planStatuses string
+	var planCount, sessions, prices, informational, procedureRows int
+	require.NoError(t, pool.QueryRow(ctx, "select count(*), string_agg(status, ',' order by number) from treatment_plans where clinic_id = $1", first).Scan(&planCount, &planStatuses))
+	require.NoError(t, pool.QueryRow(ctx, `select count(*) from treatment_plan_sessions s join treatment_plan_items i on i.id = s.item_id
+		where s.clinic_id = $1 and i.item_type = 'maintenance'`, first).Scan(&sessions))
+	require.NoError(t, pool.QueryRow(ctx, "select count(*) from treatment_plan_maintenance_prices where clinic_id = $1", first).Scan(&prices))
+	require.NoError(t, pool.QueryRow(ctx, "select count(*) from quote_items where clinic_id = $1 and informational", first).Scan(&informational))
+	require.NoError(t, pool.QueryRow(ctx, "select count(*) from appointment_procedures where clinic_id = $1 and plan_item_id is not null", first).Scan(&procedureRows))
+	assert.Equal(t, 2, planCount)
+	assert.Equal(t, "active,draft", planStatuses)
+	assert.Equal(t, 6, sessions)
+	assert.Equal(t, 2, prices, "preço inicial e reajuste")
+	assert.Equal(t, 1, informational, "a manutenção entra no orçamento como linha informativa")
+	assert.Equal(t, 6, procedureRows, "cada sessão gerou a linha do que foi feito")
 
 	c, err := db.New(pool).GetClinic(ctx, first)
 	require.NoError(t, err)

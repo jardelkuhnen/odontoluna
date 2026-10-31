@@ -34,5 +34,8 @@ func Demo(ctx context.Context, pool *pgxpool.Pool) (uuid.UUID, error) {
 		return clinicID, err
 	}
 	// Fora da transação: o service de orçamentos abre a sua.
-	return clinicID, seedQuotes(ctx, pool, clinicID, time.Now())
+	if err := seedQuotes(ctx, pool, clinicID, time.Now()); err != nil {
+		return clinicID, err
+	}
+	return clinicID, seedPlans(ctx, pool, clinicID, time.Now())
 }
