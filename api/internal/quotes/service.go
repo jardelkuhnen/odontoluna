@@ -25,6 +25,7 @@ type Service struct {
 	patients   *patients.Service
 	procedures *procedures.Service
 	users      *users.Service
+	planHook   PlanHook
 }
 
 func NewService(pool *pgxpool.Pool, repo *Repository, patients *patients.Service, procedures *procedures.Service, users *users.Service) *Service {
@@ -54,7 +55,7 @@ func (s *Service) Create(ctx context.Context, clinicID uuid.UUID, d Data) (Quote
 		if err := repo.LockNumbering(ctx, clinicID); err != nil {
 			return err
 		}
-		id, err = repo.Create(ctx, clinicID, p.Data, p.subtotal, p.total)
+		id, err = repo.Create(ctx, clinicID, nil, p.Data, p.subtotal, p.total)
 		if err != nil {
 			return err
 		}
@@ -79,6 +80,9 @@ func (s *Service) Update(ctx context.Context, clinicID, id uuid.UUID, d Data) (Q
 		cur, err := repo.Lock(ctx, clinicID, id)
 		if err != nil {
 			return err
+		}
+		if cur.PlanID != nil {
+			return ErrPlanManaged
 		}
 		if cur.Status != StatusDraft {
 			return ErrNotEditable
@@ -117,7 +121,13 @@ func (s *Service) Transition(ctx context.Context, clinicID, id uuid.UUID, a Acti
 				return ErrEmptyQuote
 			}
 		}
-		return repo.SetStatus(ctx, clinicID, id, next)
+		if err := repo.SetStatus(ctx, clinicID, id, next); err != nil {
+			return err
+		}
+		if cur.PlanID != nil && s.planHook != nil {
+			return s.planHook(ctx, q, clinicID, *cur.PlanID, a, now)
+		}
+		return nil
 	})
 	if err != nil {
 		return Quote{}, err
@@ -137,7 +147,7 @@ type priced struct {
 // catálogo para cada item e calcula os totais. Erros de campo saem juntos,
 // num só ValidationError.
 func (s *Service) prepare(ctx context.Context, clinicID uuid.UUID, d Data) (priced, error) {
-	d.Notes = clean(d.Notes)
+	d.Notes = Clean(d.Notes)
 	fields := map[string]string{}
 	if err := s.checkRefs(ctx, clinicID, d, fields); err != nil {
 		return priced{}, err
@@ -199,8 +209,8 @@ func (s *Service) priceItems(ctx context.Context, clinicID uuid.UUID, in []ItemD
 			fields[field("procedure_id")] = "Procedimento não encontrado"
 			continue
 		}
-		tooth := clean(it.Tooth)
-		if tooth != nil && !validTooth(*tooth) {
+		tooth := Clean(it.Tooth)
+		if tooth != nil && !ValidTooth(*tooth) {
 			fields[field("tooth")] = "Dente inválido (notação FDI, ex.: 16)"
 		}
 		lt, ok := lineTotal(it.Quantity, proc.PriceCents, it.DiscountCents)
@@ -208,7 +218,7 @@ func (s *Service) priceItems(ctx context.Context, clinicID uuid.UUID, in []ItemD
 			fields[field("discount_cents")] = "Não pode ser maior que o valor do item"
 		}
 		desc := proc.Name
-		if d := clean(it.Description); d != nil {
+		if d := Clean(it.Description); d != nil {
 			desc = *d
 		}
 		items = append(items, Item{

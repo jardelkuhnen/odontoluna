@@ -166,15 +166,26 @@ useSeoMeta({
               <td class="py-1.5 pr-2 tabular-nums">
                 {{ it.tooth ?? '' }}
               </td>
-              <td class="py-1.5 pr-2 text-right tabular-nums">
-                {{ it.quantity }}
-              </td>
-              <td class="py-1.5 pr-2 text-right tabular-nums">
-                {{ formatMoney(it.unit_price_cents) }}
-              </td>
-              <td class="py-1.5 text-right tabular-nums">
-                {{ formatMoney(it.total_cents) }}
-              </td>
+              <template v-if="it.informational">
+                <td
+                  class="py-1.5 pr-2 text-right"
+                  colspan="3"
+                  data-testid="informational-line"
+                >
+                  <em>Informativo · não entra no total</em>
+                </td>
+              </template>
+              <template v-else>
+                <td class="py-1.5 pr-2 text-right tabular-nums">
+                  {{ it.quantity }}
+                </td>
+                <td class="py-1.5 pr-2 text-right tabular-nums">
+                  {{ formatMoney(it.unit_price_cents) }}
+                </td>
+                <td class="py-1.5 text-right tabular-nums">
+                  {{ formatMoney(it.total_cents) }}
+                </td>
+              </template>
             </tr>
           </tbody>
         </table>

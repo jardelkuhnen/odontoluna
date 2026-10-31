@@ -37,5 +37,8 @@ func Demo(ctx context.Context, pool *pgxpool.Pool) (uuid.UUID, error) {
 	if err = seedQuotes(ctx, pool, clinicID, time.Now()); err != nil {
 		return clinicID, err
 	}
-	return clinicID, seedPayments(ctx, pool, clinicID, time.Now())
+	if err = seedPayments(ctx, pool, clinicID, time.Now()); err != nil {
+		return clinicID, err
+	}
+	return clinicID, seedPlans(ctx, pool, clinicID, time.Now())
 }

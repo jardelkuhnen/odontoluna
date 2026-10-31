@@ -161,18 +161,18 @@ func TestValidTooth(t *testing.T) {
 	valid := []string{"11", "18", "21", "28", "38", "41", "48", "51", "55", "65", "75", "85"}
 	invalid := []string{"", "1", "10", "19", "20", "29", "30", "49", "50", "56", "66", "76", "86", "90", "00", "111", "1a", "a1", " 16"}
 	for _, s := range valid {
-		assert.True(t, validTooth(s), s)
+		assert.True(t, ValidTooth(s), s)
 	}
 	for _, s := range invalid {
-		assert.False(t, validTooth(s), s)
+		assert.False(t, ValidTooth(s), s)
 	}
 }
 
 func TestClean(t *testing.T) {
 	t.Parallel()
-	assert.Nil(t, clean(nil))
-	assert.Nil(t, clean(ptr("  \t")))
-	assert.Equal(t, ptr("a b"), clean(ptr("  a b ")))
+	assert.Nil(t, Clean(nil))
+	assert.Nil(t, Clean(ptr("  \t")))
+	assert.Equal(t, ptr("a b"), Clean(ptr("  a b ")))
 }
 
 func TestStatusValid(t *testing.T) {

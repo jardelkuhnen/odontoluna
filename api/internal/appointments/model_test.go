@@ -170,3 +170,28 @@ func TestCancellationReason(t *testing.T) {
 		})
 	}
 }
+
+func TestQuantityError(t *testing.T) {
+	t.Parallel()
+	tests := []struct {
+		name string
+		q    float64
+		want string
+	}{
+		{"one", 1, ""},
+		{"fraction", 0.5, ""},
+		{"two decimals", 2.25, ""},
+		{"smallest", 0.01, ""},
+		{"largest", 99999999.99, ""},
+		{"zero", 0, "Deve ser maior que zero"},
+		{"negative", -1, "Deve ser maior que zero"},
+		{"three decimals", 1.005, "No máximo duas casas decimais"},
+		{"too high", 100000000, "Valor muito alto"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			assert.Equal(t, tt.want, quantityError(tt.q))
+		})
+	}
+}

@@ -3,6 +3,7 @@
 package appointments
 
 import (
+	"math"
 	"strings"
 	"time"
 
@@ -158,4 +159,41 @@ func clean(s *string) *string {
 		return nil
 	}
 	return &v
+}
+
+// PerformedProcedure é uma linha do que foi feito na consulta. PlanItemID só
+// existe nas linhas geradas pelo registro de sessão do plano.
+type PerformedProcedure struct {
+	ID          uuid.UUID
+	ProcedureID uuid.UUID
+	PlanItemID  *uuid.UUID
+	Quantity    float64
+	CreatedBy   uuid.UUID
+	CreatedAt   time.Time
+}
+
+// ProcedureEntry é o que o cliente lança à mão.
+type ProcedureEntry struct {
+	ProcedureID uuid.UUID
+	Quantity    float64
+}
+
+// maxProcedureQuantity é o maior valor de numeric(10,2) que a API aceita.
+const maxProcedureQuantity = 99999999.99
+
+// ErrProceduresLocked: consulta concluída, cancelada ou com falta não muda mais.
+var ErrProceduresLocked = httpx.Conflict("Não é possível alterar os procedimentos de uma consulta concluída ou encerrada")
+
+// quantityError confere a quantidade lançada: maior que zero, com no máximo
+// duas casas decimais. Devolve a mensagem do campo, ou "".
+func quantityError(q float64) string {
+	switch {
+	case q <= 0:
+		return "Deve ser maior que zero"
+	case q > maxProcedureQuantity:
+		return "Valor muito alto"
+	case math.Abs(q*100-math.Round(q*100)) > 1e-6:
+		return "No máximo duas casas decimais"
+	}
+	return ""
 }

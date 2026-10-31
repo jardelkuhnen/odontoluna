@@ -36,7 +36,7 @@ const { data: professionals } = await useAsyncData(
 
 const notFound = computed(() => quote.value === null && !error.value)
 const canWrite = computed(() => auth.hasRole(...QUOTE_WRITE_ROLES))
-const isEditable = computed(() => canWrite.value && !!quote.value && isQuoteEditable(quote.value.status))
+const isEditable = computed(() => canWrite.value && !!quote.value && isQuoteEditable(quote.value.status, quote.value.plan_id))
 const actions = computed(() => canWrite.value && quote.value ? quoteActions(quote.value.status) : [])
 const dentistItems = computed(() => {
   const items = professionals.value.map(p => ({ value: p.id, label: p.name }))
@@ -275,6 +275,23 @@ function itemError(i: number, field: string): string | undefined {
         :description="formError"
       />
       <UAlert
+        v-if="quote.plan_id"
+        color="info"
+        variant="soft"
+        icon="i-lucide-clipboard-check"
+        title="Orçamento gerado do plano de tratamento"
+        data-testid="plan-managed-alert"
+      >
+        <template #description>
+          Para mudar os itens, edite o <NuxtLink
+            :to="`/plans/${quote.plan_id}`"
+            class="text-primary underline"
+          >
+            plano de tratamento
+          </NuxtLink>.
+        </template>
+      </UAlert>
+      <UAlert
         v-if="quote.status === 'rejected' && quote.rejection_reason"
         color="error"
         variant="soft"
@@ -337,7 +354,17 @@ function itemError(i: number, field: string): string | undefined {
                       class="text-caption text-muted tnum"
                     >· dente {{ it.tooth }}</span>
                   </p>
-                  <p class="text-caption text-muted tnum">
+                  <p
+                    v-if="it.informational"
+                    class="text-caption text-muted"
+                    data-testid="informational-item"
+                  >
+                    Informativo · não entra no total
+                  </p>
+                  <p
+                    v-else
+                    class="text-caption text-muted tnum"
+                  >
                     {{ it.quantity }} × {{ formatMoney(it.unit_price_cents) }}<template v-if="parseDiscount(it.discount)">
                       − {{ formatMoney(parseDiscount(it.discount) ?? 0) }}
                     </template>
@@ -352,6 +379,7 @@ function itemError(i: number, field: string): string | undefined {
                 </div>
                 <div class="flex items-center gap-1 shrink-0">
                   <Money
+                    v-if="!it.informational"
                     :cents="itemFormLineTotal(it)"
                     strong
                   />

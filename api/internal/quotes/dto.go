@@ -66,6 +66,7 @@ type quoteResponse struct {
 	PatientName     string         `json:"patient_name"`
 	DentistID       uuid.UUID      `json:"dentist_id"`
 	DentistName     *string        `json:"dentist_name"`
+	PlanID          *uuid.UUID     `json:"plan_id"`
 	Status          Status         `json:"status"`
 	SubtotalCents   int64          `json:"subtotal_cents"`
 	DiscountCents   int64          `json:"discount_cents"`
@@ -81,22 +82,24 @@ type quoteResponse struct {
 }
 
 type itemResponse struct {
-	ID             uuid.UUID `json:"id"`
-	ProcedureID    uuid.UUID `json:"procedure_id"`
-	Description    string    `json:"description"`
-	Tooth          *string   `json:"tooth"`
-	Quantity       int32     `json:"quantity"`
-	UnitPriceCents int64     `json:"unit_price_cents"`
-	DiscountCents  int64     `json:"discount_cents"`
-	TotalCents     int64     `json:"total_cents"`
-	Position       int32     `json:"position"`
+	ID             uuid.UUID  `json:"id"`
+	ProcedureID    uuid.UUID  `json:"procedure_id"`
+	PlanItemID     *uuid.UUID `json:"plan_item_id"`
+	Informational  bool       `json:"informational"`
+	Description    string     `json:"description"`
+	Tooth          *string    `json:"tooth"`
+	Quantity       int32      `json:"quantity"`
+	UnitPriceCents int64      `json:"unit_price_cents"`
+	DiscountCents  int64      `json:"discount_cents"`
+	TotalCents     int64      `json:"total_cents"`
+	Position       int32      `json:"position"`
 }
 
 // toResponse: instantes em UTC e valid_until como YYYY-MM-DD (AGENTS.md §8).
 func toResponse(q Quote) quoteResponse {
 	res := quoteResponse{
 		ID: q.ID, Number: q.Number, PatientID: q.PatientID, PatientName: q.PatientName,
-		DentistID: q.DentistID, DentistName: q.DentistName, Status: q.Status,
+		DentistID: q.DentistID, DentistName: q.DentistName, PlanID: q.PlanID, Status: q.Status,
 		SubtotalCents: int64(q.SubtotalCents), DiscountCents: int64(q.DiscountCents),
 		TotalCents: int64(q.TotalCents), Notes: q.Notes, RejectionReason: q.RejectionReason,
 		PresentedAt: utc(q.PresentedAt), DecidedAt: utc(q.DecidedAt),
@@ -108,8 +111,8 @@ func toResponse(q Quote) quoteResponse {
 	}
 	for _, it := range q.Items {
 		res.Items = append(res.Items, itemResponse{
-			ID: it.ID, ProcedureID: it.ProcedureID, Description: it.Description, Tooth: it.Tooth,
-			Quantity: it.Quantity, UnitPriceCents: int64(it.UnitPriceCents),
+			ID: it.ID, ProcedureID: it.ProcedureID, PlanItemID: it.PlanItemID, Informational: it.Informational,
+			Description: it.Description, Tooth: it.Tooth, Quantity: it.Quantity, UnitPriceCents: int64(it.UnitPriceCents),
 			DiscountCents: int64(it.DiscountCents), TotalCents: int64(it.TotalCents), Position: it.Position,
 		})
 	}
