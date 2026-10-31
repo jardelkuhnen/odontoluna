@@ -106,7 +106,8 @@ Para validar a imagem localmente antes: `make -C api docker-build`.
 ## 4. Vercel (web)
 
 1. **Add New Project** → importe o repositório → **Root Directory: `web`**.
-   O `web/vercel.json` fixa o framework Nuxt (preset `vercel` do Nitro é
+   O `web/vercel.json` fixa o framework Nuxt (`"framework": "nuxtjs"`; a
+   Vercel rejeita `nuxt`; preset `vercel` do Nitro é
    detectado sozinho) e `npm ci` / `npm run build`.
 2. Em **Environment Variables**, defina `NUXT_PUBLIC_API_BASE` =
    `https://<url-do-render>/api/v1` (Production e Preview). É lida em
