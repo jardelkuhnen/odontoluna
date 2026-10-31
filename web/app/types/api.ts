@@ -563,3 +563,63 @@ export interface PlanSession {
   performed_by: string
   performed_at: string
 }
+
+// --- Estoque -----------------------------------------------------------
+
+export type MaterialUnit = 'un' | 'box' | 'ml' | 'g' | 'pair'
+
+/** `data` de GET /materials. `balance` é a soma das movimentações e pode ser negativo. */
+export interface Material {
+  id: string
+  name: string
+  unit: MaterialUnit
+  min_stock: number
+  active: boolean
+  balance: number
+  /** Ativo e com saldo no mínimo ou abaixo dele. */
+  below_min: boolean
+  created_at: string
+  updated_at: string
+}
+
+/** Corpo de POST /materials e PUT /materials/{id}. */
+export interface MaterialInput {
+  name: string
+  unit: MaterialUnit
+  min_stock: number
+  active: boolean
+}
+
+export type StockMovementKind = 'purchase' | 'consumption' | 'consumption_reversal' | 'adjustment'
+
+/** Linha do histórico: quantidade com sinal (entrada positiva, baixa negativa). */
+export interface StockMovement {
+  id: string
+  material_id: string
+  kind: StockMovementKind
+  quantity: number
+  unit_cost_cents: number | null
+  reason: string | null
+  appointment_id: string | null
+  created_by: string
+  created_at: string
+}
+
+/** Material com quantidade: item da ficha técnica ou da baixa da consulta. */
+export interface MaterialUsage {
+  material_id: string
+  material_name: string
+  unit: MaterialUnit
+  quantity: number
+}
+
+/** `data` de GET /appointments/{id}/procedures. */
+export interface PerformedProcedure {
+  id: string
+  procedure_id: string
+  procedure_name: string
+  plan_item_id: string | null
+  quantity: number
+  created_by: string
+  created_at: string
+}

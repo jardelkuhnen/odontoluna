@@ -31,6 +31,12 @@ const formError = ref<string | null>(null)
 const isSubmitting = ref(false)
 
 const isEdit = computed(() => !!props.procedure)
+// Edição tem duas abas: os dados e a ficha técnica (materiais consumidos).
+const tab = ref<'data' | 'materials'>('data')
+const tabItems = [
+  { label: 'Dados', value: 'data' },
+  { label: 'Materiais', value: 'materials' }
+]
 const title = computed(() => isEdit.value ? 'Editar procedimento' : 'Novo procedimento')
 const categoryItems = computed(() =>
   props.categories.map(c => ({ value: c.id, label: c.name }))
@@ -38,6 +44,7 @@ const categoryItems = computed(() =>
 
 watch(() => props.open, (isOpen) => {
   if (!isOpen) return
+  tab.value = 'data'
   const firstCategory = props.defaultCategoryId || props.categories[0]?.id || ''
   Object.assign(form, props.procedure ? procedureToForm(props.procedure) : emptyProcedureForm(firstCategory))
   fieldErrors.value = {}
@@ -109,7 +116,22 @@ async function save() {
           </div>
         </template>
 
+        <UTabs
+          v-if="isEdit"
+          v-model="tab"
+          :items="tabItems"
+          :content="false"
+          class="mb-4"
+          data-testid="procedure-tabs"
+        />
+
+        <ProcedureMaterialsPanel
+          v-if="procedure && tab === 'materials'"
+          :procedure-id="procedure.id"
+        />
+
         <form
+          v-show="tab === 'data'"
           id="procedure-form"
           class="space-y-4"
           novalidate
@@ -221,9 +243,10 @@ async function save() {
               color="neutral"
               @click="close"
             >
-              Cancelar
+              {{ tab === 'data' ? 'Cancelar' : 'Fechar' }}
             </UButton>
             <UButton
+              v-if="tab === 'data'"
               type="submit"
               form="procedure-form"
               color="primary"

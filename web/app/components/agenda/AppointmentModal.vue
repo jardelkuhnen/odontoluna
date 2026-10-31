@@ -403,6 +403,11 @@ async function confirmCancel() {
             :appointment="appointment"
           />
 
+          <PerformedProceduresPanel
+            v-if="appointment"
+            :appointment="appointment"
+          />
+
           <section
             v-if="isCancelling"
             class="space-y-3 rounded-token-md border border-[var(--color-danger-accent)] bg-[var(--color-danger-soft)] p-3"
