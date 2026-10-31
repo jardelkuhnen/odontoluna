@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
-  clinicFormErrors, clinicToForm, formatDocument, formToClinicInput, TIMEZONE_OPTIONS
+  clinicAddressLines, clinicFormErrors, clinicToForm, formatDocument, formToClinicInput, TIMEZONE_OPTIONS
 } from '~/composables/useClinic'
 import type { ClinicProfile } from '~/types/api'
 
@@ -86,5 +86,20 @@ describe('clinicFormErrors', () => {
     [{ trade_name: '', document: ' ' }, { trade_name: 'Campo obrigatório', document: 'Campo obrigatório' }]
   ])('%o → %o', (patch, expected) => {
     expect(clinicFormErrors({ ...clinicToForm(base), ...patch })).toEqual(expected)
+  })
+})
+
+describe('clinicAddressLines', () => {
+  it.each([
+    ['sem endereço', {}, []],
+    ['completo', {
+      street: 'Rua das Flores', number: '10', complement: 'Sala 2', district: 'Centro',
+      city: 'Joinville', state: 'SC', zip_code: '89201000'
+    }, ['Rua das Flores, 10, Sala 2', 'Centro', 'Joinville/SC · 89201-000']],
+    ['só cidade', { city: 'Joinville' }, ['Joinville']],
+    ['só CEP', { zip_code: '89201000' }, ['89201-000']],
+    ['espaços em branco somem', { street: '  ', number: '10', city: ' ', state: 'SC' }, ['10', 'SC']]
+  ] as const)('%s', (_name, fields, expected) => {
+    expect(clinicAddressLines({ ...base, ...fields })).toEqual(expected)
   })
 })
