@@ -369,6 +369,64 @@ export interface QuoteItemInput {
   discount_cents: number
 }
 
+// payments
+
+export type PaymentKind = 'payment' | 'refund'
+
+export type PaymentMethod = 'pix' | 'cash' | 'debit_card' | 'credit_card' | 'boleto' | 'bank_transfer'
+
+/** Lançamento do livro: pagamento ou estorno (`refund_of_id` e `reason` só no estorno). */
+export interface Payment {
+  id: string
+  patient_id: string
+  quote_id: string
+  kind: PaymentKind
+  method: PaymentMethod
+  /** Só no crédito. */
+  installments: number | null
+  amount_cents: number
+  /** `YYYY-MM-DD` */
+  paid_at: string
+  refund_of_id: string | null
+  reason: string | null
+  created_by: string
+  created_at: string
+}
+
+/** `data` de GET /quotes/{id}/balance. devido = total − pago + estornado. */
+export interface Balance {
+  total_cents: number
+  paid_cents: number
+  refunded_cents: number
+  due_cents: number
+}
+
+export interface QuoteBalance extends Balance {
+  quote_id: string
+  number: number
+}
+
+/** `data` de GET /patients/{id}/statement. */
+export interface Statement {
+  payments: Payment[]
+  quotes: QuoteBalance[]
+}
+
+/** Corpo de POST /payments. */
+export interface PaymentInput {
+  quote_id: string
+  method: PaymentMethod
+  installments: number | null
+  amount_cents: number
+  paid_at: string
+}
+
+/** Corpo de POST /payments/{id}/refund. */
+export interface RefundInput {
+  amount_cents: number
+  reason: string
+}
+
 // treatment plans
 
 export type PlanStatus = 'draft' | 'pending' | 'active' | 'completed' | 'closed'

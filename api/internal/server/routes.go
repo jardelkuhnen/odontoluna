@@ -22,6 +22,7 @@ import (
 	"github.com/jardelkuhnen/odontoluna/api/internal/platform/logging"
 	"github.com/jardelkuhnen/odontoluna/api/internal/procedures"
 	"github.com/jardelkuhnen/odontoluna/api/internal/quotes"
+	"github.com/jardelkuhnen/odontoluna/api/internal/reports"
 	"github.com/jardelkuhnen/odontoluna/api/internal/rooms"
 	"github.com/jardelkuhnen/odontoluna/api/internal/signup"
 	"github.com/jardelkuhnen/odontoluna/api/internal/treatmentplans"
@@ -53,6 +54,7 @@ type deps struct {
 	quotes       *quotes.Handler
 	payments     *payments.Handler
 	plans        *treatmentplans.Handler
+	reports      *reports.Handler
 }
 
 func routes(cfg config.Config, logger *slog.Logger, d deps) http.Handler {
@@ -98,6 +100,7 @@ func routes(cfg config.Config, logger *slog.Logger, d deps) http.Handler {
 			r.Get("/patients/{id}/appointments", d.appointments.ListByPatient)
 			r.Group(visitnotes.Routes(d.visitNotes))
 			r.Group(payments.Routes(d.payments))
+			r.Mount("/reports", reports.Routes(d.reports))
 		})
 	})
 	return r

@@ -163,7 +163,6 @@ function goBack() {
           </div>
         </div>
 
-        <!-- Pagamentos: preenchido pela próxima entrega. -->
         <div class="space-y-3 lg:space-y-4 min-w-0">
           <NextAppointmentCard :patient-id="patient.id" />
           <PatientNotesCard
@@ -178,14 +177,7 @@ function goBack() {
             :patient="patient"
             :archived="isArchived"
           />
-          <SectionCard
-            icon="i-lucide-wallet"
-            title="Pagamentos"
-          >
-            <p class="text-body text-muted">
-              Disponível quando os pagamentos forem liberados.
-            </p>
-          </SectionCard>
+          <PatientPaymentsCard :patient="patient" />
         </div>
       </div>
 

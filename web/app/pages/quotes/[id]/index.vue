@@ -516,6 +516,10 @@ function itemError(i: number, field: string): string | undefined {
               </div>
             </dl>
           </SectionCard>
+          <QuotePaymentsCard
+            v-if="quote.status === 'accepted'"
+            :quote="quote"
+          />
         </div>
       </div>
 
