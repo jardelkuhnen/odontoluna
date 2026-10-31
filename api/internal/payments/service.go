@@ -12,6 +12,7 @@ import (
 	"github.com/jardelkuhnen/odontoluna/api/internal/platform/br"
 	"github.com/jardelkuhnen/odontoluna/api/internal/platform/database"
 	"github.com/jardelkuhnen/odontoluna/api/internal/quotes"
+	"github.com/jardelkuhnen/odontoluna/api/internal/visitcharges"
 )
 
 type Service struct {
@@ -19,56 +20,84 @@ type Service struct {
 	repo     *Repository
 	quotes   *quotes.Service
 	patients *patients.Service
+	charges  *visitcharges.Service
 }
 
-func NewService(pool *pgxpool.Pool, repo *Repository, quotes *quotes.Service, patients *patients.Service) *Service {
-	return &Service{pool: pool, repo: repo, quotes: quotes, patients: patients}
+func NewService(pool *pgxpool.Pool, repo *Repository, quotes *quotes.Service, patients *patients.Service, charges *visitcharges.Service) *Service {
+	return &Service{pool: pool, repo: repo, quotes: quotes, patients: patients, charges: charges}
 }
 
-// Pay registra um pagamento do orçamento. Só orçamento aceito recebe, e o
-// valor não passa do saldo devedor. O orçamento fica travado durante a
-// transação: pagamentos simultâneos veem o saldo um do outro.
+// Pay registra um pagamento de um orçamento aceito ou de uma cobrança de
+// visita ativa. O valor não passa do saldo devedor. O alvo fica travado
+// durante a transação: pagamentos simultâneos veem o saldo um do outro.
 func (s *Service) Pay(ctx context.Context, clinicID, userID uuid.UUID, in Input) (Payment, error) {
+	if err := checkTarget(in.QuoteID, in.VisitChargeID); err != nil {
+		return Payment{}, err
+	}
 	installments, err := checkInstallments(in.Method, in.Installments)
 	if err != nil {
 		return Payment{}, err
 	}
 	var out Payment
 	err = database.WithTx(ctx, s.pool, func(q *db.Queries) error {
-		repo := NewRepository(q)
-		quote, err := repo.LockQuote(ctx, clinicID, in.QuoteID)
+		entry := NewEntry{
+			CreatedBy: userID, Kind: KindPayment, Method: in.Method, Installments: installments,
+			AmountCents: in.AmountCents, PaidAt: in.PaidAt, QuoteID: in.QuoteID, VisitChargeID: in.VisitChargeID,
+		}
+		due, err := s.payable(ctx, q, clinicID, &entry)
 		if err != nil {
 			return err
 		}
-		if quote.Status != quotes.StatusAccepted {
-			return ErrQuoteNotAccepted
-		}
-		paid, refunded, err := repo.Ledger(ctx, clinicID, in.QuoteID)
-		if err != nil {
+		if err := checkPayment(in.AmountCents, due); err != nil {
 			return err
 		}
-		if err := checkPayment(in.AmountCents, newBalance(quote.TotalCents, paid, refunded).DueCents); err != nil {
-			return err
-		}
-		out, err = repo.Insert(ctx, clinicID, NewEntry{
-			PatientID: quote.PatientID, QuoteID: in.QuoteID, CreatedBy: userID, Kind: KindPayment,
-			Method: in.Method, Installments: installments, AmountCents: in.AmountCents, PaidAt: in.PaidAt,
-		})
+		out, err = s.save(ctx, q, clinicID, entry)
 		return err
 	})
 	return out, err
 }
 
+// payable trava o alvo do pagamento, preenche o paciente na entrada e devolve
+// o saldo devedor.
+func (s *Service) payable(ctx context.Context, q *db.Queries, clinicID uuid.UUID, e *NewEntry) (br.Cents, error) {
+	if e.VisitChargeID != nil {
+		c, err := s.charges.Payable(ctx, q, clinicID, *e.VisitChargeID)
+		e.PatientID = c.PatientID
+		return c.DueCents, err
+	}
+	repo := NewRepository(q)
+	quote, err := repo.LockQuote(ctx, clinicID, *e.QuoteID)
+	if err != nil {
+		return 0, err
+	}
+	if quote.Status != quotes.StatusAccepted {
+		return 0, ErrQuoteNotAccepted
+	}
+	paid, refunded, err := repo.Ledger(ctx, clinicID, *e.QuoteID)
+	e.PatientID = quote.PatientID
+	return newBalance(quote.TotalCents, paid, refunded).DueCents, err
+}
+
+// save grava o lançamento e, se é de cobrança, recalcula o status dela.
+func (s *Service) save(ctx context.Context, q *db.Queries, clinicID uuid.UUID, e NewEntry) (Payment, error) {
+	p, err := NewRepository(q).Insert(ctx, clinicID, e)
+	if err != nil || e.VisitChargeID == nil {
+		return p, err
+	}
+	return p, s.charges.Settle(ctx, q, clinicID, *e.VisitChargeID)
+}
+
 // Refund estorna parte ou todo um pagamento. A soma dos estornos de um
-// pagamento não passa do valor pago; o estorno herda a forma de pagamento e
-// leva a data de hoje. Estorno não se estorna.
+// pagamento não passa do valor pago; o estorno herda o alvo (orçamento ou
+// cobrança) e a forma de pagamento, e leva a data de hoje. Estorno não se
+// estorna.
 func (s *Service) Refund(ctx context.Context, clinicID, userID, paymentID uuid.UUID, amount br.Cents, reason string, now time.Time) (Payment, error) {
 	reason, err := cleanReason(reason)
 	if err != nil {
 		return Payment{}, err
 	}
 	// Lido antes de abrir a transação (não segura conexão): registros não mudam,
-	// e só o quote_id importa para a trava.
+	// e só o alvo importa para a trava.
 	orig, err := s.repo.Get(ctx, clinicID, paymentID)
 	if err != nil {
 		return Payment{}, err
@@ -79,7 +108,12 @@ func (s *Service) Refund(ctx context.Context, clinicID, userID, paymentID uuid.U
 	var out Payment
 	err = database.WithTx(ctx, s.pool, func(q *db.Queries) error {
 		repo := NewRepository(q)
-		if _, err := repo.LockQuote(ctx, clinicID, orig.QuoteID); err != nil {
+		if orig.VisitChargeID != nil {
+			err = s.charges.Lock(ctx, q, clinicID, *orig.VisitChargeID)
+		} else {
+			_, err = repo.LockQuote(ctx, clinicID, *orig.QuoteID)
+		}
+		if err != nil {
 			return err
 		}
 		already, err := repo.RefundedOf(ctx, clinicID, orig.ID)
@@ -89,9 +123,9 @@ func (s *Service) Refund(ctx context.Context, clinicID, userID, paymentID uuid.U
 		if err := checkRefund(amount, orig.AmountCents, already); err != nil {
 			return err
 		}
-		out, err = repo.Insert(ctx, clinicID, NewEntry{
-			PatientID: orig.PatientID, QuoteID: orig.QuoteID, CreatedBy: userID, Kind: KindRefund,
-			Method: orig.Method, AmountCents: amount, PaidAt: today(now),
+		out, err = s.save(ctx, q, clinicID, NewEntry{
+			PatientID: orig.PatientID, QuoteID: orig.QuoteID, VisitChargeID: orig.VisitChargeID, CreatedBy: userID,
+			Kind: KindRefund, Method: orig.Method, AmountCents: amount, PaidAt: today(now),
 			RefundOfID: &orig.ID, Reason: &reason,
 		})
 		return err
@@ -132,5 +166,9 @@ func (s *Service) Statement(ctx context.Context, clinicID, patientID uuid.UUID) 
 	if err != nil {
 		return Statement{}, err
 	}
-	return Statement{Payments: list, Quotes: balances}, nil
+	charges, err := s.charges.ListByPatient(ctx, clinicID, patientID)
+	if err != nil {
+		return Statement{}, err
+	}
+	return Statement{Payments: list, Quotes: balances, VisitCharges: charges}, nil
 }

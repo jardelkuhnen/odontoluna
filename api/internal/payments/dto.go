@@ -6,25 +6,35 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/jardelkuhnen/odontoluna/api/internal/platform/br"
+	"github.com/jardelkuhnen/odontoluna/api/internal/visitcharges"
 )
 
 const dateLayout = "2006-01-02"
 
 type paymentRequest struct {
-	QuoteID      string `json:"quote_id" validate:"required,uuid"`
-	Method       string `json:"method" validate:"required"`
-	Installments *int32 `json:"installments"`
-	AmountCents  int64  `json:"amount_cents" validate:"gt=0,lte=100000000000"`
-	PaidAt       string `json:"paid_at" validate:"required,datetime=2006-01-02"`
+	QuoteID       *string `json:"quote_id" validate:"omitempty,uuid"`
+	VisitChargeID *string `json:"visit_charge_id" validate:"omitempty,uuid"`
+	Method        string  `json:"method" validate:"required"`
+	Installments  *int32  `json:"installments"`
+	AmountCents   int64   `json:"amount_cents" validate:"gt=0,lte=100000000000"`
+	PaidAt        string  `json:"paid_at" validate:"required,datetime=2006-01-02"`
 }
 
 // toInput supõe o request já validado.
 func (r paymentRequest) toInput() Input {
 	paidAt, _ := time.Parse(dateLayout, r.PaidAt)
 	return Input{
-		QuoteID: uuid.MustParse(r.QuoteID), Method: Method(r.Method), Installments: r.Installments,
+		QuoteID: parseID(r.QuoteID), VisitChargeID: parseID(r.VisitChargeID), Method: Method(r.Method), Installments: r.Installments,
 		AmountCents: br.Cents(r.AmountCents), PaidAt: paidAt,
 	}
+}
+
+func parseID(s *string) *uuid.UUID {
+	if s == nil {
+		return nil
+	}
+	id := uuid.MustParse(*s)
+	return &id
 }
 
 type refundRequest struct {
@@ -33,23 +43,24 @@ type refundRequest struct {
 }
 
 type paymentResponse struct {
-	ID           uuid.UUID  `json:"id"`
-	PatientID    uuid.UUID  `json:"patient_id"`
-	QuoteID      uuid.UUID  `json:"quote_id"`
-	Kind         Kind       `json:"kind"`
-	Method       Method     `json:"method"`
-	Installments *int32     `json:"installments"`
-	AmountCents  int64      `json:"amount_cents"`
-	PaidAt       string     `json:"paid_at"`
-	RefundOfID   *uuid.UUID `json:"refund_of_id"`
-	Reason       *string    `json:"reason"`
-	CreatedBy    uuid.UUID  `json:"created_by"`
-	CreatedAt    time.Time  `json:"created_at"`
+	ID            uuid.UUID  `json:"id"`
+	PatientID     uuid.UUID  `json:"patient_id"`
+	QuoteID       *uuid.UUID `json:"quote_id"`
+	VisitChargeID *uuid.UUID `json:"visit_charge_id"`
+	Kind          Kind       `json:"kind"`
+	Method        Method     `json:"method"`
+	Installments  *int32     `json:"installments"`
+	AmountCents   int64      `json:"amount_cents"`
+	PaidAt        string     `json:"paid_at"`
+	RefundOfID    *uuid.UUID `json:"refund_of_id"`
+	Reason        *string    `json:"reason"`
+	CreatedBy     uuid.UUID  `json:"created_by"`
+	CreatedAt     time.Time  `json:"created_at"`
 }
 
 func toResponse(p Payment) paymentResponse {
 	return paymentResponse{
-		ID: p.ID, PatientID: p.PatientID, QuoteID: p.QuoteID, Kind: p.Kind, Method: p.Method,
+		ID: p.ID, PatientID: p.PatientID, QuoteID: p.QuoteID, VisitChargeID: p.VisitChargeID, Kind: p.Kind, Method: p.Method,
 		Installments: p.Installments, AmountCents: int64(p.AmountCents), PaidAt: p.PaidAt.Format(dateLayout),
 		RefundOfID: p.RefundOfID, Reason: p.Reason, CreatedBy: p.CreatedBy, CreatedAt: p.CreatedAt.UTC(),
 	}
@@ -76,14 +87,16 @@ func toBalance(b Balance) balanceResponse {
 }
 
 type statementResponse struct {
-	Payments []paymentResponse      `json:"payments"`
-	Quotes   []quoteBalanceResponse `json:"quotes"`
+	Payments     []paymentResponse       `json:"payments"`
+	Quotes       []quoteBalanceResponse  `json:"quotes"`
+	VisitCharges []visitcharges.Response `json:"visit_charges"`
 }
 
 func toStatement(s Statement) statementResponse {
 	out := statementResponse{
-		Payments: make([]paymentResponse, len(s.Payments)),
-		Quotes:   make([]quoteBalanceResponse, len(s.Quotes)),
+		Payments:     make([]paymentResponse, len(s.Payments)),
+		Quotes:       make([]quoteBalanceResponse, len(s.Quotes)),
+		VisitCharges: visitcharges.ToResponses(s.VisitCharges),
 	}
 	for i, p := range s.Payments {
 		out.Payments[i] = toResponse(p)

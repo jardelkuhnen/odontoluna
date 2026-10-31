@@ -13,7 +13,7 @@ import (
 )
 
 const getPayment = `-- name: GetPayment :one
-select id, clinic_id, patient_id, quote_id, kind, method, installments, amount_cents, paid_at, refund_of_id, reason, created_by, created_at from payments
+select id, clinic_id, patient_id, quote_id, kind, method, installments, amount_cents, paid_at, refund_of_id, reason, created_by, created_at, visit_charge_id from payments
 where id = $1 and clinic_id = $2
 `
 
@@ -39,33 +39,35 @@ func (q *Queries) GetPayment(ctx context.Context, arg GetPaymentParams) (Payment
 		&i.Reason,
 		&i.CreatedBy,
 		&i.CreatedAt,
+		&i.VisitChargeID,
 	)
 	return i, err
 }
 
 const insertPayment = `-- name: InsertPayment :one
 insert into payments (
-  clinic_id, patient_id, quote_id, kind, method, installments, amount_cents,
+  clinic_id, patient_id, quote_id, visit_charge_id, kind, method, installments, amount_cents,
   paid_at, refund_of_id, reason, created_by
 ) values (
-  $1, $2, $3, $4, $5, $6, $7,
-  $8, $9, $10, $11
+  $1, $2, $3, $4, $5, $6, $7, $8,
+  $9, $10, $11, $12
 )
-returning id, clinic_id, patient_id, quote_id, kind, method, installments, amount_cents, paid_at, refund_of_id, reason, created_by, created_at
+returning id, clinic_id, patient_id, quote_id, kind, method, installments, amount_cents, paid_at, refund_of_id, reason, created_by, created_at, visit_charge_id
 `
 
 type InsertPaymentParams struct {
-	ClinicID     uuid.UUID
-	PatientID    uuid.UUID
-	QuoteID      uuid.UUID
-	Kind         string
-	Method       string
-	Installments *int32
-	AmountCents  int64
-	PaidAt       time.Time
-	RefundOfID   *uuid.UUID
-	Reason       *string
-	CreatedBy    uuid.UUID
+	ClinicID      uuid.UUID
+	PatientID     uuid.UUID
+	QuoteID       *uuid.UUID
+	VisitChargeID *uuid.UUID
+	Kind          string
+	Method        string
+	Installments  *int32
+	AmountCents   int64
+	PaidAt        time.Time
+	RefundOfID    *uuid.UUID
+	Reason        *string
+	CreatedBy     uuid.UUID
 }
 
 func (q *Queries) InsertPayment(ctx context.Context, arg InsertPaymentParams) (Payment, error) {
@@ -73,6 +75,7 @@ func (q *Queries) InsertPayment(ctx context.Context, arg InsertPaymentParams) (P
 		arg.ClinicID,
 		arg.PatientID,
 		arg.QuoteID,
+		arg.VisitChargeID,
 		arg.Kind,
 		arg.Method,
 		arg.Installments,
@@ -97,12 +100,13 @@ func (q *Queries) InsertPayment(ctx context.Context, arg InsertPaymentParams) (P
 		&i.Reason,
 		&i.CreatedBy,
 		&i.CreatedAt,
+		&i.VisitChargeID,
 	)
 	return i, err
 }
 
 const listPatientPayments = `-- name: ListPatientPayments :many
-select id, clinic_id, patient_id, quote_id, kind, method, installments, amount_cents, paid_at, refund_of_id, reason, created_by, created_at from payments
+select id, clinic_id, patient_id, quote_id, kind, method, installments, amount_cents, paid_at, refund_of_id, reason, created_by, created_at, visit_charge_id from payments
 where clinic_id = $1 and patient_id = $2
 order by paid_at desc, created_at desc, id
 `
@@ -135,6 +139,7 @@ func (q *Queries) ListPatientPayments(ctx context.Context, arg ListPatientPaymen
 			&i.Reason,
 			&i.CreatedBy,
 			&i.CreatedAt,
+			&i.VisitChargeID,
 		); err != nil {
 			return nil, err
 		}
@@ -245,7 +250,7 @@ where clinic_id = $1 and quote_id = $2
 
 type QuoteLedgerParams struct {
 	ClinicID uuid.UUID
-	QuoteID  uuid.UUID
+	QuoteID  *uuid.UUID
 }
 
 type QuoteLedgerRow struct {

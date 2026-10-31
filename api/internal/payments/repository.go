@@ -48,19 +48,20 @@ func (r *Repository) Get(ctx context.Context, clinicID, id uuid.UUID) (Payment, 
 
 // NewEntry é um lançamento a gravar.
 type NewEntry struct {
-	PatientID, QuoteID, CreatedBy uuid.UUID
-	Kind                          Kind
-	Method                        Method
-	Installments                  *int32
-	AmountCents                   br.Cents
-	PaidAt                        time.Time
-	RefundOfID                    *uuid.UUID
-	Reason                        *string
+	PatientID, CreatedBy   uuid.UUID
+	QuoteID, VisitChargeID *uuid.UUID
+	Kind                   Kind
+	Method                 Method
+	Installments           *int32
+	AmountCents            br.Cents
+	PaidAt                 time.Time
+	RefundOfID             *uuid.UUID
+	Reason                 *string
 }
 
 func (r *Repository) Insert(ctx context.Context, clinicID uuid.UUID, e NewEntry) (Payment, error) {
 	row, err := r.q.InsertPayment(ctx, db.InsertPaymentParams{
-		ClinicID: clinicID, PatientID: e.PatientID, QuoteID: e.QuoteID, Kind: string(e.Kind),
+		ClinicID: clinicID, PatientID: e.PatientID, QuoteID: e.QuoteID, VisitChargeID: e.VisitChargeID, Kind: string(e.Kind),
 		Method: string(e.Method), Installments: e.Installments, AmountCents: int64(e.AmountCents),
 		PaidAt: e.PaidAt, RefundOfID: e.RefundOfID, Reason: e.Reason, CreatedBy: e.CreatedBy,
 	})
@@ -69,7 +70,7 @@ func (r *Repository) Insert(ctx context.Context, clinicID uuid.UUID, e NewEntry)
 
 // Ledger devolve o total pago e o total estornado do orçamento.
 func (r *Repository) Ledger(ctx context.Context, clinicID, quoteID uuid.UUID) (paid, refunded br.Cents, err error) {
-	row, err := r.q.QuoteLedger(ctx, db.QuoteLedgerParams{ClinicID: clinicID, QuoteID: quoteID})
+	row, err := r.q.QuoteLedger(ctx, db.QuoteLedgerParams{ClinicID: clinicID, QuoteID: &quoteID})
 	return br.Cents(row.PaidCents), br.Cents(row.RefundedCents), err
 }
 
@@ -108,7 +109,7 @@ func (r *Repository) QuoteBalances(ctx context.Context, clinicID, patientID uuid
 
 func toModel(p db.Payment) Payment {
 	return Payment{
-		ID: p.ID, ClinicID: p.ClinicID, PatientID: p.PatientID, QuoteID: p.QuoteID,
+		ID: p.ID, ClinicID: p.ClinicID, PatientID: p.PatientID, QuoteID: p.QuoteID, VisitChargeID: p.VisitChargeID,
 		Kind: Kind(p.Kind), Method: Method(p.Method), Installments: p.Installments,
 		AmountCents: br.Cents(p.AmountCents), PaidAt: p.PaidAt, RefundOfID: p.RefundOfID,
 		Reason: p.Reason, CreatedBy: p.CreatedBy, CreatedAt: p.CreatedAt,

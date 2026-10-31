@@ -18,6 +18,7 @@ import (
 	"github.com/jardelkuhnen/odontoluna/api/internal/rooms"
 	"github.com/jardelkuhnen/odontoluna/api/internal/treatmentplans"
 	"github.com/jardelkuhnen/odontoluna/api/internal/users"
+	"github.com/jardelkuhnen/odontoluna/api/internal/visitcharges"
 )
 
 const (
@@ -26,15 +27,16 @@ const (
 	draftPatient = 5
 	// maintenanceVisits é quantas manutenções do plano ortodôntico já foram feitas.
 	maintenanceVisits = 6
-	// adjustmentInDays é quando o reajuste da manutenção passa a valer.
-	adjustmentInDays = 60
+	// adjustmentDaysAgo é quando o reajuste da manutenção passou a valer: entre
+	// a 5ª e a 6ª visita, então só a última é cobrada a R$ 220,00.
+	adjustmentDaysAgo = 45
 )
 
 // demoAdjustment é o reajuste de R$ 200,00 para R$ 220,00 da manutenção.
 const demoAdjustment br.Cents = 220 * 100
 
 // seedPlans grava dois planos demo: um de ortodontia ativo (orçamento aceito,
-// reajuste lançado e 6 manutenções feitas) e um plano simples em rascunho.
+// reajuste lançado e 6 manutenções feitas, cada uma com sua cobrança) e um plano simples em rascunho.
 // Usa o pool, não a transação do seed: os services abrem a sua, então
 // pacientes, catálogo e consultas já precisam estar gravados. Se a clínica já
 // tem planos, não faz nada.
@@ -46,8 +48,10 @@ func seedPlans(ctx context.Context, pool *pgxpool.Pool, clinicID uuid.UUID, now 
 	roomsSvc := rooms.NewService(rooms.NewRepository(q))
 	apptSvc := appointments.NewService(pool, appointments.NewRepository(q), patientsSvc, roomsSvc, usersSvc, proceduresSvc)
 	quotesSvc := quotes.NewService(pool, quotes.NewRepository(q), patientsSvc, proceduresSvc, usersSvc)
-	plansSvc := treatmentplans.NewService(pool, treatmentplans.NewRepository(q), patientsSvc, proceduresSvc, usersSvc, quotesSvc, apptSvc)
+	chargesSvc := visitcharges.NewService(pool, visitcharges.NewRepository(q), patientsSvc)
+	plansSvc := treatmentplans.NewService(pool, treatmentplans.NewRepository(q), patientsSvc, proceduresSvc, usersSvc, quotesSvc, apptSvc, chargesSvc)
 	quotesSvc.OnPlanQuote(plansSvc.QuoteDecided)
+	apptSvc.OnStatus(plansSvc.AppointmentStatusChanged)
 
 	have, _, err := plansSvc.List(ctx, clinicID, treatmentplans.ListFilter{Page: httpx.Pagination{Page: 1, PageSize: 1}})
 	if err != nil {
@@ -96,10 +100,13 @@ func seedPlans(ctx context.Context, pool *pgxpool.Pool, clinicID uuid.UUID, now 
 	if err != nil {
 		return err
 	}
+	// O preço inicial da manutenção vale desde a criação do plano, que precisa
+	// ser anterior à primeira visita para ela ter preço vigente.
+	planStart := now.AddDate(0, 0, -30*(maintenanceVisits+1))
 	notes := "Aparelho fixo estético; manutenção cobrada a cada visita."
 	plan, err := plansSvc.Create(ctx, clinicID, dentist.ID, treatmentplans.Data{
 		PatientID: patientID, DentistID: dentist.ID, Title: "Aparelho fixo estético", Kind: treatmentplans.KindOrthodontics, Notes: &notes,
-	}, []treatmentplans.ItemData{docs, install, removal, {ProcedureID: reviewID, Type: treatmentplans.ItemMaintenance, IntervalDays: 30}}, now)
+	}, []treatmentplans.ItemData{docs, install, removal, {ProcedureID: reviewID, Type: treatmentplans.ItemMaintenance, IntervalDays: 30}}, planStart)
 	if err != nil {
 		return fmt.Errorf("create ortho plan: %w", err)
 	}
@@ -116,8 +123,8 @@ func seedPlans(ctx context.Context, pool *pgxpool.Pool, clinicID uuid.UUID, now 
 		}
 	}
 	maintenance := plan.Items[3].ID
-	starts := validUntil(now, adjustmentInDays)
-	if _, err := plansSvc.AddPrice(ctx, clinicID, dentist.ID, plan.ID, maintenance, demoAdjustment, starts, now); err != nil {
+	adjustedAt := now.AddDate(0, 0, -adjustmentDaysAgo)
+	if _, err := plansSvc.AddPrice(ctx, clinicID, dentist.ID, plan.ID, maintenance, demoAdjustment, validUntil(adjustedAt, 0), adjustedAt); err != nil {
 		return fmt.Errorf("adjust maintenance price: %w", err)
 	}
 	// Seis visitas mensais já feitas, uma consulta concluída em cada.

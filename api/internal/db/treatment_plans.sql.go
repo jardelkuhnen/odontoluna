@@ -354,6 +354,56 @@ func (q *Queries) InsertPlanSession(ctx context.Context, arg InsertPlanSessionPa
 	return i, err
 }
 
+const listMaintenanceSessionsOfAppointment = `-- name: ListMaintenanceSessionsOfAppointment :many
+select s.id, s.item_id, s.appointment_id, s.performed_by, s.performed_at, it.plan_id
+from treatment_plan_sessions s
+join treatment_plan_items it on it.id = s.item_id and it.clinic_id = s.clinic_id
+where s.clinic_id = $1 and s.appointment_id = $2 and it.item_type = 'maintenance'
+order by s.created_at, s.id
+`
+
+type ListMaintenanceSessionsOfAppointmentParams struct {
+	ClinicID      uuid.UUID
+	AppointmentID uuid.UUID
+}
+
+type ListMaintenanceSessionsOfAppointmentRow struct {
+	ID            uuid.UUID
+	ItemID        uuid.UUID
+	AppointmentID uuid.UUID
+	PerformedBy   uuid.UUID
+	PerformedAt   time.Time
+	PlanID        uuid.UUID
+}
+
+// Sessões de manutenção registradas na consulta, com o plano de cada uma.
+func (q *Queries) ListMaintenanceSessionsOfAppointment(ctx context.Context, arg ListMaintenanceSessionsOfAppointmentParams) ([]ListMaintenanceSessionsOfAppointmentRow, error) {
+	rows, err := q.db.Query(ctx, listMaintenanceSessionsOfAppointment, arg.ClinicID, arg.AppointmentID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListMaintenanceSessionsOfAppointmentRow
+	for rows.Next() {
+		var i ListMaintenanceSessionsOfAppointmentRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.ItemID,
+			&i.AppointmentID,
+			&i.PerformedBy,
+			&i.PerformedAt,
+			&i.PlanID,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listPlanItems = `-- name: ListPlanItems :many
 select id, clinic_id, plan_id, procedure_id, dentist_id, item_type, description, tooth, position, status, sessions, unit_price_cents, discount_cents, total_cents, interval_days from treatment_plan_items
 where clinic_id = $1 and plan_id = $2

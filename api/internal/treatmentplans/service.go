@@ -19,6 +19,7 @@ import (
 	"github.com/jardelkuhnen/odontoluna/api/internal/procedures"
 	"github.com/jardelkuhnen/odontoluna/api/internal/quotes"
 	"github.com/jardelkuhnen/odontoluna/api/internal/users"
+	"github.com/jardelkuhnen/odontoluna/api/internal/visitcharges"
 )
 
 type Service struct {
@@ -29,10 +30,11 @@ type Service struct {
 	users      *users.Service
 	quotes     *quotes.Service
 	appts      *appointments.Service
+	charges    *visitcharges.Service
 }
 
-func NewService(pool *pgxpool.Pool, repo *Repository, patients *patients.Service, procedures *procedures.Service, users *users.Service, quotes *quotes.Service, appts *appointments.Service) *Service {
-	return &Service{pool: pool, repo: repo, patients: patients, procedures: procedures, users: users, quotes: quotes, appts: appts}
+func NewService(pool *pgxpool.Pool, repo *Repository, patients *patients.Service, procedures *procedures.Service, users *users.Service, quotes *quotes.Service, appts *appointments.Service, charges *visitcharges.Service) *Service {
+	return &Service{pool: pool, repo: repo, patients: patients, procedures: procedures, users: users, quotes: quotes, appts: appts, charges: charges}
 }
 
 // List devolve a página de planos (sem itens) e o total.
@@ -430,6 +432,13 @@ func (s *Service) RegisterSession(ctx context.Context, clinicID, userID, planID,
 		if out, err = repo.InsertSession(ctx, clinicID, Session{ItemID: itemID, AppointmentID: appointmentID, PerformedBy: userID, PerformedAt: now}); err != nil {
 			return err
 		}
+		// Consulta já concluída: a cobrança da manutenção nasce na hora (em
+		// atendimento, nasce quando a consulta for concluída).
+		if it.Type == ItemMaintenance && appt.Status == appointments.StatusCompleted {
+			if err := s.chargeSession(ctx, q, repo, clinicID, cur, out, now); err != nil {
+				return err
+			}
+		}
 		// A consulta e a sessão não divergem: a linha do que foi feito nasce na mesma transação.
 		if err := s.appts.RecordSessionProcedure(ctx, q, clinicID, userID, appointmentID, it.ProcedureID, itemID); err != nil {
 			return err
@@ -454,6 +463,10 @@ func (s *Service) UndoSession(ctx context.Context, clinicID, planID, sessionID u
 		if cur.Status != StatusActive {
 			return ErrNotActive
 		}
+		// Sessão paga não se desfaz: o pagamento é estornado antes (409).
+		if err := s.charges.CancelBySession(ctx, q, clinicID, sessionID, "Sessão desfeita"); err != nil {
+			return err
+		}
 		sess, err := repo.DeleteSession(ctx, clinicID, planID, sessionID)
 		if err != nil {
 			return err
@@ -463,6 +476,46 @@ func (s *Service) UndoSession(ctx context.Context, clinicID, planID, sessionID u
 		}
 		return repo.SetItemDone(ctx, clinicID, sess.ItemID, false)
 	})
+}
+
+// AppointmentStatusChanged é o appointments.StatusHook: ao concluir a
+// consulta, gera a cobrança de cada sessão de manutenção registrada nela, com
+// o preço vigente hoje. Roda na transação da mudança de status.
+func (s *Service) AppointmentStatusChanged(ctx context.Context, q *db.Queries, clinicID uuid.UUID, appt appointments.Appointment, to appointments.Status, now time.Time) error {
+	if to != appointments.StatusCompleted {
+		return nil
+	}
+	repo := NewRepository(q)
+	sessions, err := repo.MaintenanceSessions(ctx, clinicID, appt.ID)
+	if err != nil {
+		return err
+	}
+	for _, ms := range sessions {
+		if err := s.chargeSession(ctx, q, repo, clinicID, Plan{ID: ms.PlanID, PatientID: appt.PatientID}, ms.Session, now); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// chargeSession gera a cobrança da sessão de manutenção pelo preço vigente em
+// today(now); o valor fica congelado na cobrança.
+func (s *Service) chargeSession(ctx context.Context, q *db.Queries, repo *Repository, clinicID uuid.UUID, plan Plan, sess Session, now time.Time) error {
+	day := today(now)
+	items, err := repo.Items(ctx, clinicID, plan.ID, day)
+	if err != nil {
+		return err
+	}
+	for _, it := range items {
+		if it.ID != sess.ItemID {
+			continue
+		}
+		return s.charges.Create(ctx, q, clinicID, visitcharges.NewCharge{
+			PatientID: plan.PatientID, PlanID: plan.ID, ItemID: it.ID, SessionID: sess.ID,
+			AppointmentID: sess.AppointmentID, AmountCents: it.CurrentPriceCents, ChargeDate: day,
+		})
+	}
+	return ErrItemNotFound
 }
 
 // Sessions devolve as sessões do plano, opcionalmente só as de uma consulta.
