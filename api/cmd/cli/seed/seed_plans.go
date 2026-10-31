@@ -10,6 +10,7 @@ import (
 
 	"github.com/jardelkuhnen/odontoluna/api/internal/appointments"
 	"github.com/jardelkuhnen/odontoluna/api/internal/db"
+	"github.com/jardelkuhnen/odontoluna/api/internal/inventory"
 	"github.com/jardelkuhnen/odontoluna/api/internal/patients"
 	"github.com/jardelkuhnen/odontoluna/api/internal/platform/br"
 	"github.com/jardelkuhnen/odontoluna/api/internal/platform/httpx"
@@ -46,7 +47,8 @@ func seedPlans(ctx context.Context, pool *pgxpool.Pool, clinicID uuid.UUID, now 
 	proceduresSvc := procedures.NewService(pool, procedures.NewRepository(q))
 	usersSvc := users.NewService(pool, users.NewRepository(q))
 	roomsSvc := rooms.NewService(rooms.NewRepository(q))
-	apptSvc := appointments.NewService(pool, appointments.NewRepository(q), patientsSvc, roomsSvc, usersSvc, proceduresSvc)
+	invSvc := inventory.NewService(pool, inventory.NewRepository(q), proceduresSvc)
+	apptSvc := appointments.NewService(pool, appointments.NewRepository(q), patientsSvc, roomsSvc, usersSvc, proceduresSvc, invSvc)
 	quotesSvc := quotes.NewService(pool, quotes.NewRepository(q), patientsSvc, proceduresSvc, usersSvc)
 	chargesSvc := visitcharges.NewService(pool, visitcharges.NewRepository(q), patientsSvc)
 	plansSvc := treatmentplans.NewService(pool, treatmentplans.NewRepository(q), patientsSvc, proceduresSvc, usersSvc, quotesSvc, apptSvc, chargesSvc)
@@ -137,13 +139,18 @@ func seedPlans(ctx context.Context, pool *pgxpool.Pool, clinicID uuid.UUID, now 
 		if err != nil {
 			return fmt.Errorf("create maintenance appointment: %w", err)
 		}
-		for _, s := range statusPath(appointments.StatusCompleted) {
-			if _, err := apptSvc.SetStatus(ctx, clinicID, appt.ID, s, nil); err != nil {
+		// A sessão entra com a consulta em atendimento; concluir dá a baixa da ficha técnica.
+		path := statusPath(appointments.StatusCompleted)
+		for _, s := range path[:len(path)-1] {
+			if _, err := apptSvc.SetStatus(ctx, clinicID, dentist.ID, appt.ID, s, nil, nil); err != nil {
 				return fmt.Errorf("set %s on maintenance appointment: %w", s, err)
 			}
 		}
 		if _, err := plansSvc.RegisterSession(ctx, clinicID, dentist.ID, plan.ID, maintenance, appt.ID, start); err != nil {
 			return fmt.Errorf("register maintenance session: %w", err)
+		}
+		if _, err := apptSvc.SetStatus(ctx, clinicID, dentist.ID, appt.ID, appointments.StatusCompleted, nil, nil); err != nil {
+			return fmt.Errorf("complete maintenance appointment: %w", err)
 		}
 	}
 

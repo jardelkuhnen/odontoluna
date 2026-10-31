@@ -12,6 +12,7 @@ import (
 
 	"github.com/jardelkuhnen/odontoluna/api/internal/appointments"
 	"github.com/jardelkuhnen/odontoluna/api/internal/db"
+	"github.com/jardelkuhnen/odontoluna/api/internal/inventory"
 	"github.com/jardelkuhnen/odontoluna/api/internal/patients"
 	"github.com/jardelkuhnen/odontoluna/api/internal/platform/testutil"
 	"github.com/jardelkuhnen/odontoluna/api/internal/procedures"
@@ -29,8 +30,9 @@ func TestStaleStatusIsRejected(t *testing.T) {
 	patientsSvc := patients.NewService(patients.NewRepository(q))
 	roomsSvc := rooms.NewService(rooms.NewRepository(q))
 	repo := appointments.NewRepository(q)
+	proceduresSvc := procedures.NewService(env.Pool, procedures.NewRepository(q))
 	svc := appointments.NewService(env.Pool, repo, patientsSvc, roomsSvc, users.NewService(env.Pool, users.NewRepository(q)),
-		procedures.NewService(env.Pool, procedures.NewRepository(q)))
+		proceduresSvc, inventory.NewService(env.Pool, inventory.NewRepository(q), proceduresSvc))
 
 	clinicID := env.A.Clinic.ID
 	p, err := patientsSvc.Create(ctx, clinicID, patients.Data{FullName: "Ana"})
@@ -43,7 +45,7 @@ func TestStaleStatusIsRejected(t *testing.T) {
 	require.NoError(t, err)
 
 	// Outra requisição confirmou a consulta depois da leitura (scheduled).
-	_, err = svc.SetStatus(ctx, clinicID, a.ID, appointments.StatusConfirmed, nil)
+	_, err = svc.SetStatus(ctx, clinicID, env.A.Dentist.ID, a.ID, appointments.StatusConfirmed, nil, nil)
 	require.NoError(t, err)
 
 	err = repo.SetStatus(ctx, clinicID, a.ID, appointments.StatusScheduled, appointments.StatusCancelled, nil)

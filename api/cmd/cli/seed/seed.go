@@ -33,7 +33,14 @@ func Demo(ctx context.Context, pool *pgxpool.Pool) (uuid.UUID, error) {
 	if err != nil {
 		return clinicID, err
 	}
-	// Fora da transação: o service de orçamentos abre a sua.
+	// Fora da transação: os services abrem a sua. O estoque vem antes das
+	// conclusões, que dão a baixa.
+	if err = seedInventory(ctx, pool, clinicID); err != nil {
+		return clinicID, err
+	}
+	if err = completeFinishedAppointments(ctx, pool, clinicID, time.Now()); err != nil {
+		return clinicID, err
+	}
 	if err = seedQuotes(ctx, pool, clinicID, time.Now()); err != nil {
 		return clinicID, err
 	}
@@ -43,5 +50,8 @@ func Demo(ctx context.Context, pool *pgxpool.Pool) (uuid.UUID, error) {
 	if err = seedPlans(ctx, pool, clinicID, time.Now()); err != nil {
 		return clinicID, err
 	}
-	return clinicID, seedVisitPayments(ctx, pool, clinicID, time.Now())
+	if err = seedVisitPayments(ctx, pool, clinicID, time.Now()); err != nil {
+		return clinicID, err
+	}
+	return clinicID, seedStockCount(ctx, pool, clinicID)
 }

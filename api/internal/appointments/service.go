@@ -10,6 +10,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/jardelkuhnen/odontoluna/api/internal/db"
+	"github.com/jardelkuhnen/odontoluna/api/internal/inventory"
 	"github.com/jardelkuhnen/odontoluna/api/internal/patients"
 	"github.com/jardelkuhnen/odontoluna/api/internal/platform/database"
 	"github.com/jardelkuhnen/odontoluna/api/internal/platform/httpx"
@@ -25,12 +26,13 @@ type Service struct {
 	rooms      *rooms.Service
 	users      *users.Service
 	procedures *procedures.Service
+	inventory  *inventory.Service
 	now        func() time.Time
 	statusHook StatusHook
 }
 
-func NewService(pool *pgxpool.Pool, repo *Repository, patients *patients.Service, rooms *rooms.Service, users *users.Service, procedures *procedures.Service) *Service {
-	return &Service{pool: pool, repo: repo, patients: patients, rooms: rooms, users: users, procedures: procedures, now: time.Now}
+func NewService(pool *pgxpool.Pool, repo *Repository, patients *patients.Service, rooms *rooms.Service, users *users.Service, procedures *procedures.Service, inventory *inventory.Service) *Service {
+	return &Service{pool: pool, repo: repo, patients: patients, rooms: rooms, users: users, procedures: procedures, inventory: inventory, now: time.Now}
 }
 
 // List devolve as consultas do período, de todos os status.
@@ -105,10 +107,16 @@ func (s *Service) Update(ctx context.Context, clinicID, id uuid.UUID, sch Schedu
 }
 
 // SetStatus muda o status conforme as transições permitidas. reason é o
-// motivo do cancelamento e só é aceito nele.
-func (s *Service) SetStatus(ctx context.Context, clinicID, id uuid.UUID, to Status, reason *string) (Appointment, error) {
+// motivo do cancelamento e só é aceito nele. Concluir a consulta dá baixa no
+// estoque na mesma transação: materials nil usa a ficha técnica dos
+// procedimentos feitos; materials preenchido (mesmo vazio) a substitui, e só
+// é aceito na conclusão. Consulta cancelada ou com falta não dá baixa.
+func (s *Service) SetStatus(ctx context.Context, clinicID, userID, id uuid.UUID, to Status, reason *string, materials []inventory.Usage) (Appointment, error) {
 	reason, err := cancellationReason(to, reason)
 	if err != nil {
+		return Appointment{}, err
+	}
+	if err := materialsError(to, materials); err != nil {
 		return Appointment{}, err
 	}
 	cur, err := s.repo.Get(ctx, clinicID, id)
@@ -118,7 +126,7 @@ func (s *Service) SetStatus(ctx context.Context, clinicID, id uuid.UUID, to Stat
 	if !cur.Status.CanTransitionTo(to) {
 		return Appointment{}, ErrInvalidTransition
 	}
-	if err := s.applyStatus(ctx, clinicID, cur, to, reason); err != nil {
+	if err := s.applyStatus(ctx, clinicID, userID, cur, to, reason, materials); err != nil {
 		return Appointment{}, err
 	}
 	return s.repo.Get(ctx, clinicID, id)
@@ -132,18 +140,59 @@ type StatusHook func(ctx context.Context, q *db.Queries, clinicID uuid.UUID, app
 // OnStatus registra o StatusHook; chamado uma vez na montagem do servidor.
 func (s *Service) OnStatus(h StatusHook) { s.statusHook = h }
 
-// applyStatus grava o novo status; com hook registrado, os dois acontecem na
+// applyStatus grava o novo status. Concluir dá a baixa de estoque e reabrir
+// (de concluída) a estorna; com hook registrado, ele roda também. Tudo na
 // mesma transação.
-func (s *Service) applyStatus(ctx context.Context, clinicID uuid.UUID, cur Appointment, to Status, reason *string) error {
-	if s.statusHook == nil {
+func (s *Service) applyStatus(ctx context.Context, clinicID, userID uuid.UUID, cur Appointment, to Status, reason *string, materials []inventory.Usage) error {
+	if s.statusHook == nil && to != StatusCompleted && cur.Status != StatusCompleted {
 		return s.repo.SetStatus(ctx, clinicID, cur.ID, cur.Status, to, reason)
 	}
 	return database.WithTx(ctx, s.pool, func(q *db.Queries) error {
 		if err := NewRepository(q).SetStatus(ctx, clinicID, cur.ID, cur.Status, to, reason); err != nil {
 			return err
 		}
+		switch {
+		case to == StatusCompleted:
+			if err := s.inventory.RecordConsumption(ctx, q, clinicID, userID, cur.ID, materials); err != nil {
+				return err
+			}
+		case cur.Status == StatusCompleted:
+			if err := s.inventory.ReverseConsumption(ctx, q, clinicID, userID, cur.ID); err != nil {
+				return err
+			}
+		}
+		if s.statusHook == nil {
+			return nil
+		}
 		return s.statusHook(ctx, q, clinicID, cur, to, s.now())
 	})
+}
+
+// Reopen volta a consulta concluída para em atendimento, estorna a baixa de
+// estoque e cancela as cobranças de visita ainda não pagas (o StatusHook;
+// com pagamento, 409), na mesma transação. Concluir de novo dá uma baixa e
+// uma cobrança novas.
+func (s *Service) Reopen(ctx context.Context, clinicID, userID, id uuid.UUID) (Appointment, error) {
+	cur, err := s.repo.Get(ctx, clinicID, id)
+	if err != nil {
+		return Appointment{}, err
+	}
+	if cur.Status != StatusCompleted {
+		return Appointment{}, ErrNotCompleted
+	}
+	if err := s.applyStatus(ctx, clinicID, userID, cur, StatusInTreatment, nil, nil); err != nil {
+		return Appointment{}, err
+	}
+	return s.repo.Get(ctx, clinicID, id)
+}
+
+// ExpectedMaterials é a baixa que a ficha técnica prevê para a consulta,
+// para o modal de conclusão.
+func (s *Service) ExpectedMaterials(ctx context.Context, clinicID, id uuid.UUID) ([]inventory.Usage, error) {
+	if _, err := s.repo.Get(ctx, clinicID, id); err != nil {
+		return nil, err
+	}
+	return s.inventory.ExpectedConsumption(ctx, clinicID, id)
 }
 
 // conflict busca a consulta que impediu a gravação de sch.

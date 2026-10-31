@@ -26,19 +26,20 @@ func (r proceduresRequest) toEntries() []ProcedureEntry {
 }
 
 type procedureResponse struct {
-	ID          uuid.UUID  `json:"id"`
-	ProcedureID uuid.UUID  `json:"procedure_id"`
-	PlanItemID  *uuid.UUID `json:"plan_item_id"`
-	Quantity    float64    `json:"quantity"`
-	CreatedBy   uuid.UUID  `json:"created_by"`
-	CreatedAt   time.Time  `json:"created_at"`
+	ID            uuid.UUID  `json:"id"`
+	ProcedureID   uuid.UUID  `json:"procedure_id"`
+	ProcedureName string     `json:"procedure_name"`
+	PlanItemID    *uuid.UUID `json:"plan_item_id"`
+	Quantity      float64    `json:"quantity"`
+	CreatedBy     uuid.UUID  `json:"created_by"`
+	CreatedAt     time.Time  `json:"created_at"`
 }
 
 func toProcedureResponses(ps []PerformedProcedure) []procedureResponse {
 	out := make([]procedureResponse, len(ps))
 	for i, p := range ps {
 		out[i] = procedureResponse{
-			ID: p.ID, ProcedureID: p.ProcedureID, PlanItemID: p.PlanItemID, Quantity: p.Quantity,
+			ID: p.ID, ProcedureID: p.ProcedureID, ProcedureName: p.ProcedureName, PlanItemID: p.PlanItemID, Quantity: p.Quantity,
 			CreatedBy: p.CreatedBy, CreatedAt: p.CreatedAt.UTC(),
 		}
 	}

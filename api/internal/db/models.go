@@ -88,6 +88,30 @@ type ClinicHour struct {
 	UpdatedAt time.Time
 }
 
+type Material struct {
+	ID        uuid.UUID
+	ClinicID  uuid.UUID
+	Name      string
+	Unit      string
+	MinStock  pgtype.Numeric
+	Active    bool
+	CreatedAt time.Time
+	UpdatedAt time.Time
+}
+
+type MaterialBalance struct {
+	ID        uuid.UUID
+	ClinicID  uuid.UUID
+	Name      string
+	Unit      string
+	MinStock  pgtype.Numeric
+	Active    bool
+	CreatedAt time.Time
+	UpdatedAt time.Time
+	Balance   pgtype.Numeric
+	BelowMin  *bool
+}
+
 type Patient struct {
 	ID         uuid.UUID
 	ClinicID   uuid.UUID
@@ -151,6 +175,13 @@ type ProcedureCategory struct {
 	ArchivedAt *time.Time
 	CreatedAt  time.Time
 	UpdatedAt  time.Time
+}
+
+type ProcedureMaterial struct {
+	ClinicID    uuid.UUID
+	ProcedureID uuid.UUID
+	MaterialID  uuid.UUID
+	Quantity    pgtype.Numeric
 }
 
 type Quote struct {
@@ -229,6 +260,19 @@ type Room struct {
 	ArchivedAt *time.Time
 	CreatedAt  time.Time
 	UpdatedAt  time.Time
+}
+
+type StockMovement struct {
+	ID            uuid.UUID
+	ClinicID      uuid.UUID
+	MaterialID    uuid.UUID
+	Kind          string
+	Quantity      pgtype.Numeric
+	UnitCostCents *int64
+	Reason        *string
+	AppointmentID *uuid.UUID
+	CreatedBy     uuid.UUID
+	CreatedAt     time.Time
 }
 
 type TreatmentPlan struct {

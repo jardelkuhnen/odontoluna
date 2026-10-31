@@ -9,6 +9,7 @@ import (
 	"github.com/go-chi/chi/v5"
 	"github.com/google/uuid"
 
+	"github.com/jardelkuhnen/odontoluna/api/internal/inventory"
 	"github.com/jardelkuhnen/odontoluna/api/internal/patients"
 	"github.com/jardelkuhnen/odontoluna/api/internal/platform/auth"
 	"github.com/jardelkuhnen/odontoluna/api/internal/platform/httpx"
@@ -123,12 +124,42 @@ func (h *Handler) SetStatus(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	ctx := r.Context()
-	a, err := h.svc.SetStatus(ctx, auth.ClinicID(ctx), id, Status(req.Status), req.Reason)
+	a, err := h.svc.SetStatus(ctx, auth.ClinicID(ctx), auth.UserID(ctx), id, Status(req.Status), req.Reason, req.toUsages())
 	if err != nil {
 		httpx.WriteError(w, err)
 		return
 	}
 	httpx.WriteJSON(w, http.StatusOK, toResponse(a))
+}
+
+// Reopen atende POST /appointments/{id}/reopen.
+func (h *Handler) Reopen(w http.ResponseWriter, r *http.Request) {
+	id, ok := appointmentID(w, r)
+	if !ok {
+		return
+	}
+	ctx := r.Context()
+	a, err := h.svc.Reopen(ctx, auth.ClinicID(ctx), auth.UserID(ctx), id)
+	if err != nil {
+		httpx.WriteError(w, err)
+		return
+	}
+	httpx.WriteJSON(w, http.StatusOK, toResponse(a))
+}
+
+// ExpectedMaterials atende GET /appointments/{id}/materials.
+func (h *Handler) ExpectedMaterials(w http.ResponseWriter, r *http.Request) {
+	id, ok := appointmentID(w, r)
+	if !ok {
+		return
+	}
+	ctx := r.Context()
+	us, err := h.svc.ExpectedMaterials(ctx, auth.ClinicID(ctx), id)
+	if err != nil {
+		httpx.WriteError(w, err)
+		return
+	}
+	httpx.WriteJSON(w, http.StatusOK, inventory.ToUsageResponses(us))
 }
 
 // writeError escreve o conflito de horário com a consulta conflitante; os

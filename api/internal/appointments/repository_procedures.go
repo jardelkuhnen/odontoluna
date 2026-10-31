@@ -16,7 +16,7 @@ func (r *Repository) Procedures(ctx context.Context, clinicID, appointmentID uui
 	out := make([]PerformedProcedure, len(rows))
 	for i, row := range rows {
 		out[i] = PerformedProcedure{
-			ID: row.ID, ProcedureID: row.ProcedureID, PlanItemID: row.PlanItemID,
+			ID: row.ID, ProcedureID: row.ProcedureID, ProcedureName: row.ProcedureName, PlanItemID: row.PlanItemID,
 			Quantity: row.Quantity, CreatedBy: row.CreatedBy, CreatedAt: row.CreatedAt,
 		}
 	}

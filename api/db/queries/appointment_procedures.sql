@@ -1,8 +1,10 @@
 -- name: ListAppointmentProcedures :many
-select id, clinic_id, appointment_id, procedure_id, plan_item_id, quantity::float8 as quantity, created_by, created_at
-from appointment_procedures
-where clinic_id = @clinic_id and appointment_id = @appointment_id
-order by created_at, id;
+select ap.id, ap.clinic_id, ap.appointment_id, ap.procedure_id, p.name as procedure_name, ap.plan_item_id,
+  ap.quantity::float8 as quantity, ap.created_by, ap.created_at
+from appointment_procedures ap
+join procedures p on p.id = ap.procedure_id
+where ap.clinic_id = @clinic_id and ap.appointment_id = @appointment_id
+order by ap.created_at, ap.id;
 
 -- name: InsertAppointmentProcedure :exec
 insert into appointment_procedures (clinic_id, appointment_id, procedure_id, plan_item_id, quantity, created_by)
