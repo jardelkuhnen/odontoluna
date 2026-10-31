@@ -40,7 +40,7 @@ const demoAdjustment br.Cents = 220 * 100
 // reajuste lançado e 6 manutenções feitas, cada uma com sua cobrança) e um plano simples em rascunho.
 // Usa o pool, não a transação do seed: os services abrem a sua, então
 // pacientes, catálogo e consultas já precisam estar gravados. Se a clínica já
-// tem planos, não faz nada.
+// tem planos, só completa o que faltar (backfillVisitCharges).
 func seedPlans(ctx context.Context, pool *pgxpool.Pool, clinicID uuid.UUID, now time.Time) error {
 	q := db.New(pool)
 	patientsSvc := patients.NewService(patients.NewRepository(q))
@@ -60,7 +60,9 @@ func seedPlans(ctx context.Context, pool *pgxpool.Pool, clinicID uuid.UUID, now 
 		return fmt.Errorf("list plans: %w", err)
 	}
 	if len(have) > 0 {
-		return nil
+		// Banco semeado por versão anterior: os planos já existem, mas as
+		// cobranças de visita (JBK-77) podem não ter nascido.
+		return backfillVisitCharges(ctx, q, clinicID, patientsSvc, plansSvc, chargesSvc)
 	}
 	dentist, err := q.GetUserByEmail(ctx, demoUsers[1].email)
 	if err != nil {
