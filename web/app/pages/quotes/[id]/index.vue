@@ -227,11 +227,17 @@ function itemError(i: number, field: string): string | undefined {
             {{ quote.patient_name }}
           </NuxtLink>
         </template>
-        <template
-          v-if="actions.length || isEditable"
-          #actions
-        >
+        <template #actions>
           <div class="flex flex-wrap gap-2">
+            <UButton
+              color="neutral"
+              variant="outline"
+              icon="i-lucide-printer"
+              :to="`/quotes/${quote.id}/print`"
+              data-testid="print-quote"
+            >
+              Imprimir
+            </UButton>
             <UButton
               v-if="isEditable"
               color="neutral"

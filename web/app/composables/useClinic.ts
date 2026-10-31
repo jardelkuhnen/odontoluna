@@ -34,6 +34,21 @@ export function formatDocument(type: DocumentType, value: string | null | undefi
   return type === 'cnpj' ? formatCNPJ(value) : formatCPF(value)
 }
 
+/**
+ * Endereço em linhas para exibição (impressos): "Rua, nº, complemento",
+ * "Bairro", "Cidade/UF · CEP". Partes em branco somem; sem nada, lista vazia.
+ */
+export function clinicAddressLines(c: ClinicProfile): string[] {
+  const join = (parts: (string | null)[], sep: string) =>
+    parts.map(p => p?.trim() ?? '').filter(Boolean).join(sep)
+  const cityState = join([c.city, c.state], '/')
+  return [
+    join([c.street, c.number, c.complement], ', '),
+    join([c.district], ''),
+    join([cityState, c.zip_code ? formatCEP(c.zip_code) : null], ' · ')
+  ].filter(Boolean)
+}
+
 // --- Formulário ---------------------------------------------------------
 
 /** Estado do formulário: tudo texto, exceto o tipo de documento. */
