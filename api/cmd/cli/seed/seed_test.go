@@ -55,6 +55,17 @@ func TestDemoIdempotentAndLogin(t *testing.T) {
 	assert.Equal(t, 11, hourCount)
 	assert.Equal(t, 2, roomCount)
 
+	// Orçamentos: todos os estados, totais coerentes com os itens.
+	var quoteCount, quoteStatuses, badTotals, itemless int
+	require.NoError(t, pool.QueryRow(ctx, "select count(*), count(distinct status) from quotes where clinic_id = $1", first).Scan(&quoteCount, &quoteStatuses))
+	require.NoError(t, pool.QueryRow(ctx, `select count(*) from quotes q where q.clinic_id = $1
+		and q.total_cents <> (select coalesce(sum(total_cents), 0) from quote_items where quote_id = q.id) - q.discount_cents`, first).Scan(&badTotals))
+	require.NoError(t, pool.QueryRow(ctx, "select count(*) from quotes q where q.clinic_id = $1 and not exists (select 1 from quote_items where quote_id = q.id)", first).Scan(&itemless))
+	assert.Equal(t, 10, quoteCount)
+	assert.Equal(t, 4, quoteStatuses)
+	assert.Zero(t, badTotals)
+	assert.Zero(t, itemless)
+
 	c, err := db.New(pool).GetClinic(ctx, first)
 	require.NoError(t, err)
 	assert.Equal(t, "São Paulo", *c.City)
