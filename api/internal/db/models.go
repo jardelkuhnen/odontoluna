@@ -262,6 +262,16 @@ type TreatmentPlanMaintenancePrice struct {
 	CreatedAt  time.Time
 }
 
+type TreatmentPlanSession struct {
+	ID            uuid.UUID
+	ClinicID      uuid.UUID
+	ItemID        uuid.UUID
+	AppointmentID uuid.UUID
+	PerformedBy   uuid.UUID
+	PerformedAt   time.Time
+	CreatedAt     time.Time
+}
+
 type User struct {
 	ID              uuid.UUID
 	ClinicID        uuid.UUID

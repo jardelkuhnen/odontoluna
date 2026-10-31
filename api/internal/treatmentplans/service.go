@@ -9,6 +9,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/jardelkuhnen/odontoluna/api/internal/appointments"
 	"github.com/jardelkuhnen/odontoluna/api/internal/db"
 	"github.com/jardelkuhnen/odontoluna/api/internal/patients"
 	"github.com/jardelkuhnen/odontoluna/api/internal/platform/auth"
@@ -27,10 +28,11 @@ type Service struct {
 	procedures *procedures.Service
 	users      *users.Service
 	quotes     *quotes.Service
+	appts      *appointments.Service
 }
 
-func NewService(pool *pgxpool.Pool, repo *Repository, patients *patients.Service, procedures *procedures.Service, users *users.Service, quotes *quotes.Service) *Service {
-	return &Service{pool: pool, repo: repo, patients: patients, procedures: procedures, users: users, quotes: quotes}
+func NewService(pool *pgxpool.Pool, repo *Repository, patients *patients.Service, procedures *procedures.Service, users *users.Service, quotes *quotes.Service, appts *appointments.Service) *Service {
+	return &Service{pool: pool, repo: repo, patients: patients, procedures: procedures, users: users, quotes: quotes, appts: appts}
 }
 
 // List devolve a página de planos (sem itens) e o total.
@@ -348,4 +350,134 @@ func (s *Service) buildItem(ctx context.Context, clinicID uuid.UUID, d ItemData,
 func today(now time.Time) time.Time {
 	y, m, d := now.In(br.SaoPaulo).Date()
 	return time.Date(y, m, d, 0, 0, 0, 0, time.UTC)
+}
+
+// AddPrice lança um reajuste da manutenção: uma linha nova no histórico, com
+// início hoje ou depois. O orçamento aceito não muda. Plano concluído ou
+// encerrado não aceita reajuste.
+func (s *Service) AddPrice(ctx context.Context, clinicID, userID, planID, itemID uuid.UUID, price br.Cents, startsOn, now time.Time) (Plan, error) {
+	if msg := priceStartError(startsOn, today(now)); msg != "" {
+		return Plan{}, httpx.ValidationError(map[string]string{"starts_on": msg})
+	}
+	err := s.onItem(ctx, clinicID, planID, itemID, func(repo *Repository, cur Plan, it Item) error {
+		if cur.Status == StatusCompleted || cur.Status == StatusClosed {
+			return ErrPlanFinished
+		}
+		if it.Type != ItemMaintenance {
+			return ErrNotMaintenance
+		}
+		exists, err := repo.PriceExists(ctx, clinicID, itemID, startsOn)
+		if err != nil {
+			return err
+		}
+		if exists {
+			return ErrPriceExists
+		}
+		return repo.InsertPrice(ctx, clinicID, itemID, price, startsOn, userID)
+	})
+	if err != nil {
+		return Plan{}, err
+	}
+	return s.Get(ctx, clinicID, planID, now)
+}
+
+// DeletePrice apaga um reajuste que ainda não começou.
+func (s *Service) DeletePrice(ctx context.Context, clinicID, planID, itemID, priceID uuid.UUID, now time.Time) (Plan, error) {
+	err := s.onItem(ctx, clinicID, planID, itemID, func(repo *Repository, _ Plan, _ Item) error {
+		return repo.DeletePrice(ctx, clinicID, planID, itemID, priceID, today(now))
+	})
+	if err != nil {
+		return Plan{}, err
+	}
+	return s.Get(ctx, clinicID, planID, now)
+}
+
+// RegisterSession registra uma sessão feita do item na consulta. O plano
+// precisa estar ativo, a consulta ser do mesmo paciente e estar em
+// atendimento ou concluída, e o item não repete na mesma consulta. O item
+// fixo vira feito ao chegar às sessões previstas; depois disso não aceita
+// mais sessão.
+func (s *Service) RegisterSession(ctx context.Context, clinicID, userID, planID, itemID, appointmentID uuid.UUID, now time.Time) (Session, error) {
+	appt, apptErr := s.appts.Get(ctx, clinicID, appointmentID)
+	if apptErr != nil && !errors.Is(apptErr, appointments.ErrAppointmentNotFound) {
+		return Session{}, apptErr
+	}
+	var out Session
+	err := s.onItem(ctx, clinicID, planID, itemID, func(repo *Repository, cur Plan, it Item) error {
+		if cur.Status != StatusActive {
+			return ErrNotActive
+		}
+		if apptErr != nil {
+			return httpx.ValidationError(map[string]string{"appointment_id": "Consulta não encontrada"})
+		}
+		if msg := sessionAppointmentError(cur.PatientID, appt.PatientID, appt.Status); msg != "" {
+			return httpx.ValidationError(map[string]string{"appointment_id": msg})
+		}
+		done, err := repo.CountSessions(ctx, clinicID, itemID)
+		if err != nil {
+			return err
+		}
+		if itemCompleted(it.Type, done, it.Sessions) {
+			return ErrItemDone
+		}
+		exists, err := repo.SessionExists(ctx, clinicID, itemID, appointmentID)
+		if err != nil {
+			return err
+		}
+		if exists {
+			return ErrSessionExists
+		}
+		if out, err = repo.InsertSession(ctx, clinicID, Session{ItemID: itemID, AppointmentID: appointmentID, PerformedBy: userID, PerformedAt: now}); err != nil {
+			return err
+		}
+		if itemCompleted(it.Type, done+1, it.Sessions) {
+			return repo.SetItemDone(ctx, clinicID, itemID, true)
+		}
+		return nil
+	})
+	return out, err
+}
+
+// UndoSession desfaz uma sessão registrada; o item feito volta a pendente.
+// Só em plano ativo.
+func (s *Service) UndoSession(ctx context.Context, clinicID, planID, sessionID uuid.UUID) error {
+	return database.WithTx(ctx, s.pool, func(q *db.Queries) error {
+		repo := NewRepository(q)
+		cur, err := repo.Lock(ctx, clinicID, planID)
+		if err != nil {
+			return err
+		}
+		if cur.Status != StatusActive {
+			return ErrNotActive
+		}
+		itemID, err := repo.DeleteSession(ctx, clinicID, planID, sessionID)
+		if err != nil {
+			return err
+		}
+		return repo.SetItemDone(ctx, clinicID, itemID, false)
+	})
+}
+
+// Sessions devolve as sessões do plano, opcionalmente só as de uma consulta.
+func (s *Service) Sessions(ctx context.Context, clinicID, planID uuid.UUID, appointmentID *uuid.UUID) ([]Session, error) {
+	if _, err := s.repo.Get(ctx, clinicID, planID, time.Time{}); err != nil {
+		return nil, err
+	}
+	return s.repo.Sessions(ctx, clinicID, planID, appointmentID)
+}
+
+// onItem trava o plano e o item numa transação e roda fn.
+func (s *Service) onItem(ctx context.Context, clinicID, planID, itemID uuid.UUID, fn func(*Repository, Plan, Item) error) error {
+	return database.WithTx(ctx, s.pool, func(q *db.Queries) error {
+		repo := NewRepository(q)
+		cur, err := repo.Lock(ctx, clinicID, planID)
+		if err != nil {
+			return err
+		}
+		it, err := repo.LockItem(ctx, clinicID, planID, itemID)
+		if err != nil {
+			return err
+		}
+		return fn(repo, cur, it)
+	})
 }

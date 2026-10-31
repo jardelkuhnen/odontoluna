@@ -3,9 +3,11 @@ package treatmentplans
 import (
 	"fmt"
 	"strings"
+	"time"
 
 	"github.com/google/uuid"
 
+	"github.com/jardelkuhnen/odontoluna/api/internal/appointments"
 	"github.com/jardelkuhnen/odontoluna/api/internal/platform/br"
 	"github.com/jardelkuhnen/odontoluna/api/internal/procedures"
 	"github.com/jardelkuhnen/odontoluna/api/internal/quotes"
@@ -89,4 +91,32 @@ func formatMoney(c br.Cents) string {
 	}
 	groups = append([]string{reais}, groups...)
 	return fmt.Sprintf("%sR$ %s,%02d", sign, strings.Join(groups, "."), c%100)
+}
+
+// sessionAppointmentError confere que a consulta serve para registrar sessão
+// do plano: é do mesmo paciente e está em atendimento ou concluída. Devolve a
+// mensagem do campo appointment_id, ou "" se está tudo certo.
+func sessionAppointmentError(planPatient, apptPatient uuid.UUID, status appointments.Status) string {
+	switch {
+	case planPatient != apptPatient:
+		return "A consulta é de outro paciente"
+	case status != appointments.StatusInTreatment && status != appointments.StatusCompleted:
+		return "A consulta precisa estar em atendimento ou concluída"
+	}
+	return ""
+}
+
+// itemCompleted diz se o item fixo chegou às sessões previstas.
+func itemCompleted(t ItemType, done, planned int32) bool {
+	return t == ItemFixed && done >= planned
+}
+
+// priceStartError confere a data de início de um reajuste: não pode ser
+// anterior a hoje (o que já valeu não se reescreve). Devolve a mensagem do
+// campo starts_on, ou "".
+func priceStartError(startsOn, today time.Time) string {
+	if startsOn.Before(today) {
+		return "Não pode ser anterior a hoje"
+	}
+	return ""
 }

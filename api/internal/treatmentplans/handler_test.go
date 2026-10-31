@@ -10,6 +10,7 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -35,7 +36,10 @@ type item struct {
 	TotalCents        *int64  `json:"total_cents"`
 	IntervalDays      *int    `json:"interval_days"`
 	CurrentPriceCents *int64  `json:"current_price_cents"`
+	SessionsDone      int     `json:"sessions_done"`
+	LastSessionAt     *string `json:"last_session_at"`
 	Prices            []struct {
+		ID         string `json:"id"`
 		PriceCents int64  `json:"price_cents"`
 		StartsOn   string `json:"starts_on"`
 	} `json:"prices"`
@@ -171,6 +175,7 @@ type clinic struct {
 	testutil.Tenant
 	api     api
 	patient string
+	room    string
 	doc     string // documentação, R$ 300,00
 	install string // instalação, R$ 1.500,00
 	removal string // remoção, R$ 200,00
@@ -190,6 +195,7 @@ func newFixture(t *testing.T) fixture {
 		a := api{t: t, h: h, token: tn.Admin.Token}
 		c := clinic{Tenant: tn, api: a}
 		c.patient = a.createID("/api/v1/patients", `{"full_name":"Paciente `+tn.Clinic.TradeName+`"}`)
+		c.room = a.createID("/api/v1/rooms", `{"name":"Sala 1","color":"#3366ff"}`)
 		cat := a.createID("/api/v1/procedure-categories", `{"name":"Ortodontia"}`)
 		proc := func(name string, price int) string {
 			return a.createID("/api/v1/procedures", fmt.Sprintf(
@@ -705,4 +711,324 @@ func TestInvalidIDIsNotFound(t *testing.T) {
 	assert.Equal(t, http.StatusNotFound, c.api.do("GET", "/api/v1/treatment-plans/nope", "").Code)
 	assert.Equal(t, http.StatusNotFound, c.api.do("POST", "/api/v1/treatment-plans/nope/confirm", "").Code)
 	assert.Equal(t, http.StatusNotFound, c.api.do("PUT", "/api/v1/treatment-plans/"+p.ID+"/items/"+zero, c.fixed(c.doc, 1)).Code)
+}
+
+// base é o início da primeira consulta de cada clínica.
+var base = time.Date(2030, 3, 4, 12, 0, 0, 0, time.UTC)
+
+// appointment agenda 30 minutos para o paciente, hours horas depois de base, e
+// leva a consulta até o estado informado ("" = fica agendada).
+func (c clinic) appointment(patient string, hours int, status string) string {
+	c.api.t.Helper()
+	start := base.Add(time.Duration(hours) * time.Hour)
+	id := c.api.createID("/api/v1/appointments", fmt.Sprintf(
+		`{"patient_id":%q,"dentist_id":%q,"room_id":%q,"starts_at":%q,"ends_at":%q}`,
+		patient, c.Dentist.ID, c.room, start.Format(time.RFC3339), start.Add(30*time.Minute).Format(time.RFC3339)))
+	steps := map[string][]string{
+		"in_treatment": {"confirmed", "checked_in", "in_treatment"},
+		"completed":    {"confirmed", "checked_in", "in_treatment", "completed"},
+		"cancelled":    {"cancelled"},
+	}[status]
+	for _, st := range steps {
+		w := c.api.do("POST", "/api/v1/appointments/"+id+"/status", fmt.Sprintf(`{"status":%q}`, st))
+		require.Equal(c.api.t, http.StatusOK, w.Code, w.Body.String())
+	}
+	return id
+}
+
+type session struct {
+	ID            string `json:"id"`
+	ItemID        string `json:"item_id"`
+	AppointmentID string `json:"appointment_id"`
+	PerformedBy   string `json:"performed_by"`
+	PerformedAt   string `json:"performed_at"`
+}
+
+func sessionsPath(plan string) string { return "/api/v1/treatment-plans/" + plan + "/sessions" }
+
+func (a api) register(planID, itemID, appointmentID string) *httptest.ResponseRecorder {
+	return a.do("POST", sessionsPath(planID), fmt.Sprintf(`{"item_id":%q,"appointment_id":%q}`, itemID, appointmentID))
+}
+
+func (a api) mustRegister(planID, itemID, appointmentID string) session {
+	a.t.Helper()
+	w := a.register(planID, itemID, appointmentID)
+	require.Equal(a.t, http.StatusCreated, w.Code, w.Body.String())
+	return decode[session](a.t, w)
+}
+
+// activePlan cria o plano de ortodontia e o deixa ativo.
+func (c clinic) activePlan() plan {
+	p := c.orthodontics()
+	c.activate(p)
+	return c.api.getPlan(p.ID)
+}
+
+func TestFixedItemProgressAndUndo(t *testing.T) {
+	t.Parallel()
+	c := newFixture(t).A
+	p := c.api.plan("POST", "/api/v1/treatment-plans", c.body("general", c.fixed(c.doc, 2)), 201)
+	c.activate(p)
+	itemID := p.Items[0].ID
+	first, second, third := c.appointment(c.patient, 0, "in_treatment"), c.appointment(c.patient, 1, "completed"), c.appointment(c.patient, 2, "in_treatment")
+
+	s1 := c.api.mustRegister(p.ID, itemID, first)
+	assert.Equal(t, itemID, s1.ItemID)
+	assert.Equal(t, first, s1.AppointmentID)
+	assert.Equal(t, c.Admin.ID.String(), s1.PerformedBy)
+	got := c.api.getPlan(p.ID).Items[0]
+	assert.Equal(t, 1, got.SessionsDone)
+	assert.False(t, got.Done)
+
+	// A mesma consulta não repete o item.
+	assert.Equal(t, http.StatusConflict, c.api.register(p.ID, itemID, first).Code)
+
+	// Chegando às sessões previstas o item fica feito, e não aceita mais.
+	s2 := c.api.mustRegister(p.ID, itemID, second)
+	got = c.api.getPlan(p.ID).Items[0]
+	assert.Equal(t, 2, got.SessionsDone)
+	assert.True(t, got.Done)
+	assert.Equal(t, http.StatusConflict, c.api.register(p.ID, itemID, third).Code)
+
+	// Desfazer volta o item a pendente e libera a vaga.
+	w := c.api.do("DELETE", sessionsPath(p.ID)+"/"+s2.ID, "")
+	require.Equal(t, http.StatusNoContent, w.Code, w.Body.String())
+	got = c.api.getPlan(p.ID).Items[0]
+	assert.Equal(t, 1, got.SessionsDone)
+	assert.False(t, got.Done)
+	c.api.mustRegister(p.ID, itemID, third)
+	assert.True(t, c.api.getPlan(p.ID).Items[0].Done)
+
+	// Desfazer de novo a mesma sessão: não existe mais.
+	assert.Equal(t, http.StatusNotFound, c.api.do("DELETE", sessionsPath(p.ID)+"/"+s2.ID, "").Code)
+}
+
+func TestMaintenanceProgress(t *testing.T) {
+	t.Parallel()
+	c := newFixture(t).A
+	p := c.activePlan()
+	maint := p.Items[3]
+	require.Equal(t, "maintenance", maint.ItemType)
+
+	var last string
+	for i := range 6 {
+		last = c.appointment(c.patient, i, "completed")
+		c.api.mustRegister(p.ID, maint.ID, last)
+	}
+
+	got := c.api.getPlan(p.ID).Items[3]
+	assert.Equal(t, 6, got.SessionsDone)
+	assert.False(t, got.Done) // manutenção nunca fica feita
+	require.NotNil(t, got.LastSessionAt)
+
+	w := c.api.do("GET", sessionsPath(p.ID), "")
+	require.Equal(t, http.StatusOK, w.Code, w.Body.String())
+	assert.Len(t, decode[[]session](t, w), 6)
+	w = c.api.do("GET", sessionsPath(p.ID)+"?appointment_id="+last, "")
+	list := decode[[]session](t, w)
+	require.Len(t, list, 1)
+	assert.Equal(t, last, list[0].AppointmentID)
+	assert.Equal(t, http.StatusUnprocessableEntity, c.api.do("GET", sessionsPath(p.ID)+"?appointment_id=x", "").Code)
+}
+
+func TestSessionRules(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t)
+	c := f.A
+	p := c.activePlan()
+	itemID := p.Items[0].ID
+	other := c.api.createID("/api/v1/patients", `{"full_name":"Outro Paciente"}`)
+	otherPlan := c.api.plan("POST", "/api/v1/treatment-plans", c.body("general", c.fixed(c.doc, 1)), 201)
+
+	tests := []struct {
+		name        string
+		plan, item  string
+		appointment string
+		status      int
+		field       string
+	}{
+		{"appointment of another patient", p.ID, itemID, c.appointment(other, 0, "in_treatment"), 422, "appointment_id"},
+		{"appointment of another clinic", p.ID, itemID, f.B.appointment(f.B.patient, 0, "in_treatment"), 422, "appointment_id"},
+		{"appointment still scheduled", p.ID, itemID, c.appointment(c.patient, 1, ""), 422, "appointment_id"},
+		{"appointment cancelled", p.ID, itemID, c.appointment(c.patient, 2, "cancelled"), 422, "appointment_id"},
+		{"appointment does not exist", p.ID, itemID, "00000000-0000-0000-0000-000000000000", 422, "appointment_id"},
+		{"item of another plan", p.ID, otherPlan.Items[0].ID, c.appointment(c.patient, 3, "in_treatment"), 404, ""},
+		{"item of another clinic", p.ID, f.B.orthodontics().Items[0].ID, c.appointment(c.patient, 4, "in_treatment"), 404, ""},
+		{"plan not active (draft)", otherPlan.ID, otherPlan.Items[0].ID, c.appointment(c.patient, 5, "in_treatment"), 409, ""},
+		{"plan of another clinic", f.B.orthodontics().ID, itemID, c.appointment(c.patient, 6, "in_treatment"), 404, ""},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			w := c.api.register(tt.plan, tt.item, tt.appointment)
+			require.Equal(t, tt.status, w.Code, w.Body.String())
+			if tt.field != "" {
+				_, fields := errorCode(t, w)
+				assert.Contains(t, fields, tt.field)
+			}
+		})
+	}
+	// Nenhuma das tentativas gravou sessão.
+	w := c.api.do("GET", sessionsPath(p.ID), "")
+	assert.Empty(t, decode[[]session](t, w))
+
+	// Plano concluído ou encerrado não registra nem desfaz.
+	ok := c.appointment(c.patient, 7, "in_treatment")
+	s := c.api.mustRegister(p.ID, itemID, ok)
+	c.api.mustAct(p.ID, "close", `{"reason":"cancelled"}`)
+	assert.Equal(t, http.StatusConflict, c.api.register(p.ID, p.Items[1].ID, ok).Code)
+	assert.Equal(t, http.StatusConflict, c.api.do("DELETE", sessionsPath(p.ID)+"/"+s.ID, "").Code)
+
+	// Corpo inválido.
+	assert.Equal(t, http.StatusUnprocessableEntity, c.api.do("POST", sessionsPath(p.ID), `{"item_id":"x","appointment_id":"y"}`).Code)
+}
+
+func TestReceptionRegistersAndUndoesSessionButCannotEditPlan(t *testing.T) {
+	t.Parallel()
+	c := newFixture(t).A
+	p := c.activePlan()
+	reception := c.api.as(c.Reception)
+	appt := c.appointment(c.patient, 0, "in_treatment")
+
+	s := reception.mustRegister(p.ID, p.Items[0].ID, appt)
+	assert.Equal(t, c.Reception.ID.String(), s.PerformedBy)
+	assert.Equal(t, http.StatusOK, reception.do("GET", sessionsPath(p.ID), "").Code)
+	assert.Equal(t, http.StatusNoContent, reception.do("DELETE", sessionsPath(p.ID)+"/"+s.ID, "").Code)
+
+	base := "/api/v1/treatment-plans/" + p.ID
+	for _, w := range []struct{ method, path, body string }{
+		{"PUT", base, c.body("general")},
+		{"POST", base + "/items", c.fixed(c.doc, 1)},
+		{"POST", base + "/items/" + p.Items[3].ID + "/maintenance-prices", `{"price_cents":22000,"starts_on":"2099-01-01"}`},
+		{"DELETE", base + "/items/" + p.Items[3].ID + "/maintenance-prices/" + p.Items[3].Prices[0].ID, ""},
+		{"POST", base + "/close", `{"reason":"cancelled"}`},
+	} {
+		got := reception.do(w.method, w.path, w.body)
+		assert.Equal(t, http.StatusForbidden, got.Code, w.method+" "+w.path)
+	}
+	// Sem token, 401.
+	assert.Equal(t, http.StatusUnauthorized, api{t: t, h: c.api.h}.register(p.ID, p.Items[0].ID, appt).Code)
+	// O dentista também registra.
+	assert.Equal(t, http.StatusCreated, c.api.as(c.Dentist).register(p.ID, p.Items[0].ID, appt).Code)
+}
+
+func TestMaintenancePriceAdjustment(t *testing.T) {
+	t.Parallel()
+	c := newFixture(t).A
+	p := c.activePlan()
+	m := p.Items[3]
+	accepted := c.api.planQuotes(p.ID)[0]
+	require.Equal(t, "accepted", accepted.Status)
+	path := "/api/v1/treatment-plans/" + p.ID + "/items/" + m.ID + "/maintenance-prices"
+
+	// Reajuste futuro: entra no histórico, o preço vigente de hoje não muda.
+	got := c.api.plan("POST", path, `{"price_cents":22000,"starts_on":"2099-01-01"}`, 201)
+	item := got.Items[3]
+	assert.EqualValues(t, 20000, *item.CurrentPriceCents)
+	require.Len(t, item.Prices, 2)
+	assert.EqualValues(t, 22000, item.Prices[1].PriceCents)
+	assert.Equal(t, "2099-01-01", item.Prices[1].StartsOn)
+
+	// O orçamento aceito não muda e nenhum orçamento novo nasce.
+	assert.Equal(t, []quote{accepted}, c.api.planQuotes(p.ID))
+
+	// Reajuste que começa hoje vale já.
+	today := time.Now().In(time.FixedZone("BRT", -3*3600)).Format("2006-01-02")
+	w := c.api.do("POST", path, fmt.Sprintf(`{"price_cents":21000,"starts_on":%q}`, today))
+	assert.Equal(t, http.StatusConflict, w.Code, "a data de hoje já tem o preço inicial")
+	tomorrow := time.Now().Add(48 * time.Hour).Format("2006-01-02")
+	c.api.plan("POST", path, fmt.Sprintf(`{"price_cents":21000,"starts_on":%q}`, tomorrow), 201)
+
+	// Mesma data de início: conflito.
+	assert.Equal(t, http.StatusConflict, c.api.do("POST", path, `{"price_cents":23000,"starts_on":"2099-01-01"}`).Code)
+
+	// Validação: passado, preço zero, data malformada, item fixo.
+	for name, body := range map[string]string{
+		"past date":     `{"price_cents":22000,"starts_on":"2020-01-01"}`,
+		"zero price":    `{"price_cents":0,"starts_on":"2099-02-01"}`,
+		"price too big": `{"price_cents":100000001,"starts_on":"2099-02-01"}`,
+		"bad date":      `{"price_cents":22000,"starts_on":"01/01/2099"}`,
+		"missing date":  `{"price_cents":22000}`,
+	} {
+		assert.Equal(t, http.StatusUnprocessableEntity, c.api.do("POST", path, body).Code, name)
+	}
+	fixedPath := "/api/v1/treatment-plans/" + p.ID + "/items/" + p.Items[0].ID + "/maintenance-prices"
+	w = c.api.do("POST", fixedPath, `{"price_cents":22000,"starts_on":"2099-03-01"}`)
+	assert.Equal(t, http.StatusUnprocessableEntity, w.Code)
+	code, _ := errorCode(t, w)
+	assert.Equal(t, "not_maintenance", code)
+
+	// Só apaga reajuste com data futura: o preço inicial (hoje) fica.
+	require.Len(t, c.api.getPlan(p.ID).Items[3].Prices, 3)
+	var future string
+	for _, pr := range decodePrices(t, c, p.ID) {
+		if pr.StartsOn == "2099-01-01" {
+			future = pr.ID
+		}
+		if pr.StartsOn == today {
+			assert.Equal(t, http.StatusConflict, c.api.do("DELETE", path+"/"+pr.ID, "").Code, "preço de hoje não se apaga")
+		}
+	}
+	require.NotEmpty(t, future)
+	w = c.api.do("DELETE", path+"/"+future, "")
+	require.Equal(t, http.StatusOK, w.Code, w.Body.String())
+	assert.Len(t, decode[plan](t, w).Items[3].Prices, 2)
+	assert.Equal(t, http.StatusNotFound, c.api.do("DELETE", path+"/"+future, "").Code)
+	assert.Equal(t, http.StatusNotFound, c.api.do("DELETE", path+"/nope", "").Code)
+
+	// Plano encerrado não aceita reajuste.
+	c.api.mustAct(p.ID, "close", `{"reason":"abandoned"}`)
+	assert.Equal(t, http.StatusConflict, c.api.do("POST", path, `{"price_cents":22000,"starts_on":"2099-05-01"}`).Code)
+}
+
+type priceRow struct {
+	ID       string `json:"id"`
+	StartsOn string `json:"starts_on"`
+}
+
+// decodePrices lê o histórico com os ids, que o tipo item dos testes não traz.
+func decodePrices(t *testing.T, c clinic, planID string) []priceRow {
+	t.Helper()
+	w := c.api.do("GET", "/api/v1/treatment-plans/"+planID, "")
+	var env struct {
+		Data struct {
+			Items []struct {
+				ItemType string     `json:"item_type"`
+				Prices   []priceRow `json:"prices"`
+			} `json:"items"`
+		} `json:"data"`
+	}
+	require.NoError(t, json.Unmarshal(w.Body.Bytes(), &env))
+	for _, it := range env.Data.Items {
+		if it.ItemType == "maintenance" {
+			return it.Prices
+		}
+	}
+	return nil
+}
+
+func TestSessionAndPriceTenantIsolation(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t)
+	p := f.A.activePlan()
+	appt := f.A.appointment(f.A.patient, 0, "in_treatment")
+	s := f.A.api.mustRegister(p.ID, p.Items[0].ID, appt)
+	base := "/api/v1/treatment-plans/" + p.ID
+	b := f.B.api
+
+	for _, tt := range []struct{ method, path, body string }{
+		{"GET", sessionsPath(p.ID), ""},
+		{"POST", sessionsPath(p.ID), fmt.Sprintf(`{"item_id":%q,"appointment_id":%q}`, p.Items[1].ID, appt)},
+		{"DELETE", sessionsPath(p.ID) + "/" + s.ID, ""},
+		{"POST", base + "/items/" + p.Items[3].ID + "/maintenance-prices", `{"price_cents":22000,"starts_on":"2099-01-01"}`},
+		{"DELETE", base + "/items/" + p.Items[3].ID + "/maintenance-prices/" + p.Items[3].Prices[0].ID, ""},
+	} {
+		w := b.do(tt.method, tt.path, tt.body)
+		assert.Equal(t, http.StatusNotFound, w.Code, tt.method+" "+tt.path+": "+w.Body.String())
+	}
+	// A sessão e o histórico da A continuam intactos.
+	got := f.A.api.getPlan(p.ID)
+	assert.Equal(t, 1, got.Items[0].SessionsDone)
+	assert.Len(t, got.Items[3].Prices, 1)
+	// A recepção da B também não alcança a A.
+	assert.Equal(t, http.StatusNotFound, b.as(f.B.Reception).do("DELETE", sessionsPath(p.ID)+"/"+s.ID, "").Code)
 }

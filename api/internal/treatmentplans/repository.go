@@ -99,6 +99,14 @@ func (r *Repository) Items(ctx context.Context, clinicID, planID uuid.UUID, toda
 	for _, h := range history {
 		prices[h.ItemID] = append(prices[h.ItemID], Price{ID: h.ID, PriceCents: br.Cents(h.PriceCents), StartsOn: h.StartsOn})
 	}
+	progress, err := r.q.PlanSessionProgress(ctx, db.PlanSessionProgressParams{ClinicID: clinicID, PlanID: planID})
+	if err != nil {
+		return nil, err
+	}
+	done := make(map[uuid.UUID]db.PlanSessionProgressRow, len(progress))
+	for _, p := range progress {
+		done[p.ItemID] = p
+	}
 	out := make([]Item, len(rows))
 	for i, it := range rows {
 		out[i] = Item{
@@ -107,6 +115,9 @@ func (r *Repository) Items(ctx context.Context, clinicID, planID uuid.UUID, toda
 			Sessions: deref(it.Sessions), UnitPriceCents: br.Cents(deref(it.UnitPriceCents)),
 			DiscountCents: br.Cents(deref(it.DiscountCents)), TotalCents: br.Cents(deref(it.TotalCents)),
 			IntervalDays: deref(it.IntervalDays),
+		}
+		if p, ok := done[it.ID]; ok {
+			out[i].SessionsDone, out[i].LastSessionAt = int32(p.Done), &p.LastAt
 		}
 		if out[i].Type == ItemMaintenance {
 			out[i].Prices = prices[it.ID]
@@ -126,6 +137,95 @@ func (r *Repository) Item(ctx context.Context, clinicID, planID, id uuid.UUID) (
 		return Item{}, err
 	}
 	return Item{ID: it.ID, Type: ItemType(it.ItemType)}, nil
+}
+
+// LockItem trava o item do plano até o fim da transação (serializa sessões e
+// reajustes do item); inexistente é ErrItemNotFound.
+func (r *Repository) LockItem(ctx context.Context, clinicID, planID, id uuid.UUID) (Item, error) {
+	it, err := r.q.LockPlanItem(ctx, db.LockPlanItemParams{ID: id, ClinicID: clinicID, PlanID: planID})
+	if errors.Is(err, pgx.ErrNoRows) {
+		return Item{}, ErrItemNotFound
+	}
+	if err != nil {
+		return Item{}, err
+	}
+	return Item{ID: it.ID, Type: ItemType(it.ItemType), Sessions: deref(it.Sessions), Done: it.Status == "done"}, nil
+}
+
+func (r *Repository) SetItemDone(ctx context.Context, clinicID, id uuid.UUID, done bool) error {
+	status := "pending"
+	if done {
+		status = "done"
+	}
+	return r.q.SetPlanItemStatus(ctx, db.SetPlanItemStatusParams{ID: id, ClinicID: clinicID, Status: status})
+}
+
+func (r *Repository) PriceExists(ctx context.Context, clinicID, itemID uuid.UUID, startsOn time.Time) (bool, error) {
+	return r.q.MaintenancePriceExists(ctx, db.MaintenancePriceExistsParams{ClinicID: clinicID, ItemID: itemID, StartsOn: startsOn})
+}
+
+// DeletePrice apaga o reajuste que começa depois de today. Reajuste que não
+// existe no item é ErrPriceNotFound; o que já começou é ErrPriceStarted.
+func (r *Repository) DeletePrice(ctx context.Context, clinicID, planID, itemID, id uuid.UUID, today time.Time) error {
+	_, err := r.q.DeleteMaintenancePrice(ctx, db.DeleteMaintenancePriceParams{
+		ID: id, ClinicID: clinicID, ItemID: itemID, PlanID: planID, Today: today,
+	})
+	if !errors.Is(err, pgx.ErrNoRows) {
+		return err
+	}
+	exists, err := r.q.MaintenancePriceInPlan(ctx, db.MaintenancePriceInPlanParams{ID: id, ClinicID: clinicID, ItemID: itemID, PlanID: planID})
+	if err != nil {
+		return err
+	}
+	if !exists {
+		return ErrPriceNotFound
+	}
+	return ErrPriceStarted
+}
+
+func (r *Repository) SessionExists(ctx context.Context, clinicID, itemID, appointmentID uuid.UUID) (bool, error) {
+	return r.q.PlanSessionExists(ctx, db.PlanSessionExistsParams{ClinicID: clinicID, ItemID: itemID, AppointmentID: appointmentID})
+}
+
+func (r *Repository) CountSessions(ctx context.Context, clinicID, itemID uuid.UUID) (int32, error) {
+	n, err := r.q.CountItemSessions(ctx, db.CountItemSessionsParams{ClinicID: clinicID, ItemID: itemID})
+	return int32(n), err
+}
+
+func (r *Repository) InsertSession(ctx context.Context, clinicID uuid.UUID, s Session) (Session, error) {
+	row, err := r.q.InsertPlanSession(ctx, db.InsertPlanSessionParams{
+		ClinicID: clinicID, ItemID: s.ItemID, AppointmentID: s.AppointmentID,
+		PerformedBy: s.PerformedBy, PerformedAt: s.PerformedAt,
+	})
+	return toSession(row), err
+}
+
+// DeleteSession apaga a sessão do plano e devolve o id do item dela;
+// inexistente é ErrSessionNotFound.
+func (r *Repository) DeleteSession(ctx context.Context, clinicID, planID, id uuid.UUID) (uuid.UUID, error) {
+	itemID, err := r.q.DeletePlanSession(ctx, db.DeletePlanSessionParams{ID: id, ClinicID: clinicID, PlanID: planID})
+	if errors.Is(err, pgx.ErrNoRows) {
+		return uuid.Nil, ErrSessionNotFound
+	}
+	return itemID, err
+}
+
+// Sessions devolve as sessões do plano, da mais antiga à mais nova; com
+// appointmentID, só as dessa consulta.
+func (r *Repository) Sessions(ctx context.Context, clinicID, planID uuid.UUID, appointmentID *uuid.UUID) ([]Session, error) {
+	rows, err := r.q.ListPlanSessions(ctx, db.ListPlanSessionsParams{ClinicID: clinicID, PlanID: planID, AppointmentID: appointmentID})
+	if err != nil {
+		return nil, err
+	}
+	out := make([]Session, len(rows))
+	for i, row := range rows {
+		out[i] = toSession(row)
+	}
+	return out, nil
+}
+
+func toSession(s db.TreatmentPlanSession) Session {
+	return Session{ID: s.ID, ItemID: s.ItemID, AppointmentID: s.AppointmentID, PerformedBy: s.PerformedBy, PerformedAt: s.PerformedAt}
 }
 
 // InsertItem grava o item no fim do plano e devolve o id.
