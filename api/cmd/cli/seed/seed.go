@@ -14,7 +14,7 @@ import (
 )
 
 // Demo grava a clínica demo, a equipe, o catálogo, os pacientes e a agenda
-// da semana corrente numa transação só e devolve o id da clínica.
+// da semana corrente numa transação, depois os orçamentos, e devolve o id da clínica.
 func Demo(ctx context.Context, pool *pgxpool.Pool) (uuid.UUID, error) {
 	var clinicID uuid.UUID
 	err := database.WithTx(ctx, pool, func(q *db.Queries) error {
@@ -30,5 +30,9 @@ func Demo(ctx context.Context, pool *pgxpool.Pool) (uuid.UUID, error) {
 		}
 		return seedAppointments(ctx, q, clinicID, time.Now())
 	})
-	return clinicID, err
+	if err != nil {
+		return clinicID, err
+	}
+	// Fora da transação: o service de orçamentos abre a sua.
+	return clinicID, seedQuotes(ctx, pool, clinicID, time.Now())
 }
