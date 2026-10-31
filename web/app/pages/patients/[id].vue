@@ -1,7 +1,7 @@
 <script setup lang="ts">
 /**
  * Ficha do paciente: cabeçalho fixo, dados pessoais, contato, próxima consulta
- * e notas. "Orçamentos" e "Pagamentos" são preenchidos pelas entregas deles.
+ * notas e orçamentos. "Pagamentos" é preenchido pela entrega dele.
  */
 import type { Patient } from '~/types/api'
 import { ApiError } from '~/composables/useApi'
@@ -163,21 +163,17 @@ function goBack() {
           </div>
         </div>
 
-        <!-- Orçamentos e pagamentos: preenchidos pelas próximas entregas. -->
+        <!-- Pagamentos: preenchido pela próxima entrega. -->
         <div class="space-y-3 lg:space-y-4 min-w-0">
           <NextAppointmentCard :patient-id="patient.id" />
           <PatientNotesCard
             v-if="auth.hasRole(...NOTE_ROLES)"
             :patient-id="patient.id"
           />
-          <SectionCard
-            icon="i-lucide-file-text"
-            title="Orçamentos"
-          >
-            <p class="text-body text-muted">
-              Disponível quando os orçamentos forem liberados.
-            </p>
-          </SectionCard>
+          <PatientQuotesCard
+            :patient="patient"
+            :archived="isArchived"
+          />
           <SectionCard
             icon="i-lucide-wallet"
             title="Pagamentos"
