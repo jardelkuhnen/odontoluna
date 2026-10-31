@@ -26,9 +26,9 @@ func (r *Repository) LockNumbering(ctx context.Context, clinicID uuid.UUID) erro
 }
 
 // Create grava o orçamento com o próximo número da clínica e devolve o id.
-func (r *Repository) Create(ctx context.Context, clinicID uuid.UUID, d Data, subtotal, total br.Cents) (uuid.UUID, error) {
+func (r *Repository) Create(ctx context.Context, clinicID uuid.UUID, planID *uuid.UUID, d Data, subtotal, total br.Cents) (uuid.UUID, error) {
 	return r.q.CreateQuote(ctx, db.CreateQuoteParams{
-		ClinicID: clinicID, PatientID: d.PatientID, DentistID: d.DentistID,
+		ClinicID: clinicID, PlanID: planID, PatientID: d.PatientID, DentistID: d.DentistID,
 		SubtotalCents: int64(subtotal), DiscountCents: int64(d.DiscountCents), TotalCents: int64(total),
 		ValidUntil: d.ValidUntil, Notes: d.Notes,
 	})
@@ -45,7 +45,7 @@ func (r *Repository) Lock(ctx context.Context, clinicID, id uuid.UUID) (Quote, e
 		return Quote{}, err
 	}
 	return Quote{
-		ID: q.ID, ClinicID: q.ClinicID, Status: Status(q.Status), PresentedAt: q.PresentedAt,
+		ID: q.ID, ClinicID: q.ClinicID, PlanID: q.PlanID, Status: Status(q.Status), PresentedAt: q.PresentedAt,
 		DecidedAt: q.DecidedAt, RejectionReason: q.RejectionReason,
 	}, nil
 }
@@ -73,7 +73,7 @@ func (r *Repository) ReplaceItems(ctx context.Context, clinicID, quoteID uuid.UU
 	for i, it := range items {
 		err := r.q.InsertQuoteItem(ctx, db.InsertQuoteItemParams{
 			ClinicID: clinicID, QuoteID: quoteID, ProcedureID: it.ProcedureID,
-			Description: it.Description, Tooth: it.Tooth, Quantity: it.Quantity,
+			PlanItemID: it.PlanItemID, Informational: it.Informational, Description: it.Description, Tooth: it.Tooth, Quantity: it.Quantity,
 			UnitPriceCents: int64(it.UnitPriceCents), DiscountCents: int64(it.DiscountCents),
 			TotalCents: int64(it.TotalCents), Position: int32(i),
 		})
@@ -107,7 +107,7 @@ func (r *Repository) Items(ctx context.Context, clinicID, id uuid.UUID) ([]Item,
 	out := make([]Item, len(rows))
 	for i, it := range rows {
 		out[i] = Item{
-			ID: it.ID, ProcedureID: it.ProcedureID, Description: it.Description, Tooth: it.Tooth,
+			ID: it.ID, ProcedureID: it.ProcedureID, PlanItemID: it.PlanItemID, Informational: it.Informational, Description: it.Description, Tooth: it.Tooth,
 			Quantity: it.Quantity, UnitPriceCents: br.Cents(it.UnitPriceCents),
 			DiscountCents: br.Cents(it.DiscountCents), TotalCents: br.Cents(it.TotalCents),
 			Position: it.Position,
@@ -144,7 +144,7 @@ func (r *Repository) List(ctx context.Context, clinicID uuid.UUID, f ListFilter)
 
 func toModel(q db.QuoteDetail) Quote {
 	return Quote{
-		ID: q.ID, ClinicID: q.ClinicID, Number: q.Number,
+		ID: q.ID, ClinicID: q.ClinicID, Number: q.Number, PlanID: q.PlanID,
 		PatientID: q.PatientID, PatientName: q.PatientName,
 		DentistID: q.DentistID, DentistName: q.DentistName,
 		Status:        Status(q.Status),
@@ -153,4 +153,25 @@ func toModel(q db.QuoteDetail) Quote {
 		PresentedAt: q.PresentedAt, DecidedAt: q.DecidedAt, RejectionReason: q.RejectionReason,
 		CreatedAt: q.CreatedAt, UpdatedAt: q.UpdatedAt,
 	}
+}
+
+// LockOpenPlanQuote trava e devolve o orçamento em rascunho ou apresentado
+// do plano (há no máximo um); nil se não existe.
+func (r *Repository) LockOpenPlanQuote(ctx context.Context, clinicID, planID uuid.UUID) (*Quote, error) {
+	row, err := r.q.LockOpenPlanQuote(ctx, db.LockOpenPlanQuoteParams{ClinicID: clinicID, PlanID: &planID})
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	return &Quote{
+		ID: row.ID, ClinicID: row.ClinicID, PlanID: row.PlanID, Status: Status(row.Status),
+		ValidUntil: row.ValidUntil, Notes: row.Notes,
+	}, nil
+}
+
+// Delete apaga o orçamento (os itens vão em cascata).
+func (r *Repository) Delete(ctx context.Context, clinicID, id uuid.UUID) error {
+	return r.q.DeleteQuote(ctx, db.DeleteQuoteParams{ID: id, ClinicID: clinicID})
 }

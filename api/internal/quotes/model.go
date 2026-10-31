@@ -47,6 +47,9 @@ type Quote struct {
 	Notes         *string
 	PresentedAt   *time.Time
 	DecidedAt     *time.Time
+	// PlanID é o plano de tratamento de onde o orçamento foi gerado; nil se
+	// foi criado à mão.
+	PlanID *uuid.UUID
 	// RejectionReason só existe em orçamento recusado.
 	RejectionReason *string
 	CreatedAt       time.Time
@@ -57,8 +60,13 @@ type Quote struct {
 // Item é uma linha do orçamento. UnitPriceCents é o preço do catálogo no
 // momento em que o item foi gravado.
 type Item struct {
-	ID             uuid.UUID
-	ProcedureID    uuid.UUID
+	ID          uuid.UUID
+	ProcedureID uuid.UUID
+	// PlanItemID é o item do plano que originou a linha, se houver.
+	PlanItemID *uuid.UUID
+	// Informational é a linha que só informa (manutenção por visita): não
+	// entra no subtotal.
+	Informational  bool
 	Description    string
 	Tooth          *string // FDI
 	Quantity       int32
@@ -100,6 +108,7 @@ var (
 	ErrQuoteNotFound     = httpx.NotFound("Orçamento não encontrado")
 	ErrNotEditable       = httpx.Conflict("Só é possível editar orçamento em rascunho")
 	ErrInvalidTransition = httpx.Conflict("Esta ação não é permitida no estado atual do orçamento")
+	ErrPlanManaged       = httpx.Conflict("Este orçamento é gerado pelo plano de tratamento; edite o plano")
 	ErrEmptyQuote        = httpx.Unprocessable("empty_quote", "Adicione ao menos um item antes de apresentar o orçamento")
 )
 
@@ -163,11 +172,13 @@ func decide(cur decision, a Action, reason string, now time.Time) (decision, err
 	return next, nil
 }
 
-// totals devolve o subtotal (soma dos itens) e o total (subtotal menos o
+// totals devolve o subtotal (soma dos itens, sem as linhas informativas) e o total (subtotal menos o
 // desconto do orçamento). Desconto acima do subtotal é erro de validação.
 func totals(items []Item, discount br.Cents) (subtotal, total br.Cents, err error) {
 	for _, it := range items {
-		subtotal += it.TotalCents
+		if !it.Informational {
+			subtotal += it.TotalCents
+		}
 	}
 	if discount > subtotal {
 		return 0, 0, httpx.ValidationError(map[string]string{"discount_cents": "Não pode ser maior que o subtotal"})
@@ -185,9 +196,9 @@ func lineTotal(quantity int32, unitPrice, discount br.Cents) (br.Cents, bool) {
 	return gross - discount, true
 }
 
-// validTooth confere um dente na notação FDI: quadrantes 1–4 (permanentes,
+// ValidTooth confere um dente na notação FDI: quadrantes 1–4 (permanentes,
 // dentes 1–8) e 5–8 (decíduos, dentes 1–5).
-func validTooth(s string) bool {
+func ValidTooth(s string) bool {
 	if len(s) != 2 {
 		return false
 	}
@@ -201,8 +212,8 @@ func validTooth(s string) bool {
 	return false
 }
 
-// clean tira espaços das pontas; texto vazio vira nil.
-func clean(s *string) *string {
+// Clean tira espaços das pontas; texto vazio vira nil.
+func Clean(s *string) *string {
 	if s == nil {
 		return nil
 	}

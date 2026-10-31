@@ -34,12 +34,12 @@ func (q *Queries) CountQuotes(ctx context.Context, arg CountQuotesParams) (int64
 
 const createQuote = `-- name: CreateQuote :one
 insert into quotes (
-  clinic_id, patient_id, dentist_id, number, subtotal_cents, discount_cents,
+  clinic_id, patient_id, dentist_id, plan_id, number, subtotal_cents, discount_cents,
   total_cents, valid_until, notes
 ) values (
-  $1, $2, $3,
+  $1, $2, $3, $4,
   (select coalesce(max(number), 0) + 1 from quotes where clinic_id = $1),
-  $4, $5, $6, $7, $8
+  $5, $6, $7, $8, $9
 )
 returning id
 `
@@ -48,6 +48,7 @@ type CreateQuoteParams struct {
 	ClinicID      uuid.UUID
 	PatientID     uuid.UUID
 	DentistID     uuid.UUID
+	PlanID        *uuid.UUID
 	SubtotalCents int64
 	DiscountCents int64
 	TotalCents    int64
@@ -60,6 +61,7 @@ func (q *Queries) CreateQuote(ctx context.Context, arg CreateQuoteParams) (uuid.
 		arg.ClinicID,
 		arg.PatientID,
 		arg.DentistID,
+		arg.PlanID,
 		arg.SubtotalCents,
 		arg.DiscountCents,
 		arg.TotalCents,
@@ -69,6 +71,20 @@ func (q *Queries) CreateQuote(ctx context.Context, arg CreateQuoteParams) (uuid.
 	var id uuid.UUID
 	err := row.Scan(&id)
 	return id, err
+}
+
+const deleteQuote = `-- name: DeleteQuote :exec
+delete from quotes where id = $1 and clinic_id = $2
+`
+
+type DeleteQuoteParams struct {
+	ID       uuid.UUID
+	ClinicID uuid.UUID
+}
+
+func (q *Queries) DeleteQuote(ctx context.Context, arg DeleteQuoteParams) error {
+	_, err := q.db.Exec(ctx, deleteQuote, arg.ID, arg.ClinicID)
+	return err
 }
 
 const deleteQuoteItems = `-- name: DeleteQuoteItems :exec
@@ -86,7 +102,7 @@ func (q *Queries) DeleteQuoteItems(ctx context.Context, arg DeleteQuoteItemsPara
 }
 
 const getQuote = `-- name: GetQuote :one
-select id, clinic_id, patient_id, dentist_id, number, status, subtotal_cents, discount_cents, total_cents, valid_until, notes, presented_at, decided_at, rejection_reason, created_at, updated_at, patient_name, dentist_name from quote_details
+select id, clinic_id, patient_id, dentist_id, number, status, subtotal_cents, discount_cents, total_cents, valid_until, notes, presented_at, decided_at, rejection_reason, created_at, updated_at, plan_id, patient_name, dentist_name from quote_details
 where id = $1 and clinic_id = $2
 `
 
@@ -115,6 +131,7 @@ func (q *Queries) GetQuote(ctx context.Context, arg GetQuoteParams) (QuoteDetail
 		&i.RejectionReason,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.PlanID,
 		&i.PatientName,
 		&i.DentistName,
 	)
@@ -123,11 +140,11 @@ func (q *Queries) GetQuote(ctx context.Context, arg GetQuoteParams) (QuoteDetail
 
 const insertQuoteItem = `-- name: InsertQuoteItem :exec
 insert into quote_items (
-  clinic_id, quote_id, procedure_id, description, tooth, quantity,
+  clinic_id, quote_id, procedure_id, plan_item_id, informational, description, tooth, quantity,
   unit_price_cents, discount_cents, total_cents, position
 ) values (
-  $1, $2, $3, $4, $5, $6,
-  $7, $8, $9, $10
+  $1, $2, $3, $4, $5, $6, $7, $8,
+  $9, $10, $11, $12
 )
 `
 
@@ -135,6 +152,8 @@ type InsertQuoteItemParams struct {
 	ClinicID       uuid.UUID
 	QuoteID        uuid.UUID
 	ProcedureID    uuid.UUID
+	PlanItemID     *uuid.UUID
+	Informational  bool
 	Description    string
 	Tooth          *string
 	Quantity       int32
@@ -149,6 +168,8 @@ func (q *Queries) InsertQuoteItem(ctx context.Context, arg InsertQuoteItemParams
 		arg.ClinicID,
 		arg.QuoteID,
 		arg.ProcedureID,
+		arg.PlanItemID,
+		arg.Informational,
 		arg.Description,
 		arg.Tooth,
 		arg.Quantity,
@@ -161,7 +182,7 @@ func (q *Queries) InsertQuoteItem(ctx context.Context, arg InsertQuoteItemParams
 }
 
 const listQuoteItems = `-- name: ListQuoteItems :many
-select id, clinic_id, quote_id, procedure_id, description, tooth, quantity, unit_price_cents, discount_cents, total_cents, position from quote_items
+select id, clinic_id, quote_id, procedure_id, description, tooth, quantity, unit_price_cents, discount_cents, total_cents, position, plan_item_id, informational from quote_items
 where clinic_id = $1 and quote_id = $2
 order by position
 `
@@ -192,6 +213,8 @@ func (q *Queries) ListQuoteItems(ctx context.Context, arg ListQuoteItemsParams) 
 			&i.DiscountCents,
 			&i.TotalCents,
 			&i.Position,
+			&i.PlanItemID,
+			&i.Informational,
 		); err != nil {
 			return nil, err
 		}
@@ -205,7 +228,7 @@ func (q *Queries) ListQuoteItems(ctx context.Context, arg ListQuoteItemsParams) 
 
 const listQuotes = `-- name: ListQuotes :many
 
-select id, clinic_id, patient_id, dentist_id, number, status, subtotal_cents, discount_cents, total_cents, valid_until, notes, presented_at, decided_at, rejection_reason, created_at, updated_at, patient_name, dentist_name from quote_details
+select id, clinic_id, patient_id, dentist_id, number, status, subtotal_cents, discount_cents, total_cents, valid_until, notes, presented_at, decided_at, rejection_reason, created_at, updated_at, plan_id, patient_name, dentist_name from quote_details
 where clinic_id = $1
   and ($2::uuid is null or patient_id = $2::uuid)
   and ($3::text is null or status = $3::text)
@@ -254,6 +277,7 @@ func (q *Queries) ListQuotes(ctx context.Context, arg ListQuotesParams) ([]Quote
 			&i.RejectionReason,
 			&i.CreatedAt,
 			&i.UpdatedAt,
+			&i.PlanID,
 			&i.PatientName,
 			&i.DentistName,
 		); err != nil {
@@ -267,8 +291,46 @@ func (q *Queries) ListQuotes(ctx context.Context, arg ListQuotesParams) ([]Quote
 	return items, nil
 }
 
+const lockOpenPlanQuote = `-- name: LockOpenPlanQuote :one
+select id, clinic_id, patient_id, dentist_id, number, status, subtotal_cents, discount_cents, total_cents, valid_until, notes, presented_at, decided_at, rejection_reason, created_at, updated_at, plan_id from quotes
+where clinic_id = $1 and plan_id = $2 and status in ('draft', 'presented')
+for update
+`
+
+type LockOpenPlanQuoteParams struct {
+	ClinicID uuid.UUID
+	PlanID   *uuid.UUID
+}
+
+// Orçamento em rascunho ou apresentado do plano (há no máximo um), travado
+// até o fim da transação.
+func (q *Queries) LockOpenPlanQuote(ctx context.Context, arg LockOpenPlanQuoteParams) (Quote, error) {
+	row := q.db.QueryRow(ctx, lockOpenPlanQuote, arg.ClinicID, arg.PlanID)
+	var i Quote
+	err := row.Scan(
+		&i.ID,
+		&i.ClinicID,
+		&i.PatientID,
+		&i.DentistID,
+		&i.Number,
+		&i.Status,
+		&i.SubtotalCents,
+		&i.DiscountCents,
+		&i.TotalCents,
+		&i.ValidUntil,
+		&i.Notes,
+		&i.PresentedAt,
+		&i.DecidedAt,
+		&i.RejectionReason,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+		&i.PlanID,
+	)
+	return i, err
+}
+
 const lockQuote = `-- name: LockQuote :one
-select id, clinic_id, patient_id, dentist_id, number, status, subtotal_cents, discount_cents, total_cents, valid_until, notes, presented_at, decided_at, rejection_reason, created_at, updated_at from quotes
+select id, clinic_id, patient_id, dentist_id, number, status, subtotal_cents, discount_cents, total_cents, valid_until, notes, presented_at, decided_at, rejection_reason, created_at, updated_at, plan_id from quotes
 where id = $1 and clinic_id = $2
 for update
 `
@@ -299,6 +361,7 @@ func (q *Queries) LockQuote(ctx context.Context, arg LockQuoteParams) (Quote, er
 		&i.RejectionReason,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.PlanID,
 	)
 	return i, err
 }

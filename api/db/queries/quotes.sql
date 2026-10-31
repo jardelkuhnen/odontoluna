@@ -8,10 +8,10 @@ select id from clinics where id = @clinic_id for update;
 
 -- name: CreateQuote :one
 insert into quotes (
-  clinic_id, patient_id, dentist_id, number, subtotal_cents, discount_cents,
+  clinic_id, patient_id, dentist_id, plan_id, number, subtotal_cents, discount_cents,
   total_cents, valid_until, notes
 ) values (
-  @clinic_id, @patient_id, @dentist_id,
+  @clinic_id, @patient_id, @dentist_id, @plan_id,
   (select coalesce(max(number), 0) + 1 from quotes where clinic_id = @clinic_id),
   @subtotal_cents, @discount_cents, @total_cents, @valid_until, @notes
 )
@@ -58,10 +58,10 @@ where clinic_id = @clinic_id
 
 -- name: InsertQuoteItem :exec
 insert into quote_items (
-  clinic_id, quote_id, procedure_id, description, tooth, quantity,
+  clinic_id, quote_id, procedure_id, plan_item_id, informational, description, tooth, quantity,
   unit_price_cents, discount_cents, total_cents, position
 ) values (
-  @clinic_id, @quote_id, @procedure_id, @description, @tooth, @quantity,
+  @clinic_id, @quote_id, @procedure_id, @plan_item_id, @informational, @description, @tooth, @quantity,
   @unit_price_cents, @discount_cents, @total_cents, @position
 );
 
@@ -72,3 +72,13 @@ delete from quote_items where clinic_id = @clinic_id and quote_id = @quote_id;
 select * from quote_items
 where clinic_id = @clinic_id and quote_id = @quote_id
 order by position;
+
+-- name: LockOpenPlanQuote :one
+-- Orçamento em rascunho ou apresentado do plano (há no máximo um), travado
+-- até o fim da transação.
+select * from quotes
+where clinic_id = @clinic_id and plan_id = @plan_id and status in ('draft', 'presented')
+for update;
+
+-- name: DeleteQuote :exec
+delete from quotes where id = @id and clinic_id = @clinic_id;

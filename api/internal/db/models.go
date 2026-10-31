@@ -158,6 +158,7 @@ type Quote struct {
 	RejectionReason *string
 	CreatedAt       time.Time
 	UpdatedAt       time.Time
+	PlanID          *uuid.UUID
 }
 
 type QuoteDetail struct {
@@ -177,6 +178,7 @@ type QuoteDetail struct {
 	RejectionReason *string
 	CreatedAt       time.Time
 	UpdatedAt       time.Time
+	PlanID          *uuid.UUID
 	PatientName     string
 	DentistName     *string
 }
@@ -193,6 +195,8 @@ type QuoteItem struct {
 	DiscountCents  int64
 	TotalCents     int64
 	Position       int32
+	PlanItemID     *uuid.UUID
+	Informational  bool
 }
 
 type RefreshToken struct {
@@ -213,6 +217,49 @@ type Room struct {
 	ArchivedAt *time.Time
 	CreatedAt  time.Time
 	UpdatedAt  time.Time
+}
+
+type TreatmentPlan struct {
+	ID          uuid.UUID
+	ClinicID    uuid.UUID
+	PatientID   uuid.UUID
+	DentistID   uuid.UUID
+	Number      int32
+	Title       string
+	Kind        string
+	Notes       *string
+	Status      string
+	CloseReason *string
+	CreatedAt   time.Time
+	UpdatedAt   time.Time
+}
+
+type TreatmentPlanItem struct {
+	ID             uuid.UUID
+	ClinicID       uuid.UUID
+	PlanID         uuid.UUID
+	ProcedureID    uuid.UUID
+	DentistID      *uuid.UUID
+	ItemType       string
+	Description    string
+	Tooth          *string
+	Position       int32
+	Status         string
+	Sessions       *int32
+	UnitPriceCents *int64
+	DiscountCents  *int64
+	TotalCents     *int64
+	IntervalDays   *int32
+}
+
+type TreatmentPlanMaintenancePrice struct {
+	ID         uuid.UUID
+	ClinicID   uuid.UUID
+	ItemID     uuid.UUID
+	PriceCents int64
+	StartsOn   time.Time
+	CreatedBy  *uuid.UUID
+	CreatedAt  time.Time
 }
 
 type User struct {
