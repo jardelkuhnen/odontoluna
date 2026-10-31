@@ -141,7 +141,7 @@ func (r *Repository) Item(ctx context.Context, clinicID, planID, id uuid.UUID) (
 	if err != nil {
 		return Item{}, err
 	}
-	return Item{ID: it.ID, Type: ItemType(it.ItemType)}, nil
+	return Item{ID: it.ID, Type: ItemType(it.ItemType), ProcedureID: it.ProcedureID}, nil
 }
 
 // LockItem trava o item do plano até o fim da transação (serializa sessões e

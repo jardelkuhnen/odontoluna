@@ -238,7 +238,7 @@ func (h *Handler) UndoSession(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	ctx := r.Context()
-	if err := h.svc.UndoSession(ctx, auth.ClinicID(ctx), id, sessionID); err != nil {
+	if err := h.svc.UndoSession(ctx, auth.ClinicID(ctx), auth.UserID(ctx), id, sessionID); err != nil {
 		httpx.WriteError(w, err)
 		return
 	}

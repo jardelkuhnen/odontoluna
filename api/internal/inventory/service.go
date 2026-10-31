@@ -189,6 +189,28 @@ func (s *Service) ReverseConsumption(ctx context.Context, q *db.Queries, clinicI
 	return nil
 }
 
+// RecordProcedureConsumption dá baixa, na transação de q, nos materiais da
+// ficha técnica de uma unidade do procedimento, para uma consulta já
+// concluída (a sessão do plano registrada depois da conclusão). Com reverse,
+// estorna essa mesma baixa. Sem ficha, não lança nada.
+func (s *Service) RecordProcedureConsumption(ctx context.Context, q *db.Queries, clinicID, userID, appointmentID, procedureID uuid.UUID, reverse bool) error {
+	repo := NewRepository(q)
+	usages, err := repo.ProcedureMaterials(ctx, clinicID, procedureID)
+	if err != nil {
+		return err
+	}
+	for _, u := range usages {
+		kind, qty := movementFor(u.Quantity, reverse)
+		err := repo.AddMovement(ctx, clinicID, NewMovement{
+			MaterialID: u.MaterialID, Kind: kind, Quantity: qty, AppointmentID: &appointmentID, CreatedBy: userID,
+		})
+		if err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
 // checkUsages valida quantidades, soma materiais repetidos e confere que
 // todos são da clínica (de outra clínica ou inexistente é 422).
 func (s *Service) checkUsages(ctx context.Context, repo *Repository, clinicID uuid.UUID, field string, in []Usage) ([]Usage, error) {

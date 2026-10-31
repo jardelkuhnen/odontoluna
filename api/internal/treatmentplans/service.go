@@ -477,7 +477,7 @@ func (s *Service) RegisterSession(ctx context.Context, clinicID, userID, planID,
 
 // UndoSession desfaz uma sessão registrada; o item feito volta a pendente.
 // Só em plano ativo.
-func (s *Service) UndoSession(ctx context.Context, clinicID, planID, sessionID uuid.UUID) error {
+func (s *Service) UndoSession(ctx context.Context, clinicID, userID, planID, sessionID uuid.UUID) error {
 	return database.WithTx(ctx, s.pool, func(q *db.Queries) error {
 		repo := NewRepository(q)
 		cur, err := repo.Lock(ctx, clinicID, planID)
@@ -495,7 +495,11 @@ func (s *Service) UndoSession(ctx context.Context, clinicID, planID, sessionID u
 		if err != nil {
 			return err
 		}
-		if err := s.appts.RemoveSessionProcedure(ctx, q, clinicID, sess.AppointmentID, sess.ItemID); err != nil {
+		it, err := repo.Item(ctx, clinicID, planID, sess.ItemID)
+		if err != nil {
+			return err
+		}
+		if err := s.appts.RemoveSessionProcedure(ctx, q, clinicID, userID, sess.AppointmentID, it.ProcedureID, sess.ItemID); err != nil {
 			return err
 		}
 		return repo.SetItemDone(ctx, clinicID, sess.ItemID, false)

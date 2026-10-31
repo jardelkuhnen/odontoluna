@@ -68,12 +68,35 @@ func (s *Service) ReplaceProcedures(ctx context.Context, clinicID, userID, appoi
 
 // RecordSessionProcedure grava, na transação de q, a linha de uma sessão do
 // plano (uma unidade do procedimento do item). Quem registra a sessão chama
-// aqui, para a consulta e a sessão nunca divergirem.
+// aqui, para a consulta e a sessão nunca divergirem. Em consulta já
+// concluída, a baixa de estoque da sessão sai na hora (antes da conclusão,
+// sai junto com a da consulta).
 func (s *Service) RecordSessionProcedure(ctx context.Context, q *db.Queries, clinicID, userID, appointmentID, procedureID, planItemID uuid.UUID) error {
-	return NewRepository(q).InsertProcedure(ctx, clinicID, userID, appointmentID, procedureID, &planItemID, 1)
+	repo := NewRepository(q)
+	if err := repo.InsertProcedure(ctx, clinicID, userID, appointmentID, procedureID, &planItemID, 1); err != nil {
+		return err
+	}
+	return s.sessionConsumption(ctx, q, clinicID, userID, appointmentID, procedureID, false)
 }
 
 // RemoveSessionProcedure apaga, na transação de q, a linha da sessão desfeita.
-func (s *Service) RemoveSessionProcedure(ctx context.Context, q *db.Queries, clinicID, appointmentID, planItemID uuid.UUID) error {
-	return NewRepository(q).DeleteSessionProcedure(ctx, clinicID, appointmentID, planItemID)
+// Em consulta concluída, estorna a baixa que a sessão deu.
+func (s *Service) RemoveSessionProcedure(ctx context.Context, q *db.Queries, clinicID, userID, appointmentID, procedureID, planItemID uuid.UUID) error {
+	if err := NewRepository(q).DeleteSessionProcedure(ctx, clinicID, appointmentID, planItemID); err != nil {
+		return err
+	}
+	return s.sessionConsumption(ctx, q, clinicID, userID, appointmentID, procedureID, true)
+}
+
+// sessionConsumption baixa (ou estorna) a ficha técnica de uma unidade do
+// procedimento quando a consulta já está concluída; senão não faz nada.
+func (s *Service) sessionConsumption(ctx context.Context, q *db.Queries, clinicID, userID, appointmentID, procedureID uuid.UUID, reverse bool) error {
+	appt, err := NewRepository(q).Get(ctx, clinicID, appointmentID)
+	if err != nil {
+		return err
+	}
+	if appt.Status != StatusCompleted {
+		return nil
+	}
+	return s.inventory.RecordProcedureConsumption(ctx, q, clinicID, userID, appointmentID, procedureID, reverse)
 }
