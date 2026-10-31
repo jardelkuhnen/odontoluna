@@ -80,10 +80,13 @@ export function refundFormErrors(form: RefundForm, refundable: number): Record<s
   return errors
 }
 
+/** O que o pagamento quita: um orçamento aceito ou uma cobrança de visita. */
+export type PaymentTarget = { quoteId: string } | { visitChargeId: string }
+
 /** Corpo da API. Supõe o formulário já validado; parcelas só no crédito. */
-export function formToPaymentInput(quoteId: string, form: PaymentForm): PaymentInput {
+export function formToPaymentInput(target: PaymentTarget, form: PaymentForm): PaymentInput {
   return {
-    quote_id: quoteId,
+    ...('quoteId' in target ? { quote_id: target.quoteId } : { visit_charge_id: target.visitChargeId }),
     method: form.method,
     installments: form.method === 'credit_card' ? form.installments : null,
     amount_cents: parsePriceToCents(form.amount) ?? 0,

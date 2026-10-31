@@ -379,7 +379,9 @@ export type PaymentMethod = 'pix' | 'cash' | 'debit_card' | 'credit_card' | 'bol
 export interface Payment {
   id: string
   patient_id: string
-  quote_id: string
+  /** Exatamente um de `quote_id` e `visit_charge_id` vem preenchido. */
+  quote_id: string | null
+  visit_charge_id: string | null
   kind: PaymentKind
   method: PaymentMethod
   /** Só no crédito. */
@@ -410,11 +412,13 @@ export interface QuoteBalance extends Balance {
 export interface Statement {
   payments: Payment[]
   quotes: QuoteBalance[]
+  visit_charges: VisitCharge[]
 }
 
-/** Corpo de POST /payments. */
+/** Corpo de POST /payments: `quote_id` ou `visit_charge_id`, nunca os dois. */
 export interface PaymentInput {
-  quote_id: string
+  quote_id?: string
+  visit_charge_id?: string
   method: PaymentMethod
   installments: number | null
   amount_cents: number
@@ -424,6 +428,40 @@ export interface PaymentInput {
 /** Corpo de POST /payments/{id}/refund. */
 export interface RefundInput {
   amount_cents: number
+  reason: string
+}
+
+// visit charges
+
+export type VisitChargeStatus = 'open' | 'paid' | 'courtesy' | 'cancelled'
+
+/** Cobrança de uma visita de manutenção; `due_cents` é o que falta receber (0 na cortesia e na cancelada). */
+export interface VisitCharge {
+  id: string
+  patient_id: string
+  patient_name: string
+  plan_id: string
+  item_id: string
+  session_id: string | null
+  appointment_id: string
+  /** Preço vigente no dia da cobrança, congelado. */
+  amount_cents: number
+  discount_cents: number
+  discount_reason: string | null
+  /** `YYYY-MM-DD` */
+  charge_date: string
+  status: VisitChargeStatus
+  paid_cents: number
+  refunded_cents: number
+  due_cents: number
+  cancelled_at: string | null
+  cancel_reason: string | null
+  created_at: string
+}
+
+/** Corpo de POST /visit-charges/{id}/discount. */
+export interface VisitChargeDiscountInput {
+  discount_cents: number
   reason: string
 }
 

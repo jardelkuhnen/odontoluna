@@ -1,9 +1,9 @@
 <script setup lang="ts">
-/** Registra um pagamento do orçamento aceito; o valor padrão é o saldo devedor. */
+/** Registra um pagamento de um orçamento aceito ou de uma cobrança de visita; o valor padrão é o saldo devedor. */
 import { ApiError } from '~/composables/useApi'
 import type { Payment } from '~/types/api'
 
-const props = defineProps<{ open: boolean, quoteId: string, dueCents: number }>()
+const props = defineProps<{ open: boolean, quoteId?: string, visitChargeId?: string, dueCents: number }>()
 
 const emit = defineEmits<{
   'update:open': [value: boolean]
@@ -33,7 +33,7 @@ async function submit() {
   if (Object.keys(errors.value).length) return
   isSubmitting.value = true
   try {
-    const created = await payments.pay(formToPaymentInput(props.quoteId, form))
+    const created = await payments.pay(formToPaymentInput(props.visitChargeId ? { visitChargeId: props.visitChargeId } : { quoteId: props.quoteId ?? '' }, form))
     toast.add({ title: 'Pagamento registrado', color: 'success' })
     emit('created', created)
     emit('update:open', false)

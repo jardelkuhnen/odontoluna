@@ -46,6 +46,15 @@ const { data: planQuotes, refresh: refreshQuotes } = await useAsyncData(
   { default: () => [] }
 )
 
+// Cobranças das visitas de manutenção do plano (uma por sessão, com o valor congelado).
+const visitChargesApi = useVisitCharges()
+const { data: visitCharges } = await useAsyncData(
+  () => `plan:${planId.value}:visit-charges`,
+  async () => activeCharges(await visitChargesApi.list({ planId: planId.value })),
+  { default: () => [] }
+)
+const chargesOf = (itemId: string) => visitCharges.value.filter(c => c.item_id === itemId)
+
 const notFound = computed(() => plan.value === null && !error.value)
 const canWrite = computed(() => auth.hasRole(...PLAN_WRITE_ROLES))
 const isEditable = computed(() => canWrite.value && !!plan.value && isPlanEditable(plan.value.status))
@@ -494,6 +503,27 @@ const quoteTotals = computed(() => planFixedTotalCents(items.value))
                         aria-label="Apagar reajuste"
                         @click="deletePrice(it, pr.id)"
                       />
+                    </li>
+                  </ul>
+                </div>
+
+                <div
+                  v-if="it.item_type === 'maintenance' && chargesOf(it.id).length"
+                  class="rounded-token-md bg-surface-muted px-3 py-2 space-y-2"
+                  data-testid="visit-charges"
+                >
+                  <span class="text-caption uppercase tracking-wide text-subtle">Visitas cobradas</span>
+                  <ul class="space-y-1">
+                    <li
+                      v-for="c in chargesOf(it.id)"
+                      :key="c.id"
+                      class="flex items-center justify-between gap-2 text-body"
+                      data-testid="visit-charge"
+                    >
+                      <span class="tnum">
+                        {{ formatDate(c.charge_date) }} · <Money :cents="c.amount_cents" />
+                      </span>
+                      <VisitChargeStatusBadge :status="c.status" />
                     </li>
                   </ul>
                 </div>

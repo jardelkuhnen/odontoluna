@@ -177,6 +177,7 @@ function goBack() {
             :patient="patient"
             :archived="isArchived"
           />
+          <PatientVisitChargesCard :patient="patient" />
           <PatientPaymentsCard :patient="patient" />
         </div>
       </div>
