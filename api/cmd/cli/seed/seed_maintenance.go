@@ -8,7 +8,6 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/jardelkuhnen/odontoluna/api/internal/appointments"
-	"github.com/jardelkuhnen/odontoluna/api/internal/inventory"
 	"github.com/jardelkuhnen/odontoluna/api/internal/quotes"
 	"github.com/jardelkuhnen/odontoluna/api/internal/treatmentplans"
 )
@@ -17,11 +16,9 @@ import (
 // ortodontia com a próxima manutenção já marcada.
 const scheduledOrthoPatient = 8
 
-// seedScheduledOrtho grava um plano de ortodontia ativo com uma manutenção
-// feita há 14 dias, concluída pelo mesmo caminho do modal de conclusão: a
-// sem baixa de estoque, para não mexer no saldo da demonstração; a
-// sessão é registrada com a consulta em atendimento e a próxima manutenção
-// (a sugerida, +30 dias no mesmo dia da semana) nasce junto da conclusão.
+// seedScheduledOrtho grava um plano de ortodontia ativo com a próxima
+// manutenção já marcada (daqui a ~16 dias), para a demonstração do cartão da
+// tela do plano. Não registra visita: o plano fica sem sessões e cobranças.
 func seedScheduledOrtho(ctx context.Context, plansSvc *treatmentplans.Service, quotesSvc *quotes.Service, apptSvc *appointments.Service,
 	clinicID, patientID, dentistID, roomID uuid.UUID, code func(string) (uuid.UUID, error), now time.Time) error {
 	install, err := code("ORTO-CERAM")
@@ -55,31 +52,13 @@ func seedScheduledOrtho(ctx context.Context, plansSvc *treatmentplans.Service, q
 		}
 	}
 
-	start := weekdayAt(now.AddDate(0, 0, -14), 16)
-	reason := "Manutenção ortodôntica"
-	appt, err := apptSvc.Create(ctx, clinicID, patientID, appointments.Schedule{
-		DentistID: dentistID, RoomID: roomID, StartsAt: start.UTC(), EndsAt: start.Add(30 * time.Minute).UTC(), Reason: &reason,
-	})
-	if err != nil {
-		return fmt.Errorf("create scheduled ortho appointment: %w", err)
-	}
-	path := statusPath(appointments.StatusCompleted)
-	for _, s := range path[:len(path)-1] {
-		if _, err := apptSvc.SetStatus(ctx, clinicID, dentistID, appt.ID, s, nil, nil, nil); err != nil {
-			return fmt.Errorf("set %s on scheduled ortho appointment: %w", s, err)
-		}
-	}
-	if _, err := plansSvc.RegisterSession(ctx, clinicID, dentistID, plan.ID, plan.Items[1].ID, appt.ID, start); err != nil {
-		return fmt.Errorf("register scheduled ortho session: %w", err)
-	}
-	sug, err := plansSvc.NextMaintenance(ctx, clinicID, appt.ID)
-	if err != nil || sug == nil || sug.Existing != nil {
-		return fmt.Errorf("suggest next maintenance: %v", err)
-	}
-	if _, err := apptSvc.SetStatus(ctx, clinicID, dentistID, appt.ID, appointments.StatusCompleted, nil, []inventory.Usage{}, &appointments.Followup{
-		PlanID: plan.ID, StartsAt: sug.Schedule.StartsAt, EndsAt: sug.Schedule.EndsAt,
-	}); err != nil {
-		return fmt.Errorf("complete scheduled ortho appointment: %w", err)
+	// Marcada direto no plano: sem visita feita, não há sessão nem cobrança extra
+	// (os totais do demo e do backfill de cobranças não mudam).
+	start := weekdayAt(now.AddDate(0, 0, 16), 16)
+	if _, err := plansSvc.ScheduleMaintenance(ctx, clinicID, plan.ID, appointments.Schedule{
+		DentistID: dentistID, RoomID: roomID, StartsAt: start.UTC(), EndsAt: start.Add(30 * time.Minute).UTC(),
+	}, now); err != nil {
+		return fmt.Errorf("schedule next maintenance: %w", err)
 	}
 	return nil
 }

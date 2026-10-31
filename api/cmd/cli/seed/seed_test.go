@@ -49,7 +49,7 @@ func TestDemoIdempotentAndLogin(t *testing.T) {
 	require.NoError(t, pool.QueryRow(ctx, "select count(*) from visit_notes n join appointments a on a.id = n.appointment_id where n.clinic_id = $1 and a.status <> 'completed'", first).Scan(&noteCount))
 	require.NoError(t, pool.QueryRow(ctx, "select count(*) from clinic_hours where clinic_id = $1", first).Scan(&hourCount))
 	require.NoError(t, pool.QueryRow(ctx, "select count(*) from rooms where clinic_id = $1", first).Scan(&roomCount))
-	assert.Equal(t, 31, apptCount) // 23 da semana + 6 manutenções do plano ortodôntico + a feita e a marcada do segundo plano
+	assert.Equal(t, 30, apptCount) // 23 da semana + 6 manutenções do plano ortodôntico + a próxima manutenção marcada do segundo plano
 	assert.GreaterOrEqual(t, statusCount, 3)
 	assert.Zero(t, noteCount)
 	assert.Equal(t, 11, hourCount)
@@ -86,7 +86,7 @@ func TestDemoIdempotentAndLogin(t *testing.T) {
 	assert.Equal(t, 2, partial)
 
 	// Planos: dois de ortodontia ativos (o primeiro com reajuste e 6 manutenções feitas, o
-	// segundo com 1 feita e a próxima marcada) e um em rascunho.
+	// segundo sem visitas e com a próxima marcada) e um em rascunho.
 	var planStatuses string
 	var planCount, sessions, prices, informational, procedureRows int
 	require.NoError(t, pool.QueryRow(ctx, "select count(*), string_agg(status, ',' order by number) from treatment_plans where clinic_id = $1", first).Scan(&planCount, &planStatuses))
@@ -97,10 +97,10 @@ func TestDemoIdempotentAndLogin(t *testing.T) {
 	require.NoError(t, pool.QueryRow(ctx, "select count(*) from appointment_procedures where clinic_id = $1 and plan_item_id is not null", first).Scan(&procedureRows))
 	assert.Equal(t, 3, planCount)
 	assert.Equal(t, "active,active,draft", planStatuses)
-	assert.Equal(t, 7, sessions) // 6 do primeiro plano + 1 do segundo
+	assert.Equal(t, 6, sessions)
 	assert.Equal(t, 3, prices, "preço inicial e reajuste do primeiro plano + preço inicial do segundo")
 	assert.Equal(t, 2, informational, "a manutenção entra no orçamento como linha informativa")
-	assert.Equal(t, 7, procedureRows, "cada sessão gerou a linha do que foi feito")
+	assert.Equal(t, 6, procedureRows, "cada sessão gerou a linha do que foi feito")
 
 	// Próxima manutenção: um plano ativo de ortodontia com ela marcada e outro pendente.
 	var scheduledNext, pendingPlans int
@@ -112,7 +112,7 @@ func TestDemoIdempotentAndLogin(t *testing.T) {
 	assert.Equal(t, 1, scheduledNext)
 	assert.Equal(t, 1, pendingPlans)
 
-	// Cobranças de manutenção: 7 (uma por visita; a do segundo plano fica em aberto), 4 pagas, 1 parcial e 1 em
+	// Cobranças de manutenção: 6 (uma por visita), 4 pagas, 1 parcial e 1 em
 	// aberto; só a última, de depois do reajuste, vale R$ 220,00.
 	var charges, paidCharges, partialCharges, openCharges, at220, visitPayments int
 	require.NoError(t, pool.QueryRow(ctx, `select count(*), count(*) filter (where status = 'paid'),
@@ -121,10 +121,10 @@ func TestDemoIdempotentAndLogin(t *testing.T) {
 		from (select c.*, coalesce((select sum(amount_cents) from payments p where p.visit_charge_id = c.id and p.kind = 'payment'), 0) as paid
 			from visit_charges c where c.clinic_id = $1) t`, first).Scan(&charges, &paidCharges, &partialCharges, &openCharges, &at220))
 	require.NoError(t, pool.QueryRow(ctx, "select count(*) from payments where clinic_id = $1 and visit_charge_id is not null", first).Scan(&visitPayments))
-	assert.Equal(t, 7, charges)
+	assert.Equal(t, 6, charges)
 	assert.Equal(t, 4, paidCharges)
 	assert.Equal(t, 1, partialCharges)
-	assert.Equal(t, 2, openCharges) // a última do primeiro plano + a do segundo
+	assert.Equal(t, 1, openCharges)
 	assert.Equal(t, 1, at220)
 	assert.Equal(t, 5, visitPayments)
 
