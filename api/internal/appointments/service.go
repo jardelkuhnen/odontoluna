@@ -7,23 +7,27 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/jardelkuhnen/odontoluna/api/internal/patients"
 	"github.com/jardelkuhnen/odontoluna/api/internal/platform/httpx"
+	"github.com/jardelkuhnen/odontoluna/api/internal/procedures"
 	"github.com/jardelkuhnen/odontoluna/api/internal/rooms"
 	"github.com/jardelkuhnen/odontoluna/api/internal/users"
 )
 
 type Service struct {
-	repo     *Repository
-	patients *patients.Service
-	rooms    *rooms.Service
-	users    *users.Service
-	now      func() time.Time
+	pool       *pgxpool.Pool
+	repo       *Repository
+	patients   *patients.Service
+	rooms      *rooms.Service
+	users      *users.Service
+	procedures *procedures.Service
+	now        func() time.Time
 }
 
-func NewService(repo *Repository, patients *patients.Service, rooms *rooms.Service, users *users.Service) *Service {
-	return &Service{repo: repo, patients: patients, rooms: rooms, users: users, now: time.Now}
+func NewService(pool *pgxpool.Pool, repo *Repository, patients *patients.Service, rooms *rooms.Service, users *users.Service, procedures *procedures.Service) *Service {
+	return &Service{pool: pool, repo: repo, patients: patients, rooms: rooms, users: users, procedures: procedures, now: time.Now}
 }
 
 // List devolve as consultas do período, de todos os status.

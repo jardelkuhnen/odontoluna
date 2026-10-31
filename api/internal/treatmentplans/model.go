@@ -111,6 +111,20 @@ type Item struct {
 	IntervalDays      int32
 	CurrentPriceCents br.Cents
 	Prices            []Price
+
+	// Progresso: sessões feitas e a data da última (nil se nenhuma).
+	SessionsDone  int32
+	LastSessionAt *time.Time
+}
+
+// Session é uma sessão feita de um item do plano, registrada a partir de uma
+// consulta.
+type Session struct {
+	ID            uuid.UUID
+	ItemID        uuid.UUID
+	AppointmentID uuid.UUID
+	PerformedBy   uuid.UUID
+	PerformedAt   time.Time
 }
 
 // Price é uma linha do histórico de preço da manutenção.
@@ -154,6 +168,15 @@ var (
 	ErrItemNotFound      = httpx.NotFound("Item do plano não encontrado")
 	ErrNotEditable       = httpx.Conflict("Só é possível editar o plano em rascunho")
 	ErrInvalidTransition = httpx.Conflict("Esta ação não é permitida no estado atual do plano")
+	ErrNotActive         = httpx.Conflict("Só é possível registrar ou desfazer sessão em plano ativo")
+	ErrItemDone          = httpx.Conflict("Todas as sessões previstas deste item já foram feitas")
+	ErrSessionExists     = httpx.Conflict("Este item já foi registrado nesta consulta")
+	ErrSessionNotFound   = httpx.NotFound("Sessão não encontrada")
+	ErrPriceNotFound     = httpx.NotFound("Reajuste não encontrado")
+	ErrPriceExists       = httpx.Conflict("Já existe um preço com esta data de início")
+	ErrPriceStarted      = httpx.Conflict("Só é possível apagar reajuste com data futura")
+	ErrPlanFinished      = httpx.Conflict("Plano concluído ou encerrado não aceita reajuste")
+	ErrNotMaintenance    = httpx.Unprocessable("not_maintenance", "Só o item de manutenção tem preço com reajuste")
 	ErrEmptyPlan         = httpx.Unprocessable("empty_plan", "Adicione ao menos um item antes de confirmar o plano")
 )
 

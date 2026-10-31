@@ -35,6 +35,28 @@ type itemRequest struct {
 	IntervalDays  int32   `json:"interval_days" validate:"gte=0,lte=365"`
 }
 
+type priceRequest struct {
+	PriceCents int64  `json:"price_cents" validate:"gt=0,lte=100000000"`
+	StartsOn   string `json:"starts_on" validate:"required,datetime=2006-01-02"`
+}
+
+type sessionRequest struct {
+	ItemID        string `json:"item_id" validate:"required,uuid"`
+	AppointmentID string `json:"appointment_id" validate:"required,uuid"`
+}
+
+type sessionResponse struct {
+	ID            uuid.UUID `json:"id"`
+	ItemID        uuid.UUID `json:"item_id"`
+	AppointmentID uuid.UUID `json:"appointment_id"`
+	PerformedBy   uuid.UUID `json:"performed_by"`
+	PerformedAt   time.Time `json:"performed_at"`
+}
+
+func toSessionResponse(s Session) sessionResponse {
+	return sessionResponse{ID: s.ID, ItemID: s.ItemID, AppointmentID: s.AppointmentID, PerformedBy: s.PerformedBy, PerformedAt: s.PerformedAt.UTC()}
+}
+
 type closeRequest struct {
 	Reason string `json:"reason" validate:"required,oneof=refused expired cancelled abandoned"`
 }
@@ -106,6 +128,10 @@ type itemResponse struct {
 	IntervalDays      *int32          `json:"interval_days"`
 	CurrentPriceCents *int64          `json:"current_price_cents"`
 	Prices            []priceResponse `json:"prices,omitempty"`
+	// Progresso: "feitas/previstas" no item fixo, "N manutenções, última em
+	// DD/MM" na manutenção.
+	SessionsDone  int32      `json:"sessions_done"`
+	LastSessionAt *time.Time `json:"last_session_at"`
 }
 
 type priceResponse struct {
@@ -126,6 +152,7 @@ func toResponse(p Plan) planResponse {
 		r := itemResponse{
 			ID: it.ID, ProcedureID: it.ProcedureID, DentistID: it.DentistID, ItemType: it.Type,
 			Description: it.Description, Tooth: it.Tooth, Position: it.Position, Done: it.Done,
+			SessionsDone: it.SessionsDone, LastSessionAt: utc(it.LastSessionAt),
 		}
 		if it.Type == ItemMaintenance {
 			cur, days := int64(it.CurrentPriceCents), it.IntervalDays
@@ -174,4 +201,12 @@ func parseFilter(v url.Values) (ListFilter, error) {
 		return ListFilter{}, httpx.ValidationError(fields)
 	}
 	return f, nil
+}
+
+func utc(t *time.Time) *time.Time {
+	if t == nil {
+		return nil
+	}
+	u := t.UTC()
+	return &u
 }

@@ -6,6 +6,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/assert"
 
+	"github.com/jardelkuhnen/odontoluna/api/internal/appointments"
 	"github.com/jardelkuhnen/odontoluna/api/internal/platform/br"
 	"github.com/jardelkuhnen/odontoluna/api/internal/procedures"
 	"github.com/jardelkuhnen/odontoluna/api/internal/quotes"
@@ -129,4 +130,48 @@ func TestToday(t *testing.T) {
 	got := today(date(2027, 1, 2).Add(2*60*60*1e9 + 30*60*1e9))
 	assert.Equal(t, date(2027, 1, 1), got)
 	assert.Equal(t, date(2027, 1, 2), today(date(2027, 1, 2).Add(12*60*60*1e9)))
+}
+
+func TestSessionAppointmentError(t *testing.T) {
+	t.Parallel()
+	patient, other := uuid.New(), uuid.New()
+	tests := []struct {
+		name    string
+		patient uuid.UUID
+		status  appointments.Status
+		want    string
+	}{
+		{"in treatment", patient, appointments.StatusInTreatment, ""},
+		{"completed", patient, appointments.StatusCompleted, ""},
+		{"another patient", other, appointments.StatusInTreatment, "A consulta é de outro paciente"},
+		{"another patient wins over status", other, appointments.StatusScheduled, "A consulta é de outro paciente"},
+		{"scheduled", patient, appointments.StatusScheduled, "A consulta precisa estar em atendimento ou concluída"},
+		{"confirmed", patient, appointments.StatusConfirmed, "A consulta precisa estar em atendimento ou concluída"},
+		{"checked in", patient, appointments.StatusCheckedIn, "A consulta precisa estar em atendimento ou concluída"},
+		{"cancelled", patient, appointments.StatusCancelled, "A consulta precisa estar em atendimento ou concluída"},
+		{"no show", patient, appointments.StatusNoShow, "A consulta precisa estar em atendimento ou concluída"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			assert.Equal(t, tt.want, sessionAppointmentError(patient, tt.patient, tt.status))
+		})
+	}
+}
+
+func TestItemCompleted(t *testing.T) {
+	t.Parallel()
+	assert.False(t, itemCompleted(ItemFixed, 0, 2))
+	assert.False(t, itemCompleted(ItemFixed, 1, 2))
+	assert.True(t, itemCompleted(ItemFixed, 2, 2))
+	assert.True(t, itemCompleted(ItemFixed, 3, 2))
+	assert.False(t, itemCompleted(ItemMaintenance, 100, 0), "manutenção nunca fica feita")
+}
+
+func TestPriceStartError(t *testing.T) {
+	t.Parallel()
+	today := date(2026, 10, 31)
+	assert.Equal(t, "Não pode ser anterior a hoje", priceStartError(date(2026, 10, 30), today))
+	assert.Empty(t, priceStartError(today, today))
+	assert.Empty(t, priceStartError(date(2026, 11, 1), today))
 }

@@ -14,6 +14,7 @@ import (
 	"github.com/jardelkuhnen/odontoluna/api/internal/db"
 	"github.com/jardelkuhnen/odontoluna/api/internal/patients"
 	"github.com/jardelkuhnen/odontoluna/api/internal/platform/testutil"
+	"github.com/jardelkuhnen/odontoluna/api/internal/procedures"
 	"github.com/jardelkuhnen/odontoluna/api/internal/rooms"
 	"github.com/jardelkuhnen/odontoluna/api/internal/users"
 )
@@ -28,7 +29,8 @@ func TestStaleStatusIsRejected(t *testing.T) {
 	patientsSvc := patients.NewService(patients.NewRepository(q))
 	roomsSvc := rooms.NewService(rooms.NewRepository(q))
 	repo := appointments.NewRepository(q)
-	svc := appointments.NewService(repo, patientsSvc, roomsSvc, users.NewService(env.Pool, users.NewRepository(q)))
+	svc := appointments.NewService(env.Pool, repo, patientsSvc, roomsSvc, users.NewService(env.Pool, users.NewRepository(q)),
+		procedures.NewService(env.Pool, procedures.NewRepository(q)))
 
 	clinicID := env.A.Clinic.ID
 	p, err := patientsSvc.Create(ctx, clinicID, patients.Data{FullName: "Ana"})

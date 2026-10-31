@@ -8,6 +8,7 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/jardelkuhnen/odontoluna/api/internal/platform/auth"
+	"github.com/jardelkuhnen/odontoluna/api/internal/platform/br"
 	"github.com/jardelkuhnen/odontoluna/api/internal/platform/httpx"
 )
 
@@ -174,4 +175,100 @@ func urlID(w http.ResponseWriter, r *http.Request, param string, notFound error)
 		return uuid.Nil, false
 	}
 	return id, true
+}
+
+// AddPrice atende POST /treatment-plans/{id}/items/{itemId}/maintenance-prices.
+func (h *Handler) AddPrice(w http.ResponseWriter, r *http.Request) {
+	id, itemID, ok := ids(w, r)
+	if !ok {
+		return
+	}
+	var req priceRequest
+	if err := httpx.Bind(r, &req); err != nil {
+		httpx.WriteError(w, err)
+		return
+	}
+	startsOn, _ := time.Parse(dateLayout, req.StartsOn)
+	ctx := r.Context()
+	p, err := h.svc.AddPrice(ctx, auth.ClinicID(ctx), auth.UserID(ctx), id, itemID, br.Cents(req.PriceCents), startsOn, time.Now())
+	h.respond(w, http.StatusCreated, p, err)
+}
+
+func (h *Handler) DeletePrice(w http.ResponseWriter, r *http.Request) {
+	id, itemID, ok := ids(w, r)
+	if !ok {
+		return
+	}
+	priceID, ok := urlID(w, r, "priceId", ErrPriceNotFound)
+	if !ok {
+		return
+	}
+	ctx := r.Context()
+	p, err := h.svc.DeletePrice(ctx, auth.ClinicID(ctx), id, itemID, priceID, time.Now())
+	h.respond(w, http.StatusOK, p, err)
+}
+
+func (h *Handler) RegisterSession(w http.ResponseWriter, r *http.Request) {
+	id, ok := urlID(w, r, "id", ErrPlanNotFound)
+	if !ok {
+		return
+	}
+	var req sessionRequest
+	if err := httpx.Bind(r, &req); err != nil {
+		httpx.WriteError(w, err)
+		return
+	}
+	ctx := r.Context()
+	s, err := h.svc.RegisterSession(ctx, auth.ClinicID(ctx), auth.UserID(ctx), id,
+		uuid.MustParse(req.ItemID), uuid.MustParse(req.AppointmentID), time.Now())
+	if err != nil {
+		httpx.WriteError(w, err)
+		return
+	}
+	httpx.WriteJSON(w, http.StatusCreated, toSessionResponse(s))
+}
+
+func (h *Handler) UndoSession(w http.ResponseWriter, r *http.Request) {
+	id, ok := urlID(w, r, "id", ErrPlanNotFound)
+	if !ok {
+		return
+	}
+	sessionID, ok := urlID(w, r, "sessionId", ErrSessionNotFound)
+	if !ok {
+		return
+	}
+	ctx := r.Context()
+	if err := h.svc.UndoSession(ctx, auth.ClinicID(ctx), id, sessionID); err != nil {
+		httpx.WriteError(w, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
+// ListSessions atende GET /treatment-plans/{id}/sessions[?appointment_id=].
+func (h *Handler) ListSessions(w http.ResponseWriter, r *http.Request) {
+	id, ok := urlID(w, r, "id", ErrPlanNotFound)
+	if !ok {
+		return
+	}
+	var appointmentID *uuid.UUID
+	if v := r.URL.Query().Get("appointment_id"); v != "" {
+		a, err := uuid.Parse(v)
+		if err != nil {
+			httpx.WriteError(w, httpx.ValidationError(map[string]string{"appointment_id": "Identificador inválido"}))
+			return
+		}
+		appointmentID = &a
+	}
+	ctx := r.Context()
+	list, err := h.svc.Sessions(ctx, auth.ClinicID(ctx), id, appointmentID)
+	if err != nil {
+		httpx.WriteError(w, err)
+		return
+	}
+	out := make([]sessionResponse, len(list))
+	for i, s := range list {
+		out[i] = toSessionResponse(s)
+	}
+	httpx.WriteJSON(w, http.StatusOK, out)
 }

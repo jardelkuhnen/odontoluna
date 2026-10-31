@@ -41,10 +41,10 @@ func New(cfg config.Config, logger *slog.Logger, pool *pgxpool.Pool, sender mail
 	roomsSvc := rooms.NewService(rooms.NewRepository(q))
 	proceduresSvc := procedures.NewService(pool, procedures.NewRepository(q))
 	hoursSvc := clinichours.NewService(pool, clinichours.NewRepository(q))
-	appointmentsSvc := appointments.NewService(appointments.NewRepository(q), patientsSvc, roomsSvc, usersSvc)
+	appointmentsSvc := appointments.NewService(pool, appointments.NewRepository(q), patientsSvc, roomsSvc, usersSvc, proceduresSvc)
 	visitNotesSvc := visitnotes.NewService(visitnotes.NewRepository(q), appointmentsSvc, patientsSvc)
 	quotesSvc := quotes.NewService(pool, quotes.NewRepository(q), patientsSvc, proceduresSvc, usersSvc)
-	plansSvc := treatmentplans.NewService(pool, treatmentplans.NewRepository(q), patientsSvc, proceduresSvc, usersSvc, quotesSvc)
+	plansSvc := treatmentplans.NewService(pool, treatmentplans.NewRepository(q), patientsSvc, proceduresSvc, usersSvc, quotesSvc, appointmentsSvc)
 	// O orçamento gerado de um plano leva o plano junto, na mesma transação
 	// (docs/adr/0005-plano-orcamento.md).
 	quotesSvc.OnPlanQuote(plansSvc.QuoteDecided)

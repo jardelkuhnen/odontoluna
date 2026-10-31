@@ -119,3 +119,76 @@ select exists (
   select 1 from quotes
   where clinic_id = @clinic_id and plan_id = @plan_id and status in ('draft', 'presented')
 );
+
+-- name: LockPlanItem :one
+-- Trava o item até o fim da transação: serializa sessões e reajustes do item.
+select * from treatment_plan_items
+where id = @id and clinic_id = @clinic_id and plan_id = @plan_id
+for update;
+
+-- name: SetPlanItemStatus :exec
+update treatment_plan_items set status = @status
+where id = @id and clinic_id = @clinic_id;
+
+-- name: MaintenancePriceExists :one
+select exists (
+  select 1 from treatment_plan_maintenance_prices
+  where clinic_id = @clinic_id and item_id = @item_id and starts_on = @starts_on
+);
+
+-- name: DeleteMaintenancePrice :one
+-- Apaga só reajuste que ainda não começou (starts_on depois de hoje) e
+-- devolve o id apagado; sem linha, não existe ou já valeu.
+delete from treatment_plan_maintenance_prices pr
+using treatment_plan_items it
+where pr.id = @id and pr.clinic_id = @clinic_id
+  and it.id = pr.item_id and it.clinic_id = pr.clinic_id
+  and it.id = @item_id and it.plan_id = @plan_id
+  and pr.starts_on > @today
+returning pr.id;
+
+-- name: MaintenancePriceInPlan :one
+-- Existe a linha de preço, do item e do plano informados?
+select exists (
+  select 1 from treatment_plan_maintenance_prices pr
+  join treatment_plan_items it on it.id = pr.item_id and it.clinic_id = pr.clinic_id
+  where pr.id = @id and pr.clinic_id = @clinic_id and it.id = @item_id and it.plan_id = @plan_id
+);
+
+-- name: InsertPlanSession :one
+insert into treatment_plan_sessions (clinic_id, item_id, appointment_id, performed_by, performed_at)
+values (@clinic_id, @item_id, @appointment_id, @performed_by, @performed_at)
+returning *;
+
+-- name: PlanSessionExists :one
+select exists (
+  select 1 from treatment_plan_sessions
+  where clinic_id = @clinic_id and item_id = @item_id and appointment_id = @appointment_id
+);
+
+-- name: CountItemSessions :one
+select count(*) from treatment_plan_sessions
+where clinic_id = @clinic_id and item_id = @item_id;
+
+-- name: DeletePlanSession :one
+-- Apaga a sessão do plano informado e devolve o item e a consulta dela.
+delete from treatment_plan_sessions s
+using treatment_plan_items it
+where s.id = @id and s.clinic_id = @clinic_id
+  and it.id = s.item_id and it.clinic_id = s.clinic_id and it.plan_id = @plan_id
+returning s.item_id, s.appointment_id;
+
+-- name: ListPlanSessions :many
+select s.* from treatment_plan_sessions s
+join treatment_plan_items it on it.id = s.item_id and it.clinic_id = s.clinic_id
+where s.clinic_id = @clinic_id and it.plan_id = @plan_id
+  and (sqlc.narg(appointment_id)::uuid is null or s.appointment_id = sqlc.narg(appointment_id)::uuid)
+order by s.performed_at, s.created_at;
+
+-- name: PlanSessionProgress :many
+-- Sessões feitas e a data da última, por item do plano.
+select s.item_id, count(*) as done, max(s.performed_at)::timestamptz as last_at
+from treatment_plan_sessions s
+join treatment_plan_items it on it.id = s.item_id and it.clinic_id = s.clinic_id
+where s.clinic_id = @clinic_id and it.plan_id = @plan_id
+group by s.item_id;

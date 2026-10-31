@@ -12,6 +12,23 @@ import (
 	"github.com/google/uuid"
 )
 
+const countItemSessions = `-- name: CountItemSessions :one
+select count(*) from treatment_plan_sessions
+where clinic_id = $1 and item_id = $2
+`
+
+type CountItemSessionsParams struct {
+	ClinicID uuid.UUID
+	ItemID   uuid.UUID
+}
+
+func (q *Queries) CountItemSessions(ctx context.Context, arg CountItemSessionsParams) (int64, error) {
+	row := q.db.QueryRow(ctx, countItemSessions, arg.ClinicID, arg.ItemID)
+	var count int64
+	err := row.Scan(&count)
+	return count, err
+}
+
 const countPlans = `-- name: CountPlans :one
 select count(*) from treatment_plans
 where clinic_id = $1
@@ -65,6 +82,39 @@ func (q *Queries) CreatePlan(ctx context.Context, arg CreatePlanParams) (uuid.UU
 	return id, err
 }
 
+const deleteMaintenancePrice = `-- name: DeleteMaintenancePrice :one
+delete from treatment_plan_maintenance_prices pr
+using treatment_plan_items it
+where pr.id = $1 and pr.clinic_id = $2
+  and it.id = pr.item_id and it.clinic_id = pr.clinic_id
+  and it.id = $3 and it.plan_id = $4
+  and pr.starts_on > $5
+returning pr.id
+`
+
+type DeleteMaintenancePriceParams struct {
+	ID       uuid.UUID
+	ClinicID uuid.UUID
+	ItemID   uuid.UUID
+	PlanID   uuid.UUID
+	Today    time.Time
+}
+
+// Apaga só reajuste que ainda não começou (starts_on depois de hoje) e
+// devolve o id apagado; sem linha, não existe ou já valeu.
+func (q *Queries) DeleteMaintenancePrice(ctx context.Context, arg DeleteMaintenancePriceParams) (uuid.UUID, error) {
+	row := q.db.QueryRow(ctx, deleteMaintenancePrice,
+		arg.ID,
+		arg.ClinicID,
+		arg.ItemID,
+		arg.PlanID,
+		arg.Today,
+	)
+	var id uuid.UUID
+	err := row.Scan(&id)
+	return id, err
+}
+
 const deletePlanItem = `-- name: DeletePlanItem :execrows
 delete from treatment_plan_items
 where id = $1 and clinic_id = $2 and plan_id = $3
@@ -82,6 +132,33 @@ func (q *Queries) DeletePlanItem(ctx context.Context, arg DeletePlanItemParams) 
 		return 0, err
 	}
 	return result.RowsAffected(), nil
+}
+
+const deletePlanSession = `-- name: DeletePlanSession :one
+delete from treatment_plan_sessions s
+using treatment_plan_items it
+where s.id = $1 and s.clinic_id = $2
+  and it.id = s.item_id and it.clinic_id = s.clinic_id and it.plan_id = $3
+returning s.item_id, s.appointment_id
+`
+
+type DeletePlanSessionParams struct {
+	ID       uuid.UUID
+	ClinicID uuid.UUID
+	PlanID   uuid.UUID
+}
+
+type DeletePlanSessionRow struct {
+	ItemID        uuid.UUID
+	AppointmentID uuid.UUID
+}
+
+// Apaga a sessão do plano informado e devolve o item e a consulta dela.
+func (q *Queries) DeletePlanSession(ctx context.Context, arg DeletePlanSessionParams) (DeletePlanSessionRow, error) {
+	row := q.db.QueryRow(ctx, deletePlanSession, arg.ID, arg.ClinicID, arg.PlanID)
+	var i DeletePlanSessionRow
+	err := row.Scan(&i.ItemID, &i.AppointmentID)
+	return i, err
 }
 
 const getPlan = `-- name: GetPlan :one
@@ -242,6 +319,41 @@ func (q *Queries) InsertPlanItem(ctx context.Context, arg InsertPlanItemParams) 
 	return id, err
 }
 
+const insertPlanSession = `-- name: InsertPlanSession :one
+insert into treatment_plan_sessions (clinic_id, item_id, appointment_id, performed_by, performed_at)
+values ($1, $2, $3, $4, $5)
+returning id, clinic_id, item_id, appointment_id, performed_by, performed_at, created_at
+`
+
+type InsertPlanSessionParams struct {
+	ClinicID      uuid.UUID
+	ItemID        uuid.UUID
+	AppointmentID uuid.UUID
+	PerformedBy   uuid.UUID
+	PerformedAt   time.Time
+}
+
+func (q *Queries) InsertPlanSession(ctx context.Context, arg InsertPlanSessionParams) (TreatmentPlanSession, error) {
+	row := q.db.QueryRow(ctx, insertPlanSession,
+		arg.ClinicID,
+		arg.ItemID,
+		arg.AppointmentID,
+		arg.PerformedBy,
+		arg.PerformedAt,
+	)
+	var i TreatmentPlanSession
+	err := row.Scan(
+		&i.ID,
+		&i.ClinicID,
+		&i.ItemID,
+		&i.AppointmentID,
+		&i.PerformedBy,
+		&i.PerformedAt,
+		&i.CreatedAt,
+	)
+	return i, err
+}
+
 const listPlanItems = `-- name: ListPlanItems :many
 select id, clinic_id, plan_id, procedure_id, dentist_id, item_type, description, tooth, position, status, sessions, unit_price_cents, discount_cents, total_cents, interval_days from treatment_plan_items
 where clinic_id = $1 and plan_id = $2
@@ -318,6 +430,48 @@ func (q *Queries) ListPlanMaintenancePrices(ctx context.Context, arg ListPlanMai
 			&i.PriceCents,
 			&i.StartsOn,
 			&i.CreatedBy,
+			&i.CreatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listPlanSessions = `-- name: ListPlanSessions :many
+select s.id, s.clinic_id, s.item_id, s.appointment_id, s.performed_by, s.performed_at, s.created_at from treatment_plan_sessions s
+join treatment_plan_items it on it.id = s.item_id and it.clinic_id = s.clinic_id
+where s.clinic_id = $1 and it.plan_id = $2
+  and ($3::uuid is null or s.appointment_id = $3::uuid)
+order by s.performed_at, s.created_at
+`
+
+type ListPlanSessionsParams struct {
+	ClinicID      uuid.UUID
+	PlanID        uuid.UUID
+	AppointmentID *uuid.UUID
+}
+
+func (q *Queries) ListPlanSessions(ctx context.Context, arg ListPlanSessionsParams) ([]TreatmentPlanSession, error) {
+	rows, err := q.db.Query(ctx, listPlanSessions, arg.ClinicID, arg.PlanID, arg.AppointmentID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []TreatmentPlanSession
+	for rows.Next() {
+		var i TreatmentPlanSession
+		if err := rows.Scan(
+			&i.ID,
+			&i.ClinicID,
+			&i.ItemID,
+			&i.AppointmentID,
+			&i.PerformedBy,
+			&i.PerformedAt,
 			&i.CreatedAt,
 		); err != nil {
 			return nil, err
@@ -442,6 +596,42 @@ func (q *Queries) LockPlan(ctx context.Context, arg LockPlanParams) (TreatmentPl
 	return i, err
 }
 
+const lockPlanItem = `-- name: LockPlanItem :one
+select id, clinic_id, plan_id, procedure_id, dentist_id, item_type, description, tooth, position, status, sessions, unit_price_cents, discount_cents, total_cents, interval_days from treatment_plan_items
+where id = $1 and clinic_id = $2 and plan_id = $3
+for update
+`
+
+type LockPlanItemParams struct {
+	ID       uuid.UUID
+	ClinicID uuid.UUID
+	PlanID   uuid.UUID
+}
+
+// Trava o item até o fim da transação: serializa sessões e reajustes do item.
+func (q *Queries) LockPlanItem(ctx context.Context, arg LockPlanItemParams) (TreatmentPlanItem, error) {
+	row := q.db.QueryRow(ctx, lockPlanItem, arg.ID, arg.ClinicID, arg.PlanID)
+	var i TreatmentPlanItem
+	err := row.Scan(
+		&i.ID,
+		&i.ClinicID,
+		&i.PlanID,
+		&i.ProcedureID,
+		&i.DentistID,
+		&i.ItemType,
+		&i.Description,
+		&i.Tooth,
+		&i.Position,
+		&i.Status,
+		&i.Sessions,
+		&i.UnitPriceCents,
+		&i.DiscountCents,
+		&i.TotalCents,
+		&i.IntervalDays,
+	)
+	return i, err
+}
+
 const lockPlanNumbering = `-- name: LockPlanNumbering :exec
 select id from clinics where id = $1 for update
 `
@@ -451,6 +641,54 @@ select id from clinics where id = $1 for update
 func (q *Queries) LockPlanNumbering(ctx context.Context, clinicID uuid.UUID) error {
 	_, err := q.db.Exec(ctx, lockPlanNumbering, clinicID)
 	return err
+}
+
+const maintenancePriceExists = `-- name: MaintenancePriceExists :one
+select exists (
+  select 1 from treatment_plan_maintenance_prices
+  where clinic_id = $1 and item_id = $2 and starts_on = $3
+)
+`
+
+type MaintenancePriceExistsParams struct {
+	ClinicID uuid.UUID
+	ItemID   uuid.UUID
+	StartsOn time.Time
+}
+
+func (q *Queries) MaintenancePriceExists(ctx context.Context, arg MaintenancePriceExistsParams) (bool, error) {
+	row := q.db.QueryRow(ctx, maintenancePriceExists, arg.ClinicID, arg.ItemID, arg.StartsOn)
+	var exists bool
+	err := row.Scan(&exists)
+	return exists, err
+}
+
+const maintenancePriceInPlan = `-- name: MaintenancePriceInPlan :one
+select exists (
+  select 1 from treatment_plan_maintenance_prices pr
+  join treatment_plan_items it on it.id = pr.item_id and it.clinic_id = pr.clinic_id
+  where pr.id = $1 and pr.clinic_id = $2 and it.id = $3 and it.plan_id = $4
+)
+`
+
+type MaintenancePriceInPlanParams struct {
+	ID       uuid.UUID
+	ClinicID uuid.UUID
+	ItemID   uuid.UUID
+	PlanID   uuid.UUID
+}
+
+// Existe a linha de preço, do item e do plano informados?
+func (q *Queries) MaintenancePriceInPlan(ctx context.Context, arg MaintenancePriceInPlanParams) (bool, error) {
+	row := q.db.QueryRow(ctx, maintenancePriceInPlan,
+		arg.ID,
+		arg.ClinicID,
+		arg.ItemID,
+		arg.PlanID,
+	)
+	var exists bool
+	err := row.Scan(&exists)
+	return exists, err
 }
 
 const nextItemPosition = `-- name: NextItemPosition :one
@@ -541,6 +779,82 @@ func (q *Queries) PlanItemsInAcceptedQuote(ctx context.Context, arg PlanItemsInA
 		return nil, err
 	}
 	return items, nil
+}
+
+const planSessionExists = `-- name: PlanSessionExists :one
+select exists (
+  select 1 from treatment_plan_sessions
+  where clinic_id = $1 and item_id = $2 and appointment_id = $3
+)
+`
+
+type PlanSessionExistsParams struct {
+	ClinicID      uuid.UUID
+	ItemID        uuid.UUID
+	AppointmentID uuid.UUID
+}
+
+func (q *Queries) PlanSessionExists(ctx context.Context, arg PlanSessionExistsParams) (bool, error) {
+	row := q.db.QueryRow(ctx, planSessionExists, arg.ClinicID, arg.ItemID, arg.AppointmentID)
+	var exists bool
+	err := row.Scan(&exists)
+	return exists, err
+}
+
+const planSessionProgress = `-- name: PlanSessionProgress :many
+select s.item_id, count(*) as done, max(s.performed_at)::timestamptz as last_at
+from treatment_plan_sessions s
+join treatment_plan_items it on it.id = s.item_id and it.clinic_id = s.clinic_id
+where s.clinic_id = $1 and it.plan_id = $2
+group by s.item_id
+`
+
+type PlanSessionProgressParams struct {
+	ClinicID uuid.UUID
+	PlanID   uuid.UUID
+}
+
+type PlanSessionProgressRow struct {
+	ItemID uuid.UUID
+	Done   int64
+	LastAt time.Time
+}
+
+// Sessões feitas e a data da última, por item do plano.
+func (q *Queries) PlanSessionProgress(ctx context.Context, arg PlanSessionProgressParams) ([]PlanSessionProgressRow, error) {
+	rows, err := q.db.Query(ctx, planSessionProgress, arg.ClinicID, arg.PlanID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []PlanSessionProgressRow
+	for rows.Next() {
+		var i PlanSessionProgressRow
+		if err := rows.Scan(&i.ItemID, &i.Done, &i.LastAt); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const setPlanItemStatus = `-- name: SetPlanItemStatus :exec
+update treatment_plan_items set status = $1
+where id = $2 and clinic_id = $3
+`
+
+type SetPlanItemStatusParams struct {
+	Status   string
+	ID       uuid.UUID
+	ClinicID uuid.UUID
+}
+
+func (q *Queries) SetPlanItemStatus(ctx context.Context, arg SetPlanItemStatusParams) error {
+	_, err := q.db.Exec(ctx, setPlanItemStatus, arg.Status, arg.ID, arg.ClinicID)
+	return err
 }
 
 const setPlanStatus = `-- name: SetPlanStatus :exec
