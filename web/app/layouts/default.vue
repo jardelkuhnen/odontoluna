@@ -14,6 +14,7 @@ const allNavItems: NavItem[] = [
   { label: 'Início', icon: 'i-lucide-house', to: '/' },
   { label: 'Agenda', icon: 'i-lucide-calendar-days', to: '/agenda' },
   { label: 'Pacientes', icon: 'i-lucide-users', to: '/patients' },
+  { label: 'Planos', icon: 'i-lucide-clipboard-check', to: '/plans' },
   { label: 'Orçamentos', icon: 'i-lucide-file-text', to: '/quotes' },
   { label: 'Catálogo', icon: 'i-lucide-clipboard-list', to: '/settings/procedures' },
   { label: 'Configurações', icon: 'i-lucide-settings', to: '/settings', roles: ['admin'] }

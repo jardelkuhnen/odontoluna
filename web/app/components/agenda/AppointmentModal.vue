@@ -51,6 +51,7 @@ const isEdit = computed(() => !!props.appointment)
 const isFinal = computed(() => !!props.appointment && isFinalStatus(props.appointment.status))
 const title = computed(() => isEdit.value ? 'Consulta' : 'Nova consulta')
 const canWriteNote = computed(() => auth.hasRole(...NOTE_ROLES))
+const canRegisterSession = computed(() => auth.hasRole(...SESSION_ROLES))
 
 const hoursWarning = computed(() => {
   const start = timeToMinutes(form.start)
@@ -395,6 +396,11 @@ async function confirmCancel() {
           <VisitNotePanel
             v-if="appointment && canWriteNote"
             :appointment-id="appointment.id"
+          />
+
+          <PlanSessionPanel
+            v-if="appointment && canRegisterSession"
+            :appointment="appointment"
           />
 
           <section

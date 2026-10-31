@@ -318,6 +318,8 @@ export interface Quote {
   dentist_id: string
   /** null se o dentista não é mais da clínica. */
   dentist_name: string | null
+  /** Plano de tratamento de onde o orçamento foi gerado; null se foi criado à mão. */
+  plan_id: string | null
   status: QuoteStatus
   subtotal_cents: number
   discount_cents: number
@@ -336,6 +338,9 @@ export interface Quote {
 export interface QuoteItem {
   id: string
   procedure_id: string
+  plan_item_id: string | null
+  /** Linha que só informa (manutenção por visita): não entra no total. */
+  informational: boolean
   description: string
   /** Dente na notação FDI (`16`, `54`). */
   tooth: string | null
@@ -362,4 +367,103 @@ export interface QuoteItemInput {
   tooth: string | null
   quantity: number
   discount_cents: number
+}
+
+// treatment plans
+
+export type PlanStatus = 'draft' | 'pending' | 'active' | 'completed' | 'closed'
+export type PlanKind = 'general' | 'orthodontics'
+export type PlanCloseReason = 'refused' | 'expired' | 'cancelled' | 'abandoned'
+export type PlanItemType = 'fixed' | 'maintenance'
+
+/** Ação de estado de POST /treatment-plans/{id}/{action}. */
+export type PlanAction = 'confirm' | 'complete' | 'close' | 'reopen'
+
+/** `data` de GET/POST/PUT /treatment-plans. `items` só vem no detalhe. */
+export interface TreatmentPlan {
+  id: string
+  number: number
+  patient_id: string
+  patient_name: string
+  dentist_id: string
+  /** null se o dentista não é mais da clínica. */
+  dentist_name: string | null
+  title: string
+  kind: PlanKind
+  notes: string | null
+  status: PlanStatus
+  /** Só em plano encerrado. */
+  close_reason: PlanCloseReason | null
+  created_at: string
+  updated_at: string
+  items?: PlanItem[]
+}
+
+/** Item do plano. Os campos do outro tipo vêm `null`. */
+export interface PlanItem {
+  id: string
+  procedure_id: string
+  /** null = o dentista do plano. */
+  dentist_id: string | null
+  item_type: PlanItemType
+  description: string
+  /** Dente na notação FDI. */
+  tooth: string | null
+  position: number
+  done: boolean
+  // item fixo
+  sessions: number | null
+  unit_price_cents: number | null
+  discount_cents: number | null
+  total_cents: number | null
+  // manutenção
+  interval_days: number | null
+  /** Preço vigente hoje. */
+  current_price_cents: number | null
+  /** Histórico, do início mais antigo ao mais novo. */
+  prices?: PlanPrice[]
+  // progresso
+  sessions_done: number
+  last_session_at: string | null
+}
+
+export interface PlanPrice {
+  id: string
+  price_cents: number
+  /** `YYYY-MM-DD` */
+  starts_on: string
+}
+
+/** Corpo de POST /treatment-plans (com `items`) e PUT /treatment-plans/{id}. */
+export interface PlanInput {
+  patient_id: string
+  dentist_id: string
+  title: string
+  kind: PlanKind
+  notes: string | null
+  items?: PlanItemInput[]
+}
+
+/** Corpo de POST /treatment-plans/{id}/items e do PUT do item. */
+export interface PlanItemInput {
+  procedure_id: string
+  dentist_id: string | null
+  item_type: PlanItemType
+  description: string | null
+  tooth: string | null
+  /** Só item fixo. */
+  sessions: number
+  /** Só item fixo. */
+  discount_cents: number
+  /** Só manutenção. */
+  interval_days: number
+}
+
+/** `data` de POST /treatment-plans/{id}/sessions. */
+export interface PlanSession {
+  id: string
+  item_id: string
+  appointment_id: string
+  performed_by: string
+  performed_at: string
 }
