@@ -66,6 +66,25 @@ func TestDemoIdempotentAndLogin(t *testing.T) {
 	assert.Zero(t, badTotals)
 	assert.Zero(t, itemless)
 
+	// Pagamentos: só em orçamento aceito, com parcial, quitado, forma variada
+	// e um estorno; nenhum orçamento paga além do total.
+	var payCount, refundCount, methodCount, badPayQuotes, overpaid, fullyPaid, partial int
+	require.NoError(t, pool.QueryRow(ctx, `select count(*) filter (where kind = 'payment'), count(*) filter (where kind = 'refund'),
+		count(distinct method) from payments where clinic_id = $1`, first).Scan(&payCount, &refundCount, &methodCount))
+	require.NoError(t, pool.QueryRow(ctx, `select count(*) from payments p join quotes q on q.id = p.quote_id
+		where p.clinic_id = $1 and q.status <> 'accepted'`, first).Scan(&badPayQuotes))
+	require.NoError(t, pool.QueryRow(ctx, `select
+		count(*) filter (where due < 0), count(*) filter (where due = 0), count(*) filter (where due > 0)
+		from (select q.total_cents - coalesce(sum(case p.kind when 'payment' then p.amount_cents else -p.amount_cents end), 0) as due
+			from quotes q join payments p on p.quote_id = q.id where q.clinic_id = $1 group by q.id) t`, first).Scan(&overpaid, &fullyPaid, &partial))
+	assert.Equal(t, 6, payCount)
+	assert.Equal(t, 1, refundCount)
+	assert.GreaterOrEqual(t, methodCount, 4)
+	assert.Zero(t, badPayQuotes)
+	assert.Zero(t, overpaid)
+	assert.Equal(t, 1, fullyPaid)
+	assert.Equal(t, 2, partial)
+
 	c, err := db.New(pool).GetClinic(ctx, first)
 	require.NoError(t, err)
 	assert.Equal(t, "São Paulo", *c.City)
