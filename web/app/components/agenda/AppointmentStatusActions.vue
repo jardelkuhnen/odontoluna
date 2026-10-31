@@ -115,7 +115,7 @@ async function advance(status: AppointmentStatus) {
             </h2>
           </template>
           <p class="text-body text-muted">
-            A consulta volta para Em atendimento e os materiais da baixa voltam ao estoque. Ao concluir de novo, a baixa é feita outra vez.
+            A consulta volta para Em atendimento, os materiais da baixa voltam ao estoque e a cobrança da visita ainda não paga é cancelada. Se a cobrança já tiver pagamento, estorne o pagamento antes. Ao concluir de novo, a baixa e a cobrança são geradas outra vez.
           </p>
           <template #footer>
             <div class="flex justify-end gap-3">

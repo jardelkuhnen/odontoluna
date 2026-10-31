@@ -11,6 +11,7 @@ import (
 
 	"github.com/jardelkuhnen/odontoluna/api/internal/appointments"
 	"github.com/jardelkuhnen/odontoluna/api/internal/db"
+	"github.com/jardelkuhnen/odontoluna/api/internal/inventory"
 	"github.com/jardelkuhnen/odontoluna/api/internal/patients"
 	"github.com/jardelkuhnen/odontoluna/api/internal/platform/br"
 	"github.com/jardelkuhnen/odontoluna/api/internal/procedures"
@@ -36,7 +37,7 @@ func TestChargeFreezesThePriceOfTheChargeDate(t *testing.T) {
 	proceduresSvc := procedures.NewService(pool, procedures.NewRepository(q))
 	usersSvc := users.NewService(pool, users.NewRepository(q))
 	quotesSvc := quotes.NewService(pool, quotes.NewRepository(q), patientsSvc, proceduresSvc, usersSvc)
-	apptSvc := appointments.NewService(pool, appointments.NewRepository(q), patientsSvc, rooms.NewService(rooms.NewRepository(q)), usersSvc, proceduresSvc)
+	apptSvc := appointments.NewService(pool, appointments.NewRepository(q), patientsSvc, rooms.NewService(rooms.NewRepository(q)), usersSvc, proceduresSvc, inventory.NewService(pool, inventory.NewRepository(q), proceduresSvc))
 	chargesSvc := visitcharges.NewService(pool, visitcharges.NewRepository(q), patientsSvc)
 	plansSvc := treatmentplans.NewService(pool, treatmentplans.NewRepository(q), patientsSvc, proceduresSvc, usersSvc, quotesSvc, apptSvc, chargesSvc)
 

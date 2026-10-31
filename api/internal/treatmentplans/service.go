@@ -478,11 +478,15 @@ func (s *Service) UndoSession(ctx context.Context, clinicID, planID, sessionID u
 	})
 }
 
-// AppointmentStatusChanged é o appointments.StatusHook: ao concluir a
+// AppointmentStatusChanged é o appointments.StatusHook. Ao concluir a
 // consulta, gera a cobrança de cada sessão de manutenção registrada nela, com
-// o preço vigente hoje. Roda na transação da mudança de status.
+// o preço vigente hoje. Ao reabrir uma consulta concluída, cancela essas
+// cobranças se ainda não foram pagas; com pagamento, é 409 (estorne o
+// pagamento antes), como ao desfazer a sessão. As sessões ficam como estão:
+// concluir de novo gera cobrança nova. Roda na transação da mudança de status.
 func (s *Service) AppointmentStatusChanged(ctx context.Context, q *db.Queries, clinicID uuid.UUID, appt appointments.Appointment, to appointments.Status, now time.Time) error {
-	if to != appointments.StatusCompleted {
+	reopened := appt.Status == appointments.StatusCompleted && to != appointments.StatusCompleted
+	if to != appointments.StatusCompleted && !reopened {
 		return nil
 	}
 	repo := NewRepository(q)
@@ -491,7 +495,12 @@ func (s *Service) AppointmentStatusChanged(ctx context.Context, q *db.Queries, c
 		return err
 	}
 	for _, ms := range sessions {
-		if err := s.chargeSession(ctx, q, repo, clinicID, Plan{ID: ms.PlanID, PatientID: appt.PatientID}, ms.Session, now); err != nil {
+		if reopened {
+			err = s.charges.CancelBySession(ctx, q, clinicID, ms.ID, "Consulta reaberta")
+		} else {
+			err = s.chargeSession(ctx, q, repo, clinicID, Plan{ID: ms.PlanID, PatientID: appt.PatientID}, ms.Session, now)
+		}
+		if err != nil {
 			return err
 		}
 	}
