@@ -55,6 +55,14 @@ const { data: visitCharges } = await useAsyncData(
 )
 const chargesOf = (itemId: string) => visitCharges.value.filter(c => c.item_id === itemId)
 
+// Próxima manutenção: a recepção também agenda (AGENTS.md §7), só em plano ativo.
+const isMaintenanceOpen = ref(false)
+const canSchedule = computed(() => plan.value?.status === 'active')
+
+async function onMaintenanceScheduled() {
+  plan.value = await plansApi.get(planId.value)
+}
+
 const notFound = computed(() => plan.value === null && !error.value)
 const canWrite = computed(() => auth.hasRole(...PLAN_WRITE_ROLES))
 const isEditable = computed(() => canWrite.value && !!plan.value && isPlanEditable(plan.value.status))
@@ -577,6 +585,20 @@ const quoteTotals = computed(() => planFixedTotalCents(items.value))
                 />
               </UFormField>
               <UFormField
+                label="Dias entre manutenções"
+                name="maintenance_interval_days"
+                :error="fieldErrors.maintenance_interval_days"
+              >
+                <UInput
+                  v-model.number="form.maintenance_interval_days"
+                  type="number"
+                  min="1"
+                  :max="MAX_INTERVAL_DAYS"
+                  class="w-full"
+                  data-testid="plan-maintenance-interval"
+                />
+              </UFormField>
+              <UFormField
                 label="Observações"
                 name="notes"
                 hint="Opcional"
@@ -607,6 +629,9 @@ const quoteTotals = computed(() => planFixedTotalCents(items.value))
               <DataField label="Dentista">
                 {{ plan.dentist_name ?? '—' }}
               </DataField>
+              <DataField label="Dias entre manutenções">
+                {{ plan.maintenance_interval_days }}
+              </DataField>
               <DataField
                 label="Observações"
                 class="sm:col-span-2"
@@ -618,6 +643,51 @@ const quoteTotals = computed(() => planFixedTotalCents(items.value))
         </div>
 
         <div class="space-y-3 lg:space-y-4 min-w-0">
+          <SectionCard
+            v-if="plan.status === 'active' || plan.next_maintenance"
+            icon="i-lucide-calendar-clock"
+            title="Próxima manutenção"
+          >
+            <div
+              v-if="plan.next_maintenance"
+              class="space-y-1"
+              data-testid="plan-next-maintenance"
+            >
+              <NuxtLink
+                :to="`/agenda?date=${splitWallClock(plan.next_maintenance.starts_at).date}`"
+                class="text-ui text-primary underline tnum"
+              >
+                {{ formatDateTime(plan.next_maintenance.starts_at) }}
+              </NuxtLink>
+              <p class="text-caption text-muted">
+                {{ plan.next_maintenance.dentist_name }} · {{ plan.next_maintenance.room_name }}
+                · {{ maintenanceStatusLabel(plan.next_maintenance) }}
+              </p>
+            </div>
+            <div
+              v-else
+              class="space-y-3"
+            >
+              <p
+                class="text-body text-muted"
+                data-testid="plan-no-next-maintenance"
+              >
+                Sem próxima manutenção.
+              </p>
+              <UButton
+                v-if="canSchedule"
+                color="primary"
+                variant="soft"
+                size="sm"
+                icon="i-lucide-calendar-plus"
+                data-testid="schedule-maintenance"
+                @click="isMaintenanceOpen = true"
+              >
+                Agendar
+              </UButton>
+            </div>
+          </SectionCard>
+
           <SectionCard
             icon="i-lucide-calculator"
             title="Total do orçamento"
@@ -691,6 +761,12 @@ const quoteTotals = computed(() => planFixedTotalCents(items.value))
         :loading="isPriceSaving"
         :errors="priceErrors"
         @save="onPriceSave"
+      />
+      <PlanMaintenanceModal
+        v-model:open="isMaintenanceOpen"
+        :plan="plan"
+        :professionals="professionals"
+        @scheduled="onMaintenanceScheduled"
       />
       <PlanCloseModal
         v-model:open="isCloseOpen"

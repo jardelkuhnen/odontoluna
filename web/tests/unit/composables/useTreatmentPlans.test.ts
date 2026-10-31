@@ -40,7 +40,8 @@ const maintItem: PlanItem = {
 const plan: TreatmentPlan = {
   id: 'pl1', number: 7, patient_id: 'pat1', patient_name: 'Ana', dentist_id: 'den1', dentist_name: 'Dr. Lia',
   title: 'Aparelho', kind: 'orthodontics', notes: 'Obs', status: 'draft', close_reason: null,
-  created_at: '2026-01-01T00:00:00Z', updated_at: '2026-01-01T00:00:00Z', items: [fixedItem, maintItem]
+  created_at: '2026-01-01T00:00:00Z', updated_at: '2026-01-01T00:00:00Z', items: [fixedItem, maintItem],
+  maintenance_interval_days: 30, next_maintenance: null
 }
 
 describe('planActions', () => {
@@ -120,19 +121,35 @@ describe('formulário do plano', () => {
 
   it('planToForm e formToPlanInput', () => {
     expect(planToForm(plan)).toEqual({
-      patient_id: 'pat1', dentist_id: 'den1', title: 'Aparelho', kind: 'orthodontics', notes: 'Obs'
+      patient_id: 'pat1', dentist_id: 'den1', title: 'Aparelho', kind: 'orthodontics', notes: 'Obs',
+      maintenance_interval_days: 30
     })
     expect(formToPlanInput(form({ title: '  Novo  ', notes: '   ' }))).toEqual({
-      patient_id: 'pat1', dentist_id: 'den1', title: 'Novo', kind: 'orthodontics', notes: null
+      patient_id: 'pat1', dentist_id: 'den1', title: 'Novo', kind: 'orthodontics', notes: null,
+      maintenance_interval_days: 30
     })
+    // Campo vazio no formulário usa o padrão de 30 dias.
+    expect(formToPlanInput(form({ maintenance_interval_days: null })).maintenance_interval_days).toBe(30)
+    expect(formToPlanInput(form({ maintenance_interval_days: 45 })).maintenance_interval_days).toBe(45)
     expect(planToForm({ ...plan, notes: null }).notes).toBe('')
   })
 
   it('planFormErrors aponta o que falta', () => {
     expect(planFormErrors(form())).toEqual({})
+    expect(planFormErrors(form({ maintenance_interval_days: null }))).toEqual({})
     expect(planFormErrors(form({ patient_id: '', dentist_id: '', title: '  ' }))).toEqual({
       patient_id: 'Escolha o paciente', dentist_id: 'Campo obrigatório', title: 'Campo obrigatório'
     })
+  })
+
+  it.each([0, -1, 366, 1.5])('planFormErrors recusa intervalo de %s dias', (days) => {
+    expect(planFormErrors(form({ maintenance_interval_days: days }))).toEqual({
+      maintenance_interval_days: 'Informe de 1 a 365 dias'
+    })
+  })
+
+  it.each([1, 30, 365])('planFormErrors aceita intervalo de %s dias', (days) => {
+    expect(planFormErrors(form({ maintenance_interval_days: days }))).toEqual({})
   })
 })
 

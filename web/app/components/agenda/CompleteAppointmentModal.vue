@@ -6,7 +6,7 @@
  * substitui. O estoque é só aviso: a consulta conclui mesmo com saldo
  * insuficiente.
  */
-import type { Appointment, Material } from '~/types/api'
+import type { Appointment, Material, NextMaintenanceChoice } from '~/types/api'
 import { ApiError } from '~/composables/useApi'
 
 const props = defineProps<{ open: boolean, appointment: Appointment }>()
@@ -29,6 +29,7 @@ const isSaving = ref(false)
 const error = ref<string | null>(null)
 const rowErrors = ref<Record<number, string>>({})
 const picked = ref('')
+const nextMaintenance = ref<NextMaintenanceChoice | null>(null)
 
 const available = computed(() => {
   const used = new Set(rows.value.map(r => r.material_id))
@@ -86,7 +87,7 @@ async function complete() {
   isSaving.value = true
   try {
     const correction = correctionFor(expected.value, rows.value)
-    const updated = await appointments.setStatus(props.appointment.id, 'completed', correction ?? undefined)
+    const updated = await appointments.setStatus(props.appointment.id, 'completed', correction ?? undefined, nextMaintenance.value ?? undefined)
     toast.add({ title: STATUS_LABEL.completed, color: 'success' })
     close()
     emit('completed', updated)
@@ -205,6 +206,13 @@ async function complete() {
             />
           </template>
         </div>
+
+        <NextMaintenanceBlock
+          v-model="nextMaintenance"
+          :appointment-id="appointment.id"
+          :open="open"
+          class="mt-4"
+        />
 
         <template #footer>
           <div class="flex justify-end gap-3">

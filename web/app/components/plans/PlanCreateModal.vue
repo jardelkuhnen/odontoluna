@@ -172,6 +172,19 @@ async function create() {
                 class="w-full"
               />
             </UFormField>
+            <UFormField
+              label="Dias entre manutenções"
+              name="maintenance_interval_days"
+              :error="errors.maintenance_interval_days"
+            >
+              <UInput
+                v-model.number="form.maintenance_interval_days"
+                type="number"
+                min="1"
+                :max="MAX_INTERVAL_DAYS"
+                class="w-full"
+              />
+            </UFormField>
           </div>
         </form>
 
