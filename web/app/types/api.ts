@@ -301,3 +301,65 @@ export interface VisitNote {
   created_at: string
   updated_at: string
 }
+
+// quotes
+
+export type QuoteStatus = 'draft' | 'presented' | 'accepted' | 'rejected'
+
+/** Ação de estado de POST /quotes/{id}/{action}. */
+export type QuoteAction = 'present' | 'accept' | 'reject' | 'reopen'
+
+/** `data` de GET/POST/PUT /quotes. `items` só vem no detalhe (a lista os omite). */
+export interface Quote {
+  id: string
+  number: number
+  patient_id: string
+  patient_name: string
+  dentist_id: string
+  /** null se o dentista não é mais da clínica. */
+  dentist_name: string | null
+  status: QuoteStatus
+  subtotal_cents: number
+  discount_cents: number
+  total_cents: number
+  /** `YYYY-MM-DD` */
+  valid_until: string | null
+  notes: string | null
+  presented_at: string | null
+  decided_at: string | null
+  rejection_reason: string | null
+  created_at: string
+  updated_at: string
+  items?: QuoteItem[]
+}
+
+export interface QuoteItem {
+  id: string
+  procedure_id: string
+  description: string
+  /** Dente na notação FDI (`16`, `54`). */
+  tooth: string | null
+  quantity: number
+  unit_price_cents: number
+  discount_cents: number
+  total_cents: number
+  position: number
+}
+
+/** Corpo de POST /quotes e PUT /quotes/{id}. Totais e preços são da API. */
+export interface QuoteInput {
+  patient_id: string
+  dentist_id: string
+  valid_until: string | null
+  notes: string | null
+  discount_cents: number
+  items: QuoteItemInput[]
+}
+
+export interface QuoteItemInput {
+  procedure_id: string
+  description: string | null
+  tooth: string | null
+  quantity: number
+  discount_cents: number
+}
