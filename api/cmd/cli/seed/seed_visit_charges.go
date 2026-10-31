@@ -12,6 +12,7 @@ import (
 	"github.com/jardelkuhnen/odontoluna/api/internal/db"
 	"github.com/jardelkuhnen/odontoluna/api/internal/patients"
 	"github.com/jardelkuhnen/odontoluna/api/internal/payments"
+	"github.com/jardelkuhnen/odontoluna/api/internal/platform/br"
 	"github.com/jardelkuhnen/odontoluna/api/internal/platform/httpx"
 	"github.com/jardelkuhnen/odontoluna/api/internal/procedures"
 	"github.com/jardelkuhnen/odontoluna/api/internal/quotes"
@@ -98,6 +99,9 @@ func seedVisitPayments(ctx context.Context, pool *pgxpool.Pool, clinicID uuid.UU
 // geração normal. Só acrescenta: sessão que já tem cobrança (em qualquer
 // status, inclusive cancelada) é pulada, e nada existente é alterado ou apagado.
 // Só vale para consulta concluída, que é quando a cobrança nasce.
+//
+// O plano é lido com a data da sessão: o preço vigente nesse dia é o de
+// priceForSession.
 func backfillVisitCharges(ctx context.Context, q *db.Queries, clinicID uuid.UUID,
 	patientsSvc *patients.Service, plansSvc *treatmentplans.Service, chargesSvc *visitcharges.Service,
 ) error {
@@ -149,7 +153,7 @@ func backfillVisitCharges(ctx context.Context, q *db.Queries, clinicID uuid.UUID
 				}
 				err := chargesSvc.Create(ctx, q, clinicID, visitcharges.NewCharge{
 					PatientID: p.PatientID, PlanID: p.ID, ItemID: it.ID, SessionID: sess.ID,
-					AppointmentID: sess.AppointmentID, AmountCents: it.CurrentPriceCents, ChargeDate: day,
+					AppointmentID: sess.AppointmentID, AmountCents: priceForSession(it), ChargeDate: day,
 				})
 				if err != nil {
 					return fmt.Errorf("backfill visit charge: %w", err)
@@ -158,4 +162,15 @@ func backfillVisitCharges(ctx context.Context, q *db.Queries, clinicID uuid.UUID
 		}
 	}
 	return nil
+}
+
+// priceForSession é o valor da manutenção na data da sessão. Um banco
+// semeado por versão antiga tem o primeiro preço começando no dia do seed,
+// depois das sessões já feitas; sem preço vigente nesse dia, vale o primeiro
+// (o mais antigo), que é o que o plano cobrava desde o início.
+func priceForSession(it treatmentplans.Item) br.Cents {
+	if it.CurrentPriceCents > 0 || len(it.Prices) == 0 {
+		return it.CurrentPriceCents
+	}
+	return it.Prices[0].PriceCents
 }

@@ -23,6 +23,10 @@ import (
 // cobranças de visita (o seed de antes do #59 e do #60). Com upTo "base" só o
 // primeiro bloco (clínica, catálogo, pacientes e agenda) foi gravado, como
 // numa execução interrompida.
+//
+// Com upTo "legacy-prices" o banco é o "legacy" com as datas dos preços da
+// manutenção como o seed antigo as gravava: o preço inicial começa no dia do
+// seed (depois das sessões já feitas) e o reajuste 60 dias à frente.
 func legacySeed(t *testing.T, pool *pgxpool.Pool, upTo string) uuid.UUID {
 	t.Helper()
 	ctx := context.Background()
@@ -67,6 +71,11 @@ func legacySeed(t *testing.T, pool *pgxpool.Pool, upTo string) uuid.UUID {
 		}
 		require.NoError(t, err, stmt)
 	}
+	if upTo == "legacy-prices" {
+		_, err = pool.Exec(ctx, `update treatment_plan_maintenance_prices set starts_on =
+			case when price_cents = 22000 then current_date + 60 else current_date end where clinic_id = $1`, clinicID)
+		require.NoError(t, err)
+	}
 	return clinicID
 }
 
@@ -101,7 +110,7 @@ func take(t *testing.T, pool *pgxpool.Pool, clinicID uuid.UUID) snapshot {
 // duplica nem altera o que já existia, e é idempotente.
 func TestDemoOverLegacySeededDatabase(t *testing.T) {
 	t.Parallel()
-	for _, upTo := range []string{"legacy", "base"} {
+	for _, upTo := range []string{"legacy", "legacy-prices", "base"} {
 		t.Run(upTo, func(t *testing.T) {
 			t.Parallel()
 			ctx := context.Background()
@@ -117,7 +126,7 @@ func TestDemoOverLegacySeededDatabase(t *testing.T) {
 			// O que já existia continua igual.
 			assert.Equal(t, before.Patients, after.Patients)
 			assert.GreaterOrEqual(t, after.Appointments, before.Appointments)
-			if upTo == "legacy" {
+			if upTo != "base" {
 				assert.Equal(t, before.Appointments, after.Appointments)
 				assert.Equal(t, before.Sessions, after.Sessions)
 				assert.Equal(t, before.QuotePayments, after.QuotePayments)
@@ -128,8 +137,13 @@ func TestDemoOverLegacySeededDatabase(t *testing.T) {
 			assert.Equal(t, 6, after.Sessions)
 			assert.Equal(t, 6, after.Charges)
 			assert.Equal(t, 5, after.VisitPayments)
-			// Só a última cobrança, de depois do reajuste, vale R$ 220,00.
-			assert.Equal(t, "20000,20000,20000,20000,20000,22000", after.ChargeAmounts)
+			// Só a última cobrança, de depois do reajuste, vale R$ 220,00; no seed
+			// antigo o reajuste ainda não valia e as seis saem a R$ 200,00.
+			want := "20000,20000,20000,20000,20000,22000"
+			if upTo == "legacy-prices" {
+				want = "20000,20000,20000,20000,20000,20000"
+			}
+			assert.Equal(t, want, after.ChargeAmounts)
 
 			// Segunda rodada: nada muda.
 			_, err = Demo(ctx, pool)
