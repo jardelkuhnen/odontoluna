@@ -4,11 +4,11 @@
 select id from clinics where id = @clinic_id for update;
 
 -- name: CreatePlan :one
-insert into treatment_plans (clinic_id, patient_id, dentist_id, number, title, kind, notes)
+insert into treatment_plans (clinic_id, patient_id, dentist_id, number, title, kind, notes, maintenance_interval_days)
 values (
   @clinic_id, @patient_id, @dentist_id,
   (select coalesce(max(number), 0) + 1 from treatment_plans where clinic_id = @clinic_id),
-  @title, @kind, @notes
+  @title, @kind, @notes, @maintenance_interval_days
 )
 returning id;
 
@@ -20,7 +20,8 @@ for update;
 
 -- name: UpdatePlan :exec
 update treatment_plans set
-  dentist_id = @dentist_id, title = @title, kind = @kind, notes = @notes, updated_at = now()
+  dentist_id = @dentist_id, title = @title, kind = @kind, notes = @notes,
+  maintenance_interval_days = @maintenance_interval_days, updated_at = now()
 where id = @id and clinic_id = @clinic_id;
 
 -- name: SetPlanStatus :exec
@@ -200,3 +201,34 @@ from treatment_plan_sessions s
 join treatment_plan_items it on it.id = s.item_id and it.clinic_id = s.clinic_id
 where s.clinic_id = @clinic_id and s.appointment_id = @appointment_id and it.item_type = 'maintenance'
 order by s.created_at, s.id;
+
+-- ListPendingMaintenancePlans e CountPendingMaintenancePlans têm os mesmos
+-- filtros (mantenha iguais): plano ativo de ortodontia sem manutenção em aberto.
+
+-- name: ListPendingMaintenancePlans :many
+select p.*, pt.full_name as patient_name, u.name as dentist_name, lv.at as last_visit_at
+from treatment_plans p
+join patients pt on pt.id = p.patient_id and pt.clinic_id = p.clinic_id
+left join users u on u.id = p.dentist_id and u.clinic_id = p.clinic_id
+left join lateral (
+  select max(a.starts_at) as at from appointments a
+  where a.clinic_id = p.clinic_id and a.status = 'completed'
+    and exists (select 1 from treatment_plan_sessions s
+      join treatment_plan_items it on it.id = s.item_id and it.clinic_id = s.clinic_id
+      where s.clinic_id = a.clinic_id and s.appointment_id = a.id and it.plan_id = p.id)
+) lv on true
+where p.clinic_id = @clinic_id and p.kind = 'orthodontics' and p.status = 'active'
+  and not exists (
+    select 1 from appointments a
+    where a.clinic_id = p.clinic_id and a.treatment_plan_id = p.id and a.maintenance
+      and a.status in ('scheduled', 'confirmed', 'checked_in', 'in_treatment'))
+order by lv.at asc nulls first, p.number
+limit @page_limit offset @page_offset;
+
+-- name: CountPendingMaintenancePlans :one
+select count(*) from treatment_plans p
+where p.clinic_id = @clinic_id and p.kind = 'orthodontics' and p.status = 'active'
+  and not exists (
+    select 1 from appointments a
+    where a.clinic_id = p.clinic_id and a.treatment_plan_id = p.id and a.maintenance
+      and a.status in ('scheduled', 'confirmed', 'checked_in', 'in_treatment'));

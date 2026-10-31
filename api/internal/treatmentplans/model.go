@@ -9,6 +9,7 @@ import (
 
 	"github.com/google/uuid"
 
+	"github.com/jardelkuhnen/odontoluna/api/internal/appointments"
 	"github.com/jardelkuhnen/odontoluna/api/internal/platform/br"
 	"github.com/jardelkuhnen/odontoluna/api/internal/platform/httpx"
 	"github.com/jardelkuhnen/odontoluna/api/internal/quotes"
@@ -79,7 +80,11 @@ type Plan struct {
 	Title       string
 	Kind        Kind
 	Notes       *string
-	Status      Status
+	// MaintenanceIntervalDays é o intervalo sugerido até a próxima manutenção.
+	MaintenanceIntervalDays int32
+	Status                  Status
+	// NextMaintenance é a manutenção marcada (só em Get); nil = sem próxima.
+	NextMaintenance *appointments.Appointment
 	// CloseReason só existe em plano encerrado.
 	CloseReason *CloseReason
 	CreatedAt   time.Time
@@ -141,6 +146,8 @@ type Data struct {
 	Title     string
 	Kind      Kind
 	Notes     *string
+	// MaintenanceIntervalDays: dias até a próxima manutenção (1 a 365).
+	MaintenanceIntervalDays int32
 }
 
 // ItemData é o item como o cliente o envia. Description vazia usa o nome do
@@ -164,20 +171,22 @@ type ListFilter struct {
 }
 
 var (
-	ErrPlanNotFound      = httpx.NotFound("Plano de tratamento não encontrado")
-	ErrItemNotFound      = httpx.NotFound("Item do plano não encontrado")
-	ErrNotEditable       = httpx.Conflict("Só é possível editar o plano em rascunho")
-	ErrInvalidTransition = httpx.Conflict("Esta ação não é permitida no estado atual do plano")
-	ErrNotActive         = httpx.Conflict("Só é possível registrar ou desfazer sessão em plano ativo")
-	ErrItemDone          = httpx.Conflict("Todas as sessões previstas deste item já foram feitas")
-	ErrSessionExists     = httpx.Conflict("Este item já foi registrado nesta consulta")
-	ErrSessionNotFound   = httpx.NotFound("Sessão não encontrada")
-	ErrPriceNotFound     = httpx.NotFound("Reajuste não encontrado")
-	ErrPriceExists       = httpx.Conflict("Já existe um preço com esta data de início")
-	ErrPriceStarted      = httpx.Conflict("Só é possível apagar reajuste com data futura")
-	ErrPlanFinished      = httpx.Conflict("Plano concluído ou encerrado não aceita reajuste")
-	ErrNotMaintenance    = httpx.Unprocessable("not_maintenance", "Só o item de manutenção tem preço com reajuste")
-	ErrEmptyPlan         = httpx.Unprocessable("empty_plan", "Adicione ao menos um item antes de confirmar o plano")
+	ErrPlanNotFound         = httpx.NotFound("Plano de tratamento não encontrado")
+	ErrItemNotFound         = httpx.NotFound("Item do plano não encontrado")
+	ErrNotEditable          = httpx.Conflict("Só é possível editar o plano em rascunho")
+	ErrInvalidTransition    = httpx.Conflict("Esta ação não é permitida no estado atual do plano")
+	ErrMaintenanceNotActive = httpx.Conflict("Só plano ativo tem próxima manutenção a agendar")
+	ErrMaintenanceExists    = httpx.Conflict("O plano já tem uma manutenção marcada")
+	ErrNotActive            = httpx.Conflict("Só é possível registrar ou desfazer sessão em plano ativo")
+	ErrItemDone             = httpx.Conflict("Todas as sessões previstas deste item já foram feitas")
+	ErrSessionExists        = httpx.Conflict("Este item já foi registrado nesta consulta")
+	ErrSessionNotFound      = httpx.NotFound("Sessão não encontrada")
+	ErrPriceNotFound        = httpx.NotFound("Reajuste não encontrado")
+	ErrPriceExists          = httpx.Conflict("Já existe um preço com esta data de início")
+	ErrPriceStarted         = httpx.Conflict("Só é possível apagar reajuste com data futura")
+	ErrPlanFinished         = httpx.Conflict("Plano concluído ou encerrado não aceita reajuste")
+	ErrNotMaintenance       = httpx.Unprocessable("not_maintenance", "Só o item de manutenção tem preço com reajuste")
+	ErrEmptyPlan            = httpx.Unprocessable("empty_plan", "Adicione ao menos um item antes de confirmar o plano")
 )
 
 // Action é uma mudança de estado pedida pelo usuário.

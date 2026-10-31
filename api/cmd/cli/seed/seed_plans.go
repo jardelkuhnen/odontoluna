@@ -36,8 +36,10 @@ const (
 // demoAdjustment é o reajuste de R$ 200,00 para R$ 220,00 da manutenção.
 const demoAdjustment br.Cents = 220 * 100
 
-// seedPlans grava dois planos demo: um de ortodontia ativo (orçamento aceito,
-// reajuste lançado e 6 manutenções feitas, cada uma com sua cobrança) e um plano simples em rascunho.
+// seedPlans grava três planos demo: um de ortodontia ativo (orçamento aceito,
+// reajuste lançado e 6 manutenções feitas, cada uma com sua cobrança) e sem
+// próxima manutenção (aparece em "Planos sem próxima manutenção"), outro de
+// ortodontia com a próxima marcada (seedScheduledOrtho) e um plano simples em rascunho.
 // Usa o pool, não a transação do seed: os services abrem a sua, então
 // pacientes, catálogo e consultas já precisam estar gravados. Se a clínica já
 // tem planos, só completa o que faltar (backfillVisitCharges).
@@ -154,16 +156,25 @@ func seedPlans(ctx context.Context, pool *pgxpool.Pool, clinicID uuid.UUID, now 
 		// a baixa da ficha técnica vai explícita, porque a linha do plano ainda não existe.
 		path := statusPath(appointments.StatusCompleted)
 		for _, s := range path[:len(path)-1] {
-			if _, err := apptSvc.SetStatus(ctx, clinicID, dentist.ID, appt.ID, s, nil, nil); err != nil {
+			if _, err := apptSvc.SetStatus(ctx, clinicID, dentist.ID, appt.ID, s, nil, nil, nil); err != nil {
 				return fmt.Errorf("set %s on maintenance appointment: %w", s, err)
 			}
 		}
-		if _, err := apptSvc.SetStatus(ctx, clinicID, dentist.ID, appt.ID, appointments.StatusCompleted, nil, sheet); err != nil {
+		if _, err := apptSvc.SetStatus(ctx, clinicID, dentist.ID, appt.ID, appointments.StatusCompleted, nil, sheet, nil); err != nil {
 			return fmt.Errorf("complete maintenance appointment: %w", err)
 		}
 		if _, err := plansSvc.RegisterSession(ctx, clinicID, dentist.ID, plan.ID, maintenance, appt.ID, start); err != nil {
 			return fmt.Errorf("register maintenance session: %w", err)
 		}
+	}
+
+	// --- Segundo plano de ortodontia, com a próxima manutenção já marcada.
+	patientID, err = patientIDByCPF(ctx, patientsSvc, clinicID, demoPatients[scheduledOrthoPatient])
+	if err != nil {
+		return err
+	}
+	if err := seedScheduledOrtho(ctx, plansSvc, quotesSvc, apptSvc, clinicID, patientID, dentist.ID, rs[len(rs)-1].ID, code, now); err != nil {
+		return err
 	}
 
 	// --- Plano simples em rascunho.

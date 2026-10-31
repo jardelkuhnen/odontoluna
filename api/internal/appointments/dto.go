@@ -39,6 +39,25 @@ type statusRequest struct {
 	Status    string               `json:"status" validate:"required,oneof=scheduled confirmed checked_in in_treatment completed cancelled no_show"`
 	Reason    *string              `json:"reason" validate:"omitempty,max=500"`
 	Materials []materialUseRequest `json:"materials" validate:"max=100,dive"`
+	// NextMaintenance agenda a próxima manutenção do plano junto com a
+	// conclusão; só vale em completed.
+	NextMaintenance *nextMaintenanceRequest `json:"next_maintenance"`
+}
+
+type nextMaintenanceRequest struct {
+	PlanID   string `json:"plan_id" validate:"required,uuid"`
+	StartsAt string `json:"starts_at" validate:"required,datetime=2006-01-02T15:04:05Z07:00"`
+	EndsAt   string `json:"ends_at" validate:"required,datetime=2006-01-02T15:04:05Z07:00"`
+}
+
+// toFollowup devolve nil quando o corpo não pediu a próxima manutenção.
+func (r statusRequest) toFollowup() *Followup {
+	if r.NextMaintenance == nil {
+		return nil
+	}
+	starts, _ := time.Parse(time.RFC3339, r.NextMaintenance.StartsAt)
+	ends, _ := time.Parse(time.RFC3339, r.NextMaintenance.EndsAt)
+	return &Followup{PlanID: uuid.MustParse(r.NextMaintenance.PlanID), StartsAt: starts, EndsAt: ends}
 }
 
 type materialUseRequest struct {
@@ -73,8 +92,11 @@ type appointmentResponse struct {
 	StatusChangedAt    time.Time `json:"status_changed_at"`
 	Reason             *string   `json:"reason"`
 	CancellationReason *string   `json:"cancellation_reason"`
-	CreatedAt          time.Time `json:"created_at"`
-	UpdatedAt          time.Time `json:"updated_at"`
+	// TreatmentPlanID liga a consulta de manutenção ao seu plano.
+	TreatmentPlanID *uuid.UUID `json:"treatment_plan_id"`
+	Maintenance     bool       `json:"maintenance"`
+	CreatedAt       time.Time  `json:"created_at"`
+	UpdatedAt       time.Time  `json:"updated_at"`
 }
 
 // conflictResponse é o corpo do 409 de conflito de horário: o envelope de
@@ -163,7 +185,8 @@ func toResponse(a Appointment) appointmentResponse {
 		StartsAt: a.StartsAt.UTC(), EndsAt: a.EndsAt.UTC(), Status: a.Status,
 		StatusChangedAt: a.StatusChangedAt.UTC(), Reason: a.Reason,
 		CancellationReason: a.CancellationReason,
-		CreatedAt:          a.CreatedAt.UTC(), UpdatedAt: a.UpdatedAt.UTC(),
+		TreatmentPlanID:    a.TreatmentPlanID, Maintenance: a.Maintenance,
+		CreatedAt: a.CreatedAt.UTC(), UpdatedAt: a.UpdatedAt.UTC(),
 	}
 }
 

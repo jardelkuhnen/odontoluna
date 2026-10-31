@@ -29,6 +29,22 @@ func (q *Queries) CountItemSessions(ctx context.Context, arg CountItemSessionsPa
 	return count, err
 }
 
+const countPendingMaintenancePlans = `-- name: CountPendingMaintenancePlans :one
+select count(*) from treatment_plans p
+where p.clinic_id = $1 and p.kind = 'orthodontics' and p.status = 'active'
+  and not exists (
+    select 1 from appointments a
+    where a.clinic_id = p.clinic_id and a.treatment_plan_id = p.id and a.maintenance
+      and a.status in ('scheduled', 'confirmed', 'checked_in', 'in_treatment'))
+`
+
+func (q *Queries) CountPendingMaintenancePlans(ctx context.Context, clinicID uuid.UUID) (int64, error) {
+	row := q.db.QueryRow(ctx, countPendingMaintenancePlans, clinicID)
+	var count int64
+	err := row.Scan(&count)
+	return count, err
+}
+
 const countPlans = `-- name: CountPlans :one
 select count(*) from treatment_plans
 where clinic_id = $1
@@ -50,22 +66,23 @@ func (q *Queries) CountPlans(ctx context.Context, arg CountPlansParams) (int64, 
 }
 
 const createPlan = `-- name: CreatePlan :one
-insert into treatment_plans (clinic_id, patient_id, dentist_id, number, title, kind, notes)
+insert into treatment_plans (clinic_id, patient_id, dentist_id, number, title, kind, notes, maintenance_interval_days)
 values (
   $1, $2, $3,
   (select coalesce(max(number), 0) + 1 from treatment_plans where clinic_id = $1),
-  $4, $5, $6
+  $4, $5, $6, $7
 )
 returning id
 `
 
 type CreatePlanParams struct {
-	ClinicID  uuid.UUID
-	PatientID uuid.UUID
-	DentistID uuid.UUID
-	Title     string
-	Kind      string
-	Notes     *string
+	ClinicID                uuid.UUID
+	PatientID               uuid.UUID
+	DentistID               uuid.UUID
+	Title                   string
+	Kind                    string
+	Notes                   *string
+	MaintenanceIntervalDays int32
 }
 
 func (q *Queries) CreatePlan(ctx context.Context, arg CreatePlanParams) (uuid.UUID, error) {
@@ -76,6 +93,7 @@ func (q *Queries) CreatePlan(ctx context.Context, arg CreatePlanParams) (uuid.UU
 		arg.Title,
 		arg.Kind,
 		arg.Notes,
+		arg.MaintenanceIntervalDays,
 	)
 	var id uuid.UUID
 	err := row.Scan(&id)
@@ -162,7 +180,7 @@ func (q *Queries) DeletePlanSession(ctx context.Context, arg DeletePlanSessionPa
 }
 
 const getPlan = `-- name: GetPlan :one
-select p.id, p.clinic_id, p.patient_id, p.dentist_id, p.number, p.title, p.kind, p.notes, p.status, p.close_reason, p.created_at, p.updated_at, pt.full_name as patient_name, u.name as dentist_name
+select p.id, p.clinic_id, p.patient_id, p.dentist_id, p.number, p.title, p.kind, p.notes, p.status, p.close_reason, p.created_at, p.updated_at, p.maintenance_interval_days, pt.full_name as patient_name, u.name as dentist_name
 from treatment_plans p
 join patients pt on pt.id = p.patient_id and pt.clinic_id = p.clinic_id
 left join users u on u.id = p.dentist_id and u.clinic_id = p.clinic_id
@@ -175,20 +193,21 @@ type GetPlanParams struct {
 }
 
 type GetPlanRow struct {
-	ID          uuid.UUID
-	ClinicID    uuid.UUID
-	PatientID   uuid.UUID
-	DentistID   uuid.UUID
-	Number      int32
-	Title       string
-	Kind        string
-	Notes       *string
-	Status      string
-	CloseReason *string
-	CreatedAt   time.Time
-	UpdatedAt   time.Time
-	PatientName string
-	DentistName *string
+	ID                      uuid.UUID
+	ClinicID                uuid.UUID
+	PatientID               uuid.UUID
+	DentistID               uuid.UUID
+	Number                  int32
+	Title                   string
+	Kind                    string
+	Notes                   *string
+	Status                  string
+	CloseReason             *string
+	CreatedAt               time.Time
+	UpdatedAt               time.Time
+	MaintenanceIntervalDays int32
+	PatientName             string
+	DentistName             *string
 }
 
 func (q *Queries) GetPlan(ctx context.Context, arg GetPlanParams) (GetPlanRow, error) {
@@ -207,6 +226,7 @@ func (q *Queries) GetPlan(ctx context.Context, arg GetPlanParams) (GetPlanRow, e
 		&i.CloseReason,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.MaintenanceIntervalDays,
 		&i.PatientName,
 		&i.DentistName,
 	)
@@ -404,6 +424,92 @@ func (q *Queries) ListMaintenanceSessionsOfAppointment(ctx context.Context, arg 
 	return items, nil
 }
 
+const listPendingMaintenancePlans = `-- name: ListPendingMaintenancePlans :many
+
+select p.id, p.clinic_id, p.patient_id, p.dentist_id, p.number, p.title, p.kind, p.notes, p.status, p.close_reason, p.created_at, p.updated_at, p.maintenance_interval_days, pt.full_name as patient_name, u.name as dentist_name, lv.at as last_visit_at
+from treatment_plans p
+join patients pt on pt.id = p.patient_id and pt.clinic_id = p.clinic_id
+left join users u on u.id = p.dentist_id and u.clinic_id = p.clinic_id
+left join lateral (
+  select max(a.starts_at) as at from appointments a
+  where a.clinic_id = p.clinic_id and a.status = 'completed'
+    and exists (select 1 from treatment_plan_sessions s
+      join treatment_plan_items it on it.id = s.item_id and it.clinic_id = s.clinic_id
+      where s.clinic_id = a.clinic_id and s.appointment_id = a.id and it.plan_id = p.id)
+) lv on true
+where p.clinic_id = $1 and p.kind = 'orthodontics' and p.status = 'active'
+  and not exists (
+    select 1 from appointments a
+    where a.clinic_id = p.clinic_id and a.treatment_plan_id = p.id and a.maintenance
+      and a.status in ('scheduled', 'confirmed', 'checked_in', 'in_treatment'))
+order by lv.at asc nulls first, p.number
+limit $3 offset $2
+`
+
+type ListPendingMaintenancePlansParams struct {
+	ClinicID   uuid.UUID
+	PageOffset int32
+	PageLimit  int32
+}
+
+type ListPendingMaintenancePlansRow struct {
+	ID                      uuid.UUID
+	ClinicID                uuid.UUID
+	PatientID               uuid.UUID
+	DentistID               uuid.UUID
+	Number                  int32
+	Title                   string
+	Kind                    string
+	Notes                   *string
+	Status                  string
+	CloseReason             *string
+	CreatedAt               time.Time
+	UpdatedAt               time.Time
+	MaintenanceIntervalDays int32
+	PatientName             string
+	DentistName             *string
+	LastVisitAt             interface{}
+}
+
+// ListPendingMaintenancePlans e CountPendingMaintenancePlans têm os mesmos
+// filtros (mantenha iguais): plano ativo de ortodontia sem manutenção em aberto.
+func (q *Queries) ListPendingMaintenancePlans(ctx context.Context, arg ListPendingMaintenancePlansParams) ([]ListPendingMaintenancePlansRow, error) {
+	rows, err := q.db.Query(ctx, listPendingMaintenancePlans, arg.ClinicID, arg.PageOffset, arg.PageLimit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListPendingMaintenancePlansRow
+	for rows.Next() {
+		var i ListPendingMaintenancePlansRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.ClinicID,
+			&i.PatientID,
+			&i.DentistID,
+			&i.Number,
+			&i.Title,
+			&i.Kind,
+			&i.Notes,
+			&i.Status,
+			&i.CloseReason,
+			&i.CreatedAt,
+			&i.UpdatedAt,
+			&i.MaintenanceIntervalDays,
+			&i.PatientName,
+			&i.DentistName,
+			&i.LastVisitAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listPlanItems = `-- name: ListPlanItems :many
 select id, clinic_id, plan_id, procedure_id, dentist_id, item_type, description, tooth, position, status, sessions, unit_price_cents, discount_cents, total_cents, interval_days from treatment_plan_items
 where clinic_id = $1 and plan_id = $2
@@ -536,7 +642,7 @@ func (q *Queries) ListPlanSessions(ctx context.Context, arg ListPlanSessionsPara
 
 const listPlans = `-- name: ListPlans :many
 
-select p.id, p.clinic_id, p.patient_id, p.dentist_id, p.number, p.title, p.kind, p.notes, p.status, p.close_reason, p.created_at, p.updated_at, pt.full_name as patient_name, u.name as dentist_name
+select p.id, p.clinic_id, p.patient_id, p.dentist_id, p.number, p.title, p.kind, p.notes, p.status, p.close_reason, p.created_at, p.updated_at, p.maintenance_interval_days, pt.full_name as patient_name, u.name as dentist_name
 from treatment_plans p
 join patients pt on pt.id = p.patient_id and pt.clinic_id = p.clinic_id
 left join users u on u.id = p.dentist_id and u.clinic_id = p.clinic_id
@@ -556,20 +662,21 @@ type ListPlansParams struct {
 }
 
 type ListPlansRow struct {
-	ID          uuid.UUID
-	ClinicID    uuid.UUID
-	PatientID   uuid.UUID
-	DentistID   uuid.UUID
-	Number      int32
-	Title       string
-	Kind        string
-	Notes       *string
-	Status      string
-	CloseReason *string
-	CreatedAt   time.Time
-	UpdatedAt   time.Time
-	PatientName string
-	DentistName *string
+	ID                      uuid.UUID
+	ClinicID                uuid.UUID
+	PatientID               uuid.UUID
+	DentistID               uuid.UUID
+	Number                  int32
+	Title                   string
+	Kind                    string
+	Notes                   *string
+	Status                  string
+	CloseReason             *string
+	CreatedAt               time.Time
+	UpdatedAt               time.Time
+	MaintenanceIntervalDays int32
+	PatientName             string
+	DentistName             *string
 }
 
 // ListPlans e CountPlans têm os mesmos filtros (mantenha iguais).
@@ -601,6 +708,7 @@ func (q *Queries) ListPlans(ctx context.Context, arg ListPlansParams) ([]ListPla
 			&i.CloseReason,
 			&i.CreatedAt,
 			&i.UpdatedAt,
+			&i.MaintenanceIntervalDays,
 			&i.PatientName,
 			&i.DentistName,
 		); err != nil {
@@ -615,7 +723,7 @@ func (q *Queries) ListPlans(ctx context.Context, arg ListPlansParams) ([]ListPla
 }
 
 const lockPlan = `-- name: LockPlan :one
-select id, clinic_id, patient_id, dentist_id, number, title, kind, notes, status, close_reason, created_at, updated_at from treatment_plans
+select id, clinic_id, patient_id, dentist_id, number, title, kind, notes, status, close_reason, created_at, updated_at, maintenance_interval_days from treatment_plans
 where id = $1 and clinic_id = $2
 for update
 `
@@ -642,6 +750,7 @@ func (q *Queries) LockPlan(ctx context.Context, arg LockPlanParams) (TreatmentPl
 		&i.CloseReason,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.MaintenanceIntervalDays,
 	)
 	return i, err
 }
@@ -932,17 +1041,19 @@ func (q *Queries) SetPlanStatus(ctx context.Context, arg SetPlanStatusParams) er
 
 const updatePlan = `-- name: UpdatePlan :exec
 update treatment_plans set
-  dentist_id = $1, title = $2, kind = $3, notes = $4, updated_at = now()
-where id = $5 and clinic_id = $6
+  dentist_id = $1, title = $2, kind = $3, notes = $4,
+  maintenance_interval_days = $5, updated_at = now()
+where id = $6 and clinic_id = $7
 `
 
 type UpdatePlanParams struct {
-	DentistID uuid.UUID
-	Title     string
-	Kind      string
-	Notes     *string
-	ID        uuid.UUID
-	ClinicID  uuid.UUID
+	DentistID               uuid.UUID
+	Title                   string
+	Kind                    string
+	Notes                   *string
+	MaintenanceIntervalDays int32
+	ID                      uuid.UUID
+	ClinicID                uuid.UUID
 }
 
 func (q *Queries) UpdatePlan(ctx context.Context, arg UpdatePlanParams) error {
@@ -951,6 +1062,7 @@ func (q *Queries) UpdatePlan(ctx context.Context, arg UpdatePlanParams) error {
 		arg.Title,
 		arg.Kind,
 		arg.Notes,
+		arg.MaintenanceIntervalDays,
 		arg.ID,
 		arg.ClinicID,
 	)

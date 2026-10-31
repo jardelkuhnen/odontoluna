@@ -25,6 +25,8 @@ type Appointment struct {
 	CancellationReason *string
 	CreatedAt          time.Time
 	UpdatedAt          time.Time
+	TreatmentPlanID    *uuid.UUID
+	Maintenance        bool
 }
 
 type AppointmentDetail struct {
@@ -41,6 +43,8 @@ type AppointmentDetail struct {
 	CancellationReason *string
 	CreatedAt          time.Time
 	UpdatedAt          time.Time
+	TreatmentPlanID    *uuid.UUID
+	Maintenance        bool
 	PatientName        string
 	DentistName        string
 	RoomName           string
@@ -276,18 +280,19 @@ type StockMovement struct {
 }
 
 type TreatmentPlan struct {
-	ID          uuid.UUID
-	ClinicID    uuid.UUID
-	PatientID   uuid.UUID
-	DentistID   uuid.UUID
-	Number      int32
-	Title       string
-	Kind        string
-	Notes       *string
-	Status      string
-	CloseReason *string
-	CreatedAt   time.Time
-	UpdatedAt   time.Time
+	ID                      uuid.UUID
+	ClinicID                uuid.UUID
+	PatientID               uuid.UUID
+	DentistID               uuid.UUID
+	Number                  int32
+	Title                   string
+	Kind                    string
+	Notes                   *string
+	Status                  string
+	CloseReason             *string
+	CreatedAt               time.Time
+	UpdatedAt               time.Time
+	MaintenanceIntervalDays int32
 }
 
 type TreatmentPlanItem struct {

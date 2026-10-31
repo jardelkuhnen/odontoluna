@@ -12,6 +12,8 @@ import (
 func Routes(h *Handler) chi.Router {
 	r := chi.NewRouter()
 	r.Get("/", h.List)
+	r.Get("/next-maintenance", h.NextMaintenance)
+	r.Get("/pending-maintenance", h.PendingMaintenance)
 	r.Get("/{id}", h.Get)
 	r.Get("/{id}/sessions", h.ListSessions)
 	// A recepção também registra e desfaz sessão, mas não edita o plano.
@@ -19,6 +21,7 @@ func Routes(h *Handler) chi.Router {
 		r.Use(auth.RequireRole(auth.Admin, auth.Dentist, auth.Reception))
 		r.Post("/{id}/sessions", h.RegisterSession)
 		r.Delete("/{id}/sessions/{sessionId}", h.UndoSession)
+		r.Post("/{id}/next-maintenance", h.ScheduleMaintenance)
 	})
 	r.Group(func(r chi.Router) {
 		r.Use(auth.RequireRole(auth.Admin, auth.Dentist))

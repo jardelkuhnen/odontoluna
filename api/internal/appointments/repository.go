@@ -42,6 +42,27 @@ func (r *Repository) Create(ctx context.Context, clinicID, patientID uuid.UUID, 
 	return id, writeErr(err)
 }
 
+// CreateMaintenance grava a consulta de manutenção ligada ao plano.
+func (r *Repository) CreateMaintenance(ctx context.Context, clinicID, patientID, planID uuid.UUID, s Schedule) (uuid.UUID, error) {
+	id, err := r.q.CreateMaintenanceAppointment(ctx, db.CreateMaintenanceAppointmentParams{
+		ClinicID: clinicID, PatientID: patientID, DentistID: s.DentistID, RoomID: s.RoomID,
+		StartsAt: s.StartsAt, EndsAt: s.EndsAt, Reason: s.Reason, TreatmentPlanID: &planID,
+	})
+	return id, writeErr(err)
+}
+
+// OpenMaintenance devolve a manutenção em aberto do plano; nenhuma é
+// ErrAppointmentNotFound.
+func (r *Repository) OpenMaintenance(ctx context.Context, clinicID, planID uuid.UUID) (Appointment, error) {
+	return one(r.q.OpenPlanMaintenance(ctx, db.OpenPlanMaintenanceParams{ClinicID: clinicID, PlanID: &planID}))
+}
+
+// CancelMaintenance cancela a manutenção do plano que ainda não começou.
+func (r *Repository) CancelMaintenance(ctx context.Context, clinicID, planID uuid.UUID, reason string) error {
+	_, err := r.q.CancelPlanMaintenance(ctx, db.CancelPlanMaintenanceParams{ClinicID: clinicID, PlanID: &planID, Reason: &reason})
+	return err
+}
+
 func (r *Repository) Get(ctx context.Context, clinicID, id uuid.UUID) (Appointment, error) {
 	return one(r.q.GetAppointment(ctx, db.GetAppointmentParams{ID: id, ClinicID: clinicID}))
 }
@@ -142,7 +163,8 @@ func toModel(a db.AppointmentDetail) Appointment {
 		},
 		Status: Status(a.Status), StatusChangedAt: a.StatusChangedAt,
 		CancellationReason: a.CancellationReason,
-		PatientName:        a.PatientName, DentistName: a.DentistName, RoomName: a.RoomName,
+		TreatmentPlanID:    a.TreatmentPlanID, Maintenance: a.Maintenance,
+		PatientName: a.PatientName, DentistName: a.DentistName, RoomName: a.RoomName,
 		CreatedAt: a.CreatedAt, UpdatedAt: a.UpdatedAt,
 	}
 }

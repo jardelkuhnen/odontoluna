@@ -150,7 +150,7 @@ func completeFinishedAppointments(ctx context.Context, pool *pgxpool.Pool, clini
 				return fmt.Errorf("record procedures of %q: %w", derefString(a.Reason), err)
 			}
 		}
-		if _, err := apptSvc.SetStatus(ctx, clinicID, dentist.ID, a.ID, appointments.StatusCompleted, nil, nil); err != nil {
+		if _, err := apptSvc.SetStatus(ctx, clinicID, dentist.ID, a.ID, appointments.StatusCompleted, nil, nil, nil); err != nil {
 			return fmt.Errorf("complete appointment %q: %w", derefString(a.Reason), err)
 		}
 	}

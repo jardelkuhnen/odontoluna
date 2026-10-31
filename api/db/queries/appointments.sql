@@ -6,6 +6,12 @@ insert into appointments (clinic_id, patient_id, dentist_id, room_id, starts_at,
 values (@clinic_id, @patient_id, @dentist_id, @room_id, @starts_at, @ends_at, @reason)
 returning id;
 
+-- name: CreateMaintenanceAppointment :one
+-- Próxima manutenção de um plano (treatment_plan_id e maintenance andam juntos).
+insert into appointments (clinic_id, patient_id, dentist_id, room_id, starts_at, ends_at, reason, treatment_plan_id, maintenance)
+values (@clinic_id, @patient_id, @dentist_id, @room_id, @starts_at, @ends_at, @reason, @treatment_plan_id, true)
+returning id;
+
 -- name: GetAppointment :one
 select * from appointment_details
 where id = @id and clinic_id = @clinic_id;
@@ -64,3 +70,16 @@ limit @page_limit offset @page_offset;
 select count(*) from appointment_details
 where clinic_id = @clinic_id and patient_id = @patient_id
   and (starts_at >= @now) = @upcoming::bool;
+
+-- name: OpenPlanMaintenance :one
+-- A próxima manutenção do plano: a consulta de manutenção ainda em aberto.
+select * from appointment_details
+where clinic_id = @clinic_id and treatment_plan_id = @plan_id and maintenance
+  and status in ('scheduled', 'confirmed', 'checked_in', 'in_treatment');
+
+-- name: CancelPlanMaintenance :execrows
+-- Plano concluído ou encerrado: a manutenção que ainda não começou é cancelada.
+update appointments set
+  status = 'cancelled', status_changed_at = now(), cancellation_reason = @reason, updated_at = now()
+where clinic_id = @clinic_id and treatment_plan_id = @plan_id and maintenance
+  and status in ('scheduled', 'confirmed');

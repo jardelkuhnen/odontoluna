@@ -16,12 +16,14 @@ const dateLayout = "2006-01-02"
 // na criação; depois os itens mudam pelas rotas de item. O preço do item
 // nunca vem do cliente: vem do catálogo.
 type planRequest struct {
-	PatientID string        `json:"patient_id" validate:"required,uuid"`
-	DentistID string        `json:"dentist_id" validate:"required,uuid"`
-	Title     string        `json:"title" validate:"required,max=200"`
-	Kind      string        `json:"kind" validate:"omitempty,oneof=general orthodontics"`
-	Notes     *string       `json:"notes" validate:"omitempty,max=2000"`
-	Items     []itemRequest `json:"items" validate:"max=100,dive"`
+	PatientID string  `json:"patient_id" validate:"required,uuid"`
+	DentistID string  `json:"dentist_id" validate:"required,uuid"`
+	Title     string  `json:"title" validate:"required,max=200"`
+	Kind      string  `json:"kind" validate:"omitempty,oneof=general orthodontics"`
+	Notes     *string `json:"notes" validate:"omitempty,max=2000"`
+	// MaintenanceIntervalDays: dias até a próxima manutenção; vazio = 30.
+	MaintenanceIntervalDays int32         `json:"maintenance_interval_days" validate:"gte=0,lte=365"`
+	Items                   []itemRequest `json:"items" validate:"max=100,dive"`
 }
 
 type itemRequest struct {
@@ -69,7 +71,7 @@ func (r planRequest) toData() Data {
 	}
 	return Data{
 		PatientID: uuid.MustParse(r.PatientID), DentistID: uuid.MustParse(r.DentistID),
-		Title: r.Title, Kind: k, Notes: r.Notes,
+		Title: r.Title, Kind: k, Notes: r.Notes, MaintenanceIntervalDays: r.MaintenanceIntervalDays,
 	}
 }
 
@@ -94,20 +96,22 @@ func (r itemRequest) toItemData() ItemData {
 }
 
 type planResponse struct {
-	ID          uuid.UUID      `json:"id"`
-	Number      int32          `json:"number"`
-	PatientID   uuid.UUID      `json:"patient_id"`
-	PatientName string         `json:"patient_name"`
-	DentistID   uuid.UUID      `json:"dentist_id"`
-	DentistName *string        `json:"dentist_name"`
-	Title       string         `json:"title"`
-	Kind        Kind           `json:"kind"`
-	Notes       *string        `json:"notes"`
-	Status      Status         `json:"status"`
-	CloseReason *CloseReason   `json:"close_reason"`
-	CreatedAt   time.Time      `json:"created_at"`
-	UpdatedAt   time.Time      `json:"updated_at"`
-	Items       []itemResponse `json:"items,omitempty"`
+	ID                      uuid.UUID            `json:"id"`
+	Number                  int32                `json:"number"`
+	PatientID               uuid.UUID            `json:"patient_id"`
+	PatientName             string               `json:"patient_name"`
+	DentistID               uuid.UUID            `json:"dentist_id"`
+	DentistName             *string              `json:"dentist_name"`
+	Title                   string               `json:"title"`
+	Kind                    Kind                 `json:"kind"`
+	Notes                   *string              `json:"notes"`
+	Status                  Status               `json:"status"`
+	CloseReason             *CloseReason         `json:"close_reason"`
+	CreatedAt               time.Time            `json:"created_at"`
+	UpdatedAt               time.Time            `json:"updated_at"`
+	MaintenanceIntervalDays int32                `json:"maintenance_interval_days"`
+	NextMaintenance         *maintenanceResponse `json:"next_maintenance"`
+	Items                   []itemResponse       `json:"items,omitempty"`
 }
 
 type itemResponse struct {
@@ -147,6 +151,7 @@ func toResponse(p Plan) planResponse {
 		ID: p.ID, Number: p.Number, PatientID: p.PatientID, PatientName: p.PatientName,
 		DentistID: p.DentistID, DentistName: p.DentistName, Title: p.Title, Kind: p.Kind, Notes: p.Notes,
 		Status: p.Status, CloseReason: p.CloseReason, CreatedAt: p.CreatedAt.UTC(), UpdatedAt: p.UpdatedAt.UTC(),
+		MaintenanceIntervalDays: p.MaintenanceIntervalDays, NextMaintenance: toMaintenanceResponse(p.NextMaintenance),
 	}
 	for _, it := range p.Items {
 		r := itemResponse{
