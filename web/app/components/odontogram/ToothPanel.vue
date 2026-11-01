@@ -14,6 +14,8 @@ const props = defineProps<{
   events: OdontogramEvent[]
   canEdit: boolean
   busy: boolean
+  /** Face tocada na arcada: o botão dela fica em destaque. */
+  focusSurface?: OdontogramSurface | null
 }>()
 
 const emit = defineEmits<{
@@ -140,10 +142,11 @@ function authorOf(e: OdontogramEvent): string {
           <UButton
             v-for="surface in SURFACES"
             :key="surface"
-            variant="outline"
-            color="neutral"
+            :variant="surface === props.focusSurface ? 'soft' : 'outline'"
+            :color="surface === props.focusSurface ? 'primary' : 'neutral'"
             class="min-h-11"
             :disabled="busy || absent"
+            :aria-pressed="surface === props.focusSurface"
             :data-testid="`face-${surface}`"
             @click="emit('set', { surface, kind: surfaceKind, status })"
           >

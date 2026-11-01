@@ -38,6 +38,13 @@
   --color-danger-soft: #FEE7E7;
   --color-danger-text: #991B1B;
 
+  /* Odontograma em arcada: fundo nude, dente marfim, contorno taupe, ouro na seleção */
+  --color-odo-canvas: #F6EFE6;
+  --color-odo-tooth: #FFFBF4;
+  --color-odo-outline: #8B7765;
+  --color-odo-gold: #C9A24B;
+  --color-odo-gold-glow: rgba(201, 162, 75, 0.45);
+
   /* Radius */
   --radius-xs: 4px;
   --radius-sm: 6px;
@@ -91,6 +98,13 @@
   --color-danger-accent: #F87171;
   --color-danger-soft: rgba(248, 113, 113, 0.12);
   --color-danger-text: #FCA5A5;
+
+  /* Odontograma — dark */
+  --color-odo-canvas: #26221D;
+  --color-odo-tooth: #E9E0D2;
+  --color-odo-outline: #A8957F;
+  --color-odo-gold: #E0BC66;
+  --color-odo-gold-glow: rgba(224, 188, 102, 0.45);
 
   /* Shadows disabled in dark — elevation via surface colour */
   --shadow-xs: none;

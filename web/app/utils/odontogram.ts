@@ -188,3 +188,200 @@ export function toothSummary(marks: OdontogramMark[], tooth: number): string {
   if (!own.length) return `Dente ${tooth}: presente, sem marcações`
   return `Dente ${tooth}: ${own.map(m => `${markLabel(m)} (${STATUS_LABELS[m.status]})`).join('; ')}`
 }
+
+/* ---------------------------------------------------------------------------
+ * Vista em arcada: dentes em SVG por tipo, dispostos em ferradura.
+ * ------------------------------------------------------------------------- */
+
+export type OdontogramView = 'arch' | 'compact'
+
+export const VIEW_LABELS: Record<OdontogramView, string> = {
+  arch: 'Arcada',
+  compact: 'Compacta'
+}
+
+export type ToothType = 'incisor' | 'canine' | 'premolar' | 'molar'
+
+/** Forma do dente: incisivos 1-2, canino 3; 4-5 pré-molares (nos decíduos, molares) e 6-8 molares. */
+export function toothType(tooth: number): ToothType {
+  const position = tooth % 10
+  if (position <= 2) return 'incisor'
+  if (position === 3) return 'canine'
+  if (position <= 5) return isDeciduous(tooth) ? 'molar' : 'premolar'
+  return 'molar'
+}
+
+/** Desenho oclusal de cada tipo, numa caixa `w`×`h` com a face vestibular em cima. */
+export const TOOTH_SHAPES: Record<ToothType, { w: number, h: number, outline: string }> = {
+  incisor: {
+    w: 26,
+    h: 30,
+    outline: 'M8 0H18Q26 0 26 8V22Q26 30 18 30H8Q0 30 0 22V8Q0 0 8 0Z'
+  },
+  canine: {
+    w: 26,
+    h: 32,
+    outline: 'M13 0L23 7Q26 16 24 24Q20 32 13 32Q6 32 2 24Q0 16 3 7Z'
+  },
+  premolar: {
+    w: 30,
+    h: 28,
+    outline: 'M15 0Q30 0 30 14Q30 28 15 28Q0 28 0 14Q0 0 15 0Z'
+  },
+  molar: {
+    w: 38,
+    h: 36,
+    outline: 'M9 1Q19 -1 29 1Q38 3 38 14V22Q38 34 28 35Q19 37 10 35Q0 34 0 22V14Q0 3 9 1Z'
+  }
+}
+
+/** Fração da caixa ocupada pelo anel das quatro faces laterais. */
+const FACE_INSET = 0.3
+
+const fixed = (n: number) => Number(n.toFixed(2))
+
+/** Pontos do polígono de uma face dentro da caixa `w`×`h` (as cinco faces cobrem a caixa inteira). */
+export function facePolygon(position: FacePosition, w: number, h: number): string {
+  const ix = fixed(w * FACE_INSET)
+  const iy = fixed(h * FACE_INSET)
+  const points: Record<FacePosition, number[][]> = {
+    top: [[0, 0], [w, 0], [w - ix, iy], [ix, iy]],
+    bottom: [[ix, h - iy], [w - ix, h - iy], [w, h], [0, h]],
+    left: [[0, 0], [ix, iy], [ix, h - iy], [0, h]],
+    right: [[w, 0], [w, h], [w - ix, h - iy], [w - ix, iy]],
+    center: [[ix, iy], [w - ix, iy], [w - ix, h - iy], [ix, h - iy]]
+  }
+  return points[position].map(([x, y]) => `${x},${y}`).join(' ')
+}
+
+/**
+ * Onde a face fica no desenho do dente na arcada. O dente é desenhado com a
+ * face vestibular para fora da curva (em cima) e a lingual/palatina para
+ * dentro (embaixo). A mesial (para a linha média) fica à direita nos
+ * quadrantes em que o desenho da arcada gira o dente para a direita:
+ * lado direito do paciente na arcada superior e lado esquerdo na inferior.
+ */
+export function archFacePosition(tooth: number, surface: OdontogramSurface): FacePosition {
+  const quadrant = Math.floor(tooth / 10)
+  const midlineOnRight = quadrant === 1 || quadrant === 4 || quadrant === 5 || quadrant === 8
+  const mesialOnRight = isUpper(tooth) === midlineOnRight
+  switch (surface) {
+    case 'occlusal': return 'center'
+    case 'buccal': return 'top'
+    case 'lingual': return 'bottom'
+    case 'mesial': return mesialOnRight ? 'right' : 'left'
+    default: return mesialOnRight ? 'left' : 'right'
+  }
+}
+
+/** Marcações da face em texto: "Cárie (Planejado)"; "sem marcação" se vazia. */
+export function surfaceSummary(marks: OdontogramMark[], tooth: number, surface: OdontogramSurface): string {
+  const list = surfaceMarks(marks, tooth, surface)
+  if (!list.length) return 'sem marcação'
+  return list.map(m => `${KIND_LABELS[m.kind]} (${STATUS_LABELS[m.status]})`).join('; ')
+}
+
+/** Um dente posicionado na arcada: centro, giro (graus) e escala do desenho, e onde vai o número. */
+export interface ArchSlot {
+  tooth: number
+  type: ToothType
+  x: number
+  y: number
+  rotation: number
+  scale: number
+  labelX: number
+  labelY: number
+}
+
+/** Área de desenho de uma arcada (viewBox). */
+export const ARCH_BOX = { width: 540, height: 200 } as const
+
+const ARCH_CENTER_X = ARCH_BOX.width / 2
+/** Y das pontas da ferradura (molares): embaixo na superior, em cima na inferior. */
+const ARCH_BASE_Y = { upper: 205, lower: -5 } as const
+
+interface ArchGeometry {
+  rx: number
+  ry: number
+  /** Ângulo (graus) em que a curva termina, a partir da linha média. */
+  span: number
+  scale: number
+  /** O número fica por fora da curva ou por dentro (decíduos dentro dos permanentes). */
+  label: 'out' | 'in'
+}
+
+const GEOMETRY = {
+  permanent: { rx: 210, ry: 165, span: 90, scale: 1, label: 'out' },
+  deciduous: { rx: 165, ry: 130, span: 75, scale: 0.9, label: 'out' },
+  nested: { rx: 152, ry: 108, span: 72, scale: 0.78, label: 'in' }
+} satisfies Record<string, ArchGeometry>
+
+const SAMPLES = 360
+const GAP = 2
+
+/**
+ * Posiciona os dentes de uma arcada em ferradura (meia elipse) com a linha
+ * média no topo (superior) ou embaixo (inferior). Os dentes ocupam o
+ * comprimento da curva em proporção à largura de cada um; o giro mantém a
+ * face vestibular voltada para fora. `nested` é a arcada decídua desenhada
+ * dentro da permanente (dentição mista).
+ */
+export function archSlots(row: ArchRow, nested = false): ArchSlot[] {
+  const g: ArchGeometry = nested ? GEOMETRY.nested : row.key.endsWith('deciduous') ? GEOMETRY.deciduous : GEOMETRY.permanent
+  const sign = row.upper ? -1 : 1
+  const baseY = row.upper ? ARCH_BASE_Y.upper : ARCH_BASE_Y.lower
+  const maxT = (g.span * Math.PI) / 180
+
+  // Comprimento da curva acumulado, para espaçar os dentes pela distância percorrida.
+  const ts: number[] = []
+  const lengths: number[] = [0]
+  for (let i = 0; i <= SAMPLES; i++) {
+    ts.push(-maxT + (2 * maxT * i) / SAMPLES)
+    if (i > 0) {
+      const t0 = ts[i - 1]!
+      const t1 = ts[i]!
+      lengths.push(lengths[i - 1]! + Math.hypot(g.rx * (Math.sin(t1) - Math.sin(t0)), g.ry * (Math.cos(t1) - Math.cos(t0))))
+    }
+  }
+  const total = lengths[SAMPLES]!
+
+  const widths = row.teeth.map(t => (TOOTH_SHAPES[toothType(t)].w + GAP) * g.scale)
+  const widthSum = widths.reduce((a, b) => a + b, 0)
+  // Se os dentes não enchem a curva, centraliza; se passam, a curva é só escala.
+  const used = Math.min(widthSum, total)
+  let walked = (total - used) / 2
+  const factor = used / widthSum
+
+  return row.teeth.map((tooth, i) => {
+    const step = widths[i]! * factor
+    const target = walked + step / 2
+    walked += step
+
+    let j = 1
+    while (j < SAMPLES && lengths[j]! < target) j++
+    const span = lengths[j]! - lengths[j - 1]!
+    const ratio = span === 0 ? 0 : (target - lengths[j - 1]!) / span
+    const t = ts[j - 1]! + (ts[j]! - ts[j - 1]!) * ratio
+
+    const x = ARCH_CENTER_X + g.rx * Math.sin(t)
+    const y = baseY + sign * g.ry * Math.cos(t)
+    // Normal para fora da elipse; o desenho gira para a face vestibular acompanhá-la.
+    const nx = Math.sin(t) / g.rx
+    const ny = (sign * Math.cos(t)) / g.ry
+    const norm = Math.hypot(nx, ny)
+    const rotation = (Math.atan2(nx, -ny) * 180) / Math.PI
+    const reach = (TOOTH_SHAPES[toothType(tooth)].h * g.scale) / 2 + 13
+    const dir = g.label === 'out' ? 1 : -1
+
+    return {
+      tooth,
+      type: toothType(tooth),
+      x: fixed(x),
+      y: fixed(y),
+      rotation: fixed(rotation),
+      scale: g.scale,
+      labelX: fixed(x + (dir * reach * nx) / norm),
+      labelY: fixed(y + (dir * reach * ny) / norm)
+    }
+  })
+}
