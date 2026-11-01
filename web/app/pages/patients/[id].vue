@@ -14,18 +14,21 @@ const auth = useAuth()
 
 const patientId = computed(() => String(route.params.id))
 
-// Aba da ficha na URL (?tab=odontogram), para a consulta abrir direto nela.
+// Aba da ficha na URL (?tab=odontogram|documents), para a consulta abrir direto nela.
 const TAB_OPTIONS = [
   { value: 'summary', label: 'Resumo', icon: 'i-lucide-layout-dashboard' },
-  { value: 'odontogram', label: 'Odontograma', icon: 'i-lucide-smile' }
+  { value: 'odontogram', label: 'Odontograma', icon: 'i-lucide-smile' },
+  { value: 'documents', label: 'Documentos', icon: 'i-lucide-folder-open' }
 ]
-const tab = computed(() => route.query.tab === 'odontogram' ? 'odontogram' : 'summary')
+const tab = computed(() =>
+  TAB_OPTIONS.some(o => o.value === route.query.tab) ? String(route.query.tab) : 'summary'
+)
 const odontogramAppointment = computed(() =>
   typeof route.query.appointment === 'string' ? route.query.appointment : null
 )
 
 function setTab(value: string) {
-  router.replace({ query: value === 'odontogram' ? { ...route.query, tab: 'odontogram' } : {} })
+  router.replace({ query: value === 'summary' ? {} : { ...route.query, tab: value } })
 }
 
 // 404 (inclusive de outra clínica) vira null: a página mostra "não encontrado".
@@ -151,6 +154,11 @@ function goBack() {
         v-if="tab === 'odontogram'"
         :patient-id="patient.id"
         :appointment-id="odontogramAppointment"
+      />
+
+      <PatientDocuments
+        v-else-if="tab === 'documents'"
+        :patient-id="patient.id"
       />
 
       <div
