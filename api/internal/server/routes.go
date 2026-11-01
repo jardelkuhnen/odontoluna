@@ -14,6 +14,7 @@ import (
 	"github.com/jardelkuhnen/odontoluna/api/internal/authhttp"
 	"github.com/jardelkuhnen/odontoluna/api/internal/clinichours"
 	"github.com/jardelkuhnen/odontoluna/api/internal/clinics"
+	"github.com/jardelkuhnen/odontoluna/api/internal/documents"
 	"github.com/jardelkuhnen/odontoluna/api/internal/inventory"
 	"github.com/jardelkuhnen/odontoluna/api/internal/patients"
 	"github.com/jardelkuhnen/odontoluna/api/internal/payments"
@@ -53,6 +54,7 @@ type deps struct {
 	signup       *signup.Handler
 	appointments *appointments.Handler
 	visitNotes   *visitnotes.Handler
+	documents    *documents.Handler
 	quotes       *quotes.Handler
 	payments     *payments.Handler
 	plans        *treatmentplans.Handler
@@ -104,6 +106,7 @@ func routes(cfg config.Config, logger *slog.Logger, d deps) http.Handler {
 			// (AGENTS.md §5). O chi prefere esta rota ao "/patients/*" do Mount.
 			r.Get("/patients/{id}/appointments", d.appointments.ListByPatient)
 			r.Group(visitnotes.Routes(d.visitNotes))
+			r.Group(documents.Routes(d.documents))
 			r.Group(payments.Routes(d.payments))
 			// Materiais e a ficha técnica, que fica sob /procedures.
 			r.Group(inventory.Routes(d.inventory))

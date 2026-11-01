@@ -1,0 +1,178 @@
+package documents
+
+import (
+	"errors"
+	"strings"
+	"testing"
+
+	"github.com/google/uuid"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+
+	"github.com/jardelkuhnen/odontoluna/api/internal/platform/auth"
+	"github.com/jardelkuhnen/odontoluna/api/internal/platform/httpx"
+	"github.com/jardelkuhnen/odontoluna/api/internal/platform/storage"
+)
+
+func ftyp(brand string) []byte {
+	return append([]byte{0, 0, 0, 0x18, 'f', 't', 'y', 'p'}, []byte(brand)...)
+}
+
+func TestDetectContentType(t *testing.T) {
+	t.Parallel()
+	png := []byte{0x89, 'P', 'N', 'G', '\r', '\n', 0x1A, '\n', 0, 0}
+	tests := []struct {
+		name string
+		head []byte
+		want string
+		ok   bool
+	}{
+		{"pdf", []byte("%PDF-1.7\n"), TypePDF, true},
+		{"jpeg", []byte{0xFF, 0xD8, 0xFF, 0xE0}, TypeJPEG, true},
+		{"png", png, TypePNG, true},
+		{"heic", ftyp("heic"), TypeHEIC, true},
+		{"heix", ftyp("heix"), TypeHEIC, true},
+		{"mif1", ftyp("mif1"), TypeHEIC, true},
+		{"mp4 não é heic", ftyp("isom"), "", false},
+		{"ftyp curto", append([]byte{0, 0, 0, 0x18, 'f', 't', 'y', 'p'}, "hei"...), "", false},
+		{"png truncado", png[:7], "", false},
+		{"jpeg truncado", []byte{0xFF, 0xD8}, "", false},
+		{"pdf sem hífen", []byte("%PDF"), "", false},
+		{"exe", []byte("MZ\x90\x00"), "", false},
+		{"vazio", nil, "", false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			got, ok := detectContentType(tt.head)
+			assert.Equal(t, tt.want, got)
+			assert.Equal(t, tt.ok, ok)
+		})
+	}
+}
+
+func TestValidateObject(t *testing.T) {
+	t.Parallel()
+	pdf := []byte("%PDF-1.7\n....")
+	tests := []struct {
+		name string
+		doc  Document
+		obj  storage.Object
+		ok   bool
+	}{
+		{"ok", Document{ContentType: TypePDF, SizeBytes: 100}, storage.Object{Size: 100, Head: pdf}, true},
+		{"no limite", Document{ContentType: TypePDF, SizeBytes: MaxSizeBytes}, storage.Object{Size: MaxSizeBytes, Head: pdf}, true},
+		{"tamanho diferente do declarado", Document{ContentType: TypePDF, SizeBytes: 100}, storage.Object{Size: 101, Head: pdf}, false},
+		{"acima do limite", Document{ContentType: TypePDF, SizeBytes: MaxSizeBytes + 1}, storage.Object{Size: MaxSizeBytes + 1, Head: pdf}, false},
+		{"conteúdo de outro tipo", Document{ContentType: TypePNG, SizeBytes: 100}, storage.Object{Size: 100, Head: pdf}, false},
+		{"conteúdo desconhecido", Document{ContentType: TypePDF, SizeBytes: 100}, storage.Object{Size: 100, Head: []byte("MZ")}, false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			err := validateObject(tt.doc, tt.obj)
+			if tt.ok {
+				assert.NoError(t, err)
+				return
+			}
+			assert.Same(t, errInvalidFile, err)
+		})
+	}
+}
+
+func TestValidateUpload(t *testing.T) {
+	t.Parallel()
+	tests := []struct {
+		name        string
+		contentType string
+		size        int64
+		fields      map[string]string
+	}{
+		{"ok", TypeJPEG, 1, nil},
+		{"no limite", TypeHEIC, MaxSizeBytes, nil},
+		{"acima do limite", TypePDF, MaxSizeBytes + 1, map[string]string{"size_bytes": "Deve ter entre 1 byte e 15 MB"}},
+		{"zero", TypePDF, 0, map[string]string{"size_bytes": "Deve ter entre 1 byte e 15 MB"}},
+		{"negativo", TypePDF, -5, map[string]string{"size_bytes": "Deve ter entre 1 byte e 15 MB"}},
+		{"tipo não aceito", "application/dicom", 10, map[string]string{"content_type": "Aceitos: PDF, JPG, PNG e HEIC"}},
+		{"os dois", "text/html", 0, map[string]string{
+			"content_type": "Aceitos: PDF, JPG, PNG e HEIC", "size_bytes": "Deve ter entre 1 byte e 15 MB",
+		}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			err := validateUpload(tt.contentType, tt.size)
+			if tt.fields == nil {
+				assert.NoError(t, err)
+				return
+			}
+			var e *httpx.Error
+			require.True(t, errors.As(err, &e))
+			assert.Equal(t, tt.fields, e.Fields)
+		})
+	}
+}
+
+func TestCleanName(t *testing.T) {
+	t.Parallel()
+	tests := []struct {
+		name, in, want string
+		ok             bool
+	}{
+		{"simples", "raio-x.png", "raio-x.png", true},
+		{"espaços das pontas", "  rg frente.jpg  ", "rg frente.jpg", true},
+		{"diretório unix", "../../etc/passwd", "passwd", true},
+		{"diretório windows", `C:\fotos\rg.jpg`, "rg.jpg", true},
+		{"controle", "a\x00b\nc.pdf", "abc.pdf", true},
+		{"vazio", "   ", "", false},
+		{"só ponto", ".", "", false},
+		{"só barra", "///", "", false},
+		{"só controle", "\x00\x01", "", false},
+		{"200 caracteres", strings.Repeat("é", 200), strings.Repeat("é", 200), true},
+		{"201 caracteres", strings.Repeat("é", 201), "", false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			got, err := cleanName(tt.in)
+			if !tt.ok {
+				var e *httpx.Error
+				require.True(t, errors.As(err, &e))
+				assert.Contains(t, e.Fields, "name")
+				return
+			}
+			require.NoError(t, err)
+			assert.Equal(t, tt.want, got)
+		})
+	}
+}
+
+func TestCanAccess(t *testing.T) {
+	t.Parallel()
+	tests := []struct {
+		role     auth.Role
+		category string
+		want     bool
+	}{
+		{auth.Admin, CategoryClinical, true},
+		{auth.Admin, CategoryAdministrative, true},
+		{auth.Dentist, CategoryClinical, true},
+		{auth.Dentist, CategoryAdministrative, true},
+		{auth.Reception, CategoryClinical, false},
+		{auth.Reception, CategoryAdministrative, true},
+		{auth.Role("outro"), CategoryAdministrative, false},
+		{auth.Admin, "outra", false},
+	}
+	for _, tt := range tests {
+		t.Run(string(tt.role)+"/"+tt.category, func(t *testing.T) {
+			t.Parallel()
+			assert.Equal(t, tt.want, canAccess(tt.role, tt.category))
+		})
+	}
+}
+
+func TestObjectKey(t *testing.T) {
+	t.Parallel()
+	c, p, d := uuid.New(), uuid.New(), uuid.New()
+	assert.Equal(t, c.String()+"/"+p.String()+"/"+d.String(), objectKey(c, p, d))
+}

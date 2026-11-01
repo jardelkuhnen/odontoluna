@@ -5,6 +5,8 @@ import (
 	"errors"
 
 	"github.com/caarlos0/env/v11"
+
+	"github.com/jardelkuhnen/odontoluna/api/internal/platform/storage"
 )
 
 // MinJWTSecretLen é o tamanho mínimo do segredo HS256 (256 bits).
@@ -30,6 +32,23 @@ type Config struct {
 	SMTPUsername string `env:"SMTP_USERNAME"`
 	SMTPPassword string `env:"SMTP_PASSWORD"`
 	MailFrom     string `env:"MAIL_FROM" envDefault:"OdontoLuna <nao-responda@odontoluna.dev>"`
+
+	// Object storage privado dos documentos do paciente (S3-compatível:
+	// Supabase Storage, MinIO). O endpoint precisa ser alcançável pelo
+	// navegador, que usa as URLs assinadas direto contra ele.
+	StorageEndpoint        string `env:"STORAGE_ENDPOINT,required,notEmpty"`
+	StorageRegion          string `env:"STORAGE_REGION,required,notEmpty"`
+	StorageBucket          string `env:"STORAGE_BUCKET,required,notEmpty"`
+	StorageAccessKeyID     string `env:"STORAGE_ACCESS_KEY_ID,required,notEmpty"`
+	StorageSecretAccessKey string `env:"STORAGE_SECRET_ACCESS_KEY,required,notEmpty"`
+}
+
+// Storage devolve a configuração do bucket.
+func (c Config) Storage() storage.Config {
+	return storage.Config{
+		Endpoint: c.StorageEndpoint, Region: c.StorageRegion, Bucket: c.StorageBucket,
+		AccessKeyID: c.StorageAccessKeyID, SecretAccessKey: c.StorageSecretAccessKey,
+	}
 }
 
 // Load falha se faltar variável obrigatória; a API não sobe sem ela.
