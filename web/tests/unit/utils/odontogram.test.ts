@@ -3,7 +3,7 @@ import type { OdontogramKind, OdontogramMark, OdontogramSurface } from '~/types/
 import {
   archRows, canMarkAbsent, defaultDentition, eventChange, facePosition, isDeciduous, isToothAbsent,
   isUpper, markLabel, marksOfTooth, surfaceLabel, surfaceMarks, toothOrtho, toothState,
-  ORTHO_KINDS, STATE_KINDS, SURFACE_KINDS, KIND_LABELS, faceFill, statusColor, toothSummary, SURFACES, STATUS_LABELS, DENTITION_LABELS
+  ORTHO_KINDS, STATE_KINDS, ARCH_BOX, TOOTH_SHAPES, VIEW_LABELS, archFacePosition, archSlots, facePolygon, surfaceSummary, toothType, SURFACE_KINDS, KIND_LABELS, faceFill, statusColor, toothSummary, SURFACES, STATUS_LABELS, DENTITION_LABELS
 } from '~/utils/odontogram'
 
 function mark(tooth: number, kind: OdontogramKind, surface: OdontogramSurface | null = null, status: 'existing' | 'planned' = 'existing'): OdontogramMark {
@@ -210,5 +210,158 @@ describe('constantes da tela', () => {
     })
     expect(STATUS_LABELS).toEqual({ existing: 'Existente', planned: 'Planejado' })
     expect(DENTITION_LABELS).toEqual({ permanent: 'Permanentes', deciduous: 'Decíduos', mixed: 'Misto' })
+  })
+})
+
+describe('toothType', () => {
+  it.each([
+    [11, 'incisor'], [22, 'incisor'], [33, 'canine'], [14, 'premolar'], [45, 'premolar'],
+    [16, 'molar'], [38, 'molar'], [51, 'incisor'], [53, 'canine'], [54, 'molar'], [85, 'molar']
+  ])('dente %i é %s', (tooth, type) => {
+    expect(toothType(tooth)).toBe(type)
+  })
+})
+
+describe('facePolygon', () => {
+  it('as quatro faces laterais e a central formam a caixa (pontos conhecidos)', () => {
+    expect(facePolygon('top', 40, 40)).toBe('0,0 40,0 28,12 12,12')
+    expect(facePolygon('bottom', 40, 40)).toBe('12,28 28,28 40,40 0,40')
+    expect(facePolygon('left', 40, 40)).toBe('0,0 12,12 12,28 0,40')
+    expect(facePolygon('right', 40, 40)).toBe('40,0 40,40 28,28 28,12')
+    expect(facePolygon('center', 40, 40)).toBe('12,12 28,12 28,28 12,28')
+  })
+
+  it('usa largura e altura próprias do tipo', () => {
+    const { w, h } = TOOTH_SHAPES.molar
+    expect(facePolygon('top', w, h)).toBe('0,0 38,0 26.6,10.8 11.4,10.8')
+  })
+})
+
+describe('archFacePosition', () => {
+  it('oclusal no centro, vestibular para fora e lingual para dentro, em qualquer dente', () => {
+    for (const tooth of [16, 21, 36, 41, 55, 75]) {
+      expect(archFacePosition(tooth, 'occlusal')).toBe('center')
+      expect(archFacePosition(tooth, 'buccal')).toBe('top')
+      expect(archFacePosition(tooth, 'lingual')).toBe('bottom')
+    }
+  })
+
+  it.each([
+    // [dente, lado da face mesial]
+    [11, 'right'], [21, 'left'], [31, 'right'], [41, 'left'],
+    [51, 'right'], [61, 'left'], [71, 'right'], [81, 'left']
+  ] as const)('dente %i: mesial à %s e distal do lado oposto', (tooth, side) => {
+    expect(archFacePosition(tooth, 'mesial')).toBe(side)
+    expect(archFacePosition(tooth, 'distal')).toBe(side === 'right' ? 'left' : 'right')
+  })
+})
+
+describe('surfaceSummary', () => {
+  it('face sem marcação', () => {
+    expect(surfaceSummary([], 36, 'mesial')).toBe('sem marcação')
+  })
+
+  it('lista a planejada primeiro, com situação', () => {
+    const marks = [mark(36, 'restoration', 'mesial'), mark(36, 'cavity', 'mesial', 'planned'), mark(36, 'cavity', 'distal')]
+    expect(surfaceSummary(marks, 36, 'mesial')).toBe('Cárie (Planejado); Restauração (Existente)')
+  })
+})
+
+describe('VIEW_LABELS', () => {
+  it('nomes das vistas', () => {
+    expect(VIEW_LABELS).toEqual({ arch: 'Arcada', compact: 'Compacta' })
+  })
+})
+
+describe('archSlots', () => {
+  const [upper, lower] = archRows('permanent') as [ReturnType<typeof archRows>[0], ReturnType<typeof archRows>[0]]
+  const mid = ARCH_BOX.width / 2
+
+  it('um slot por dente, na ordem FDI da arcada', () => {
+    expect(archSlots(upper).map(s => s.tooth)).toEqual(upper.teeth)
+    expect(archSlots(lower).map(s => s.tooth)).toEqual(lower.teeth)
+  })
+
+  it('a ferradura é simétrica em relação à linha média', () => {
+    for (const row of [upper, lower]) {
+      const slots = archSlots(row)
+      slots.forEach((s, i) => {
+        const mirror = slots[slots.length - 1 - i]!
+        expect(s.x + mirror.x).toBeCloseTo(2 * mid, 0)
+        expect(s.y).toBeCloseTo(mirror.y, 0)
+        expect(s.rotation + mirror.rotation).toBeCloseTo(0, 0)
+      })
+    }
+  })
+
+  it('18 fica na esquerda, 28 na direita; incisivos na frente e molares nas pontas', () => {
+    const slots = archSlots(upper)
+    const by = (tooth: number) => slots.find(s => s.tooth === tooth)!
+    expect(by(18).x).toBeLessThan(mid)
+    expect(by(28).x).toBeGreaterThan(mid)
+    // arcada superior: linha média no alto (y menor) e molares embaixo
+    expect(by(11).y).toBeLessThan(by(16).y)
+    expect(by(11).y).toBeLessThan(by(18).y)
+    expect(by(11).rotation).toBeCloseTo(-by(21).rotation, 0)
+    expect(Math.abs(by(11).rotation)).toBeLessThan(15)
+    expect(Math.abs(by(18).rotation)).toBeGreaterThan(60)
+  })
+
+  it('arcada inferior é espelhada: linha média embaixo, dente virado de cabeça para baixo', () => {
+    const slots = archSlots(lower)
+    const by = (tooth: number) => slots.find(s => s.tooth === tooth)!
+    expect(by(41).y).toBeGreaterThan(by(46).y)
+    expect(Math.abs(by(41).rotation)).toBeGreaterThan(165)
+    expect(by(48).x).toBeLessThan(mid)
+    expect(by(38).x).toBeGreaterThan(mid)
+  })
+
+  it('o giro mantém a vestibular para fora: o dente da esquerda gira para a esquerda', () => {
+    const slots = archSlots(upper)
+    expect(slots.find(s => s.tooth === 17)!.rotation).toBeLessThan(0)
+    expect(slots.find(s => s.tooth === 27)!.rotation).toBeGreaterThan(0)
+  })
+
+  it('dentes vizinhos não se sobrepõem', () => {
+    for (const row of [upper, lower, ...archRows('deciduous')]) {
+      const slots = archSlots(row)
+      for (let i = 1; i < slots.length; i++) {
+        const a = slots[i - 1]!
+        const b = slots[i]!
+        const need = ((TOOTH_SHAPES[a.type].w * a.scale + TOOTH_SHAPES[b.type].w * b.scale) / 2) * 0.8
+        expect(Math.hypot(a.x - b.x, a.y - b.y)).toBeGreaterThanOrEqual(need)
+      }
+    }
+  })
+
+  it('tudo cabe na área de desenho, inclusive os números', () => {
+    for (const row of archRows('mixed')) {
+      for (const s of archSlots(row, row.key.endsWith('deciduous'))) {
+        for (const [x, y] of [[s.x, s.y], [s.labelX, s.labelY]] as const) {
+          expect(x).toBeGreaterThan(0)
+          expect(x).toBeLessThan(ARCH_BOX.width)
+          expect(y).toBeGreaterThan(0)
+          expect(y).toBeLessThan(ARCH_BOX.height)
+        }
+      }
+    }
+  })
+
+  it('o número fica por fora da curva (permanente) e por dentro (decíduo aninhado)', () => {
+    const [up] = archRows('permanent')
+    const incisor = archSlots(up!).find(s => s.tooth === 11)!
+    expect(incisor.labelY).toBeLessThan(incisor.y)
+    const [, , dec] = archRows('mixed')
+    const nested = archSlots(dec!, true).find(s => s.tooth === 81)!
+    // inferior: linha média embaixo; "dentro" é para cima
+    expect(nested.labelY).toBeLessThan(nested.y)
+  })
+
+  it('decíduo aninhado é menor e mais fechado que o permanente', () => {
+    const outer = archSlots(upper).find(s => s.tooth === 11)!
+    const [, deciduousUpper] = archRows('mixed')
+    const inner = archSlots(deciduousUpper!, true).find(s => s.tooth === 51)!
+    expect(inner.scale).toBeLessThan(outer.scale)
+    expect(inner.y).toBeGreaterThan(outer.y)
   })
 })

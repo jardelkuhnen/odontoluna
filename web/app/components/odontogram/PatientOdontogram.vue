@@ -1,6 +1,6 @@
 <script setup lang="ts">
 /**
- * Odontograma do paciente: mapa FDI, legenda e painel do dente. Carrega as
+ * Odontograma do paciente: arcada (ou grade compacta) FDI, apresentação, legenda e painel do dente. Carrega as
  * marcações, grava pelas ações do painel (admin e dentista) e recarrega.
  * `appointmentId`, quando vem da consulta, registra a consulta em cada
  * alteração do histórico.
@@ -28,10 +28,16 @@ const { data: loaded, status: loadStatus, error: loadError, refresh } = await us
 const marks = computed<OdontogramMark[]>(() => loaded.value ?? [])
 
 const dentition = ref<Dentition>(defaultDentition(marks.value))
+// A arcada é a vista padrão; a grade é a "Compacta", mais rápida para marcar.
+const view = ref<OdontogramView>('arch')
+const presenting = ref(false)
 const selected = ref<number | null>(null)
+const selectedSurface = ref<OdontogramSurface | null>(null)
 const events = ref<OdontogramEvent[]>([])
 const isBusy = ref(false)
 
+const VIEW_OPTIONS = (Object.keys(VIEW_LABELS) as OdontogramView[])
+  .map(value => ({ value, label: VIEW_LABELS[value] }))
 const DENTITION_OPTIONS = (Object.keys(DENTITION_LABELS) as Dentition[])
   .map(value => ({ value, label: DENTITION_LABELS[value] }))
 
@@ -46,9 +52,11 @@ async function loadHistory() {
   }
 }
 
-function select(tooth: number) {
+/** `surface` vem da arcada (toque numa face); a grade compacta seleciona só o dente. */
+function select(tooth: number, surface: OdontogramSurface | null = null) {
+  if (selected.value !== tooth) events.value = []
   selected.value = tooth
-  events.value = []
+  selectedSurface.value = surface
   loadHistory()
 }
 
@@ -100,11 +108,28 @@ function remove(mark: OdontogramMark) {
       title="Odontograma"
     >
       <template #actions>
-        <SegmentedControl
-          v-model="dentition"
-          :options="DENTITION_OPTIONS"
-          size="sm"
-        />
+        <div class="flex flex-wrap items-center justify-end gap-2">
+          <SegmentedControl
+            v-model="view"
+            :options="VIEW_OPTIONS"
+            size="sm"
+          />
+          <SegmentedControl
+            v-model="dentition"
+            :options="DENTITION_OPTIONS"
+            size="sm"
+          />
+          <UButton
+            variant="soft"
+            color="neutral"
+            size="sm"
+            icon="i-lucide-maximize"
+            data-testid="open-presentation"
+            @click="presenting = true"
+          >
+            Apresentar
+          </UButton>
+        </div>
       </template>
 
       <USkeleton
@@ -121,11 +146,20 @@ function remove(mark: OdontogramMark) {
         v-else
         class="space-y-4"
       >
-        <OdontogramChart
+        <OdontogramArch
+          v-if="view === 'arch'"
           :dentition="dentition"
           :marks="marks"
           :selected-tooth="selected"
+          :selected-surface="selectedSurface"
           @select="select"
+        />
+        <OdontogramChart
+          v-else
+          :dentition="dentition"
+          :marks="marks"
+          :selected-tooth="selected"
+          @select="select($event)"
         />
         <p
           v-if="selected === null"
@@ -144,10 +178,18 @@ function remove(mark: OdontogramMark) {
         :events="events"
         :can-edit="canEdit"
         :busy="isBusy"
+        :focus-surface="selectedSurface"
         @set="set"
         @remove="remove"
         @close="selected = null"
       />
     </UCard>
+
+    <OdontogramPresentation
+      v-if="presenting"
+      :dentition="dentition"
+      :marks="marks"
+      @close="presenting = false"
+    />
   </div>
 </template>

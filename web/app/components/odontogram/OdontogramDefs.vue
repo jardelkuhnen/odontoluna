@@ -1,7 +1,7 @@
 <script setup lang="ts">
 /**
  * Padrões SVG das marcações de face (cárie listrada, selante pontilhado) nas
- * duas situações. Renderizar uma vez por tela: `OdontogramGlyph` e o mapa
+ * duas situações, e o recorte de cada tipo de dente da arcada (`odo-clip-<tipo>`). Renderizar uma vez por tela: `OdontogramGlyph` e o mapa
  * referenciam pelo id (`odo-<tipo>-<situação>`).
  */
 </script>
@@ -55,6 +55,13 @@
           :fill="statusColor(status)"
         />
       </pattern>
+      <clipPath
+        v-for="(shape, type) in TOOTH_SHAPES"
+        :id="`odo-clip-${type}`"
+        :key="`clip-${type}`"
+      >
+        <path :d="shape.outline" />
+      </clipPath>
     </defs>
   </svg>
 </template>
