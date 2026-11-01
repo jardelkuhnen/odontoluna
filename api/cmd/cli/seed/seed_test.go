@@ -55,6 +55,17 @@ func TestDemoIdempotentAndLogin(t *testing.T) {
 	assert.Equal(t, 11, hourCount)
 	assert.Equal(t, 2, roomCount)
 
+	// Odontograma: um paciente com marcações (restaurações, uma cárie
+	// planejada e aparelho), cada uma com seu evento; rodar de novo não duplica.
+	var marks, events, plannedCavities, brackets int
+	require.NoError(t, pool.QueryRow(ctx, `select count(*), count(*) filter (where kind = 'cavity' and status = 'planned'),
+		count(*) filter (where kind = 'bracket') from odontogram_marks where clinic_id = $1`, first).Scan(&marks, &plannedCavities, &brackets))
+	require.NoError(t, pool.QueryRow(ctx, "select count(*) from odontogram_events where clinic_id = $1", first).Scan(&events))
+	assert.Equal(t, 19, marks)
+	assert.Equal(t, 1, plannedCavities)
+	assert.Equal(t, 12, brackets)
+	assert.Equal(t, marks, events)
+
 	// Orçamentos: todos os estados, totais coerentes com os itens.
 	var quoteCount, quoteStatuses, badTotals, itemless int
 	require.NoError(t, pool.QueryRow(ctx, "select count(*), count(distinct status) from quotes where clinic_id = $1", first).Scan(&quoteCount, &quoteStatuses))

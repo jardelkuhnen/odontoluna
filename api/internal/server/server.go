@@ -15,6 +15,7 @@ import (
 	"github.com/jardelkuhnen/odontoluna/api/internal/db"
 	"github.com/jardelkuhnen/odontoluna/api/internal/documents"
 	"github.com/jardelkuhnen/odontoluna/api/internal/inventory"
+	"github.com/jardelkuhnen/odontoluna/api/internal/odontogram"
 	"github.com/jardelkuhnen/odontoluna/api/internal/patients"
 	"github.com/jardelkuhnen/odontoluna/api/internal/payments"
 	"github.com/jardelkuhnen/odontoluna/api/internal/platform/auth"
@@ -50,6 +51,7 @@ func New(cfg config.Config, logger *slog.Logger, pool *pgxpool.Pool, sender mail
 	appointmentsSvc := appointments.NewService(pool, appointments.NewRepository(q), patientsSvc, roomsSvc, usersSvc, proceduresSvc, inventorySvc)
 	documentsSvc := documents.NewService(pool, documents.NewRepository(q), patientsSvc, storage.NewS3(cfg.Storage()))
 	visitNotesSvc := visitnotes.NewService(visitnotes.NewRepository(q), appointmentsSvc, patientsSvc)
+	odontogramSvc := odontogram.NewService(pool, odontogram.NewRepository(q), patientsSvc, appointmentsSvc)
 	quotesSvc := quotes.NewService(pool, quotes.NewRepository(q), patientsSvc, proceduresSvc, usersSvc)
 	chargesSvc := visitcharges.NewService(pool, visitcharges.NewRepository(q), patientsSvc)
 	plansSvc := treatmentplans.NewService(pool, treatmentplans.NewRepository(q), patientsSvc, proceduresSvc, usersSvc, quotesSvc, appointmentsSvc, chargesSvc)
@@ -76,6 +78,7 @@ func New(cfg config.Config, logger *slog.Logger, pool *pgxpool.Pool, sender mail
 		appointments: appointments.NewHandler(appointmentsSvc),
 		visitNotes:   visitnotes.NewHandler(visitNotesSvc),
 		documents:    documents.NewHandler(documentsSvc),
+		odontogram:   odontogram.NewHandler(odontogramSvc),
 		quotes:       quotes.NewHandler(quotesSvc),
 		payments:     payments.NewHandler(paymentsSvc),
 		charges:      visitcharges.NewHandler(chargesSvc),
