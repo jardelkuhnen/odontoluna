@@ -59,6 +59,7 @@ type AppointmentProcedure struct {
 	Quantity      pgtype.Numeric
 	CreatedBy     uuid.UUID
 	CreatedAt     time.Time
+	QuoteItemID   *uuid.UUID
 }
 
 type Clinic struct {

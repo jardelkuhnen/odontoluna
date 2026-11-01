@@ -61,3 +61,25 @@ func ToResponses(cs []Charge) []Response {
 	}
 	return out
 }
+
+// PreviewResponse é uma linha da prévia da cobrança, mostrada ao concluir.
+type PreviewResponse struct {
+	ProcedureID   uuid.UUID  `json:"procedure_id"`
+	ProcedureName string     `json:"procedure_name"`
+	Quantity      float64    `json:"quantity"`
+	Covered       Covered    `json:"covered"`
+	QuoteID       *uuid.UUID `json:"quote_id"`
+	QuoteNumber   *int32     `json:"quote_number"`
+	AmountCents   int64      `json:"amount_cents"`
+}
+
+func toPreviewResponses(items []PreviewItem) []PreviewResponse {
+	out := make([]PreviewResponse, len(items))
+	for i, it := range items {
+		out[i] = PreviewResponse{
+			ProcedureID: it.ProcedureID, ProcedureName: it.ProcedureName, Quantity: it.Quantity, Covered: it.Covered,
+			QuoteID: it.QuoteID, QuoteNumber: it.QuoteNumber, AmountCents: int64(it.AmountCents),
+		}
+	}
+	return out
+}

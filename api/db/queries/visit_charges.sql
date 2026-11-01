@@ -39,21 +39,75 @@ order by created_at, id
 for update;
 
 -- name: ListChargeableProcedures :many
--- Procedimentos registrados na consulta que geram cobrança pelo preço do
--- catálogo. Ficam de fora os das sessões de plano (plan_item_id: o fixo está
--- no orçamento aceito do plano e a manutenção tem a cobrança da sessão) e os
--- que o paciente já tem num item de orçamento aceito.
+-- Linhas da consulta que geram cobrança pelo preço do catálogo: as que não
+-- são de sessão de plano (plan_item_id: coberta pelo orçamento do plano; a
+-- manutenção tem a cobrança da sessão) nem cobertas por item de orçamento
+-- avulso (quote_item_id, gravado por CoverProcedures).
 select p.id as procedure_id, p.price_cents, ap.quantity::float8 as quantity
 from appointment_procedures ap
 join procedures p on p.id = ap.procedure_id and p.clinic_id = ap.clinic_id
 where ap.clinic_id = @clinic_id and ap.appointment_id = @appointment_id
-  and ap.plan_item_id is null and p.price_cents > 0
-  and not exists (
-    select 1 from quote_items qi
-    join quotes q on q.id = qi.quote_id and q.clinic_id = qi.clinic_id
-    where qi.clinic_id = ap.clinic_id and qi.procedure_id = ap.procedure_id
-      and q.patient_id = @patient_id and q.status = 'accepted'
-  )
+  and ap.plan_item_id is null and ap.quote_item_id is null and p.price_cents > 0
+order by ap.created_at, ap.id;
+
+-- name: LockPatientQuotes :many
+-- Trava os orçamentos avulsos aceitos do paciente até o fim da transação:
+-- duas consultas concluídas ao mesmo tempo não consomem o mesmo saldo.
+select id from quotes
+where clinic_id = @clinic_id and patient_id = @patient_id and status = 'accepted' and plan_id is null
+order by number
+for update;
+
+-- name: ListQuoteItemBalances :many
+-- Saldo de cada item de orçamento avulso aceito do paciente: a quantidade do
+-- item menos o consumido por consultas concluídas, do orçamento mais antigo
+-- ao mais novo.
+select qi.id as quote_item_id, q.id as quote_id, q.number as quote_number, qi.procedure_id,
+  (qi.quantity - coalesce((
+    select sum(ap.quantity) from appointment_procedures ap
+    join appointments a on a.id = ap.appointment_id and a.clinic_id = ap.clinic_id
+    where ap.clinic_id = qi.clinic_id and ap.quote_item_id = qi.id and a.status = 'completed'
+  ), 0))::float8 as remaining
+from quote_items qi
+join quotes q on q.id = qi.quote_id and q.clinic_id = qi.clinic_id
+where qi.clinic_id = @clinic_id and q.patient_id = @patient_id and q.status = 'accepted' and q.plan_id is null
+order by q.number, qi.position;
+
+-- name: ListUncoveredProcedureLines :many
+-- Linhas lançadas à mão e ainda sem vínculo com orçamento.
+select id, procedure_id, quantity::float8 as quantity, created_by from appointment_procedures
+where clinic_id = @clinic_id and appointment_id = @appointment_id and plan_item_id is null and quote_item_id is null
+order by created_at, id;
+
+-- name: SetProcedureLineCoverage :exec
+-- Fixa a linha na quantidade coberta pelo item de orçamento.
+update appointment_procedures set quantity = @quantity::float8, quote_item_id = @quote_item_id
+where id = @id and clinic_id = @clinic_id;
+
+-- name: InsertProcedureLinePiece :exec
+-- Pedaço de uma linha dividida, coberto por um item de orçamento ou, sem
+-- ele, a cobrar.
+insert into appointment_procedures (clinic_id, appointment_id, procedure_id, quote_item_id, quantity, created_by)
+values (@clinic_id, @appointment_id, @procedure_id, sqlc.narg(quote_item_id), @quantity::float8, @created_by);
+
+-- name: ClearProcedureCoverage :exec
+-- Reabrir a consulta devolve o saldo dos itens de orçamento.
+update appointment_procedures set quote_item_id = null
+where clinic_id = @clinic_id and appointment_id = @appointment_id and quote_item_id is not null;
+
+-- name: GetAppointmentPatient :one
+select patient_id from appointments where id = @id and clinic_id = @clinic_id;
+
+-- name: ListProcedureLinesForPreview :many
+-- O que foi feito na consulta, com o que cobre cada linha: item de plano,
+-- orçamento avulso (número) ou nada, e o preço do catálogo.
+select ap.id, ap.procedure_id, pr.name as procedure_name, pr.price_cents, ap.quantity::float8 as quantity,
+  ap.plan_item_id, q.id as quote_id, q.number as quote_number
+from appointment_procedures ap
+join procedures pr on pr.id = ap.procedure_id and pr.clinic_id = ap.clinic_id
+left join quote_items qi on qi.id = ap.quote_item_id and qi.clinic_id = ap.clinic_id
+left join quotes q on q.id = qi.quote_id and q.clinic_id = qi.clinic_id
+where ap.clinic_id = @clinic_id and ap.appointment_id = @appointment_id
 order by ap.created_at, ap.id;
 
 -- name: VisitChargeLedger :one

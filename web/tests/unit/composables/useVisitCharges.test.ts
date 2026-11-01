@@ -1,8 +1,9 @@
 import { describe, expect, it } from 'vitest'
 import {
-  activeCharges, chargeNetCents, chargeTitle, discountFormErrors, formToDiscountInput, isReceivable, totalReceivableCents,
+  activeCharges, chargeNetCents, chargeTitle, discountFormErrors, formToDiscountInput, isReceivable, previewLabel, totalReceivableCents,
   VISIT_CHARGE_STATUS_LABEL, VISIT_CHARGE_STATUS_ROLE
 } from '~/composables/useVisitCharges'
+import { formatMoney } from '~/utils/format'
 import type { VisitCharge } from '~/types/api'
 
 function charge(patch: Partial<VisitCharge> = {}): VisitCharge {
@@ -88,5 +89,17 @@ describe('chargeTitle', () => {
   })
   it('consulta avulsa mostra só o procedimento', () => {
     expect(chargeTitle(charge({ kind: 'procedure', plan_id: null, item_id: null, procedure_name: 'Limpeza' }))).toBe('Limpeza')
+  })
+})
+
+describe('previewLabel', () => {
+  const base = { covered: '' as const, quote_number: null, amount_cents: 0 }
+  it.each([
+    [{ ...base, covered: 'plan' as const }, 'Coberto pelo plano'],
+    [{ ...base, covered: 'quote' as const, quote_number: 12 }, 'Coberto pelo orçamento #12'],
+    [{ ...base, amount_cents: 15000 }, `A cobrar ${formatMoney(15000)}`],
+    [base, 'Sem cobrança']
+  ])('%o → %s', (item, want) => {
+    expect(previewLabel(item)).toBe(want)
   })
 })

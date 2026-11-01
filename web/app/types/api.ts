@@ -514,6 +514,17 @@ export interface VisitCharge {
   created_at: string
 }
 
+/** Linha de GET /visit-charges/preview: o que concluir a consulta cobraria. `covered` vazio = a cobrar. */
+export interface VisitChargePreviewItem {
+  procedure_id: string
+  procedure_name: string
+  quantity: number
+  covered: 'plan' | 'quote' | ''
+  quote_id: string | null
+  quote_number: number | null
+  amount_cents: number
+}
+
 /** Corpo de POST /visit-charges/{id}/discount. */
 export interface VisitChargeDiscountInput {
   discount_cents: number

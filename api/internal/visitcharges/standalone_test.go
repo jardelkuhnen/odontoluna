@@ -3,9 +3,11 @@
 package visitcharges_test
 
 import (
+	"context"
 	"fmt"
 	"net/http"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -42,6 +44,43 @@ func (c clinic) quoteWith(procedure string, accept bool) {
 	if accept {
 		c.api.must("POST", "/api/v1/quotes/"+id+"/accept", "", http.StatusOK)
 	}
+}
+
+// quoteQty cria e aceita um orçamento do paciente com quantity unidades do procedimento.
+func (c clinic) quoteQty(procedure string, quantity int) (number int) {
+	c.api.t.Helper()
+	q := decode[struct {
+		ID     string `json:"id"`
+		Number int    `json:"number"`
+	}](c.api.t, c.api.must("POST", "/api/v1/quotes", fmt.Sprintf(
+		`{"patient_id":%q,"dentist_id":%q,"items":[{"procedure_id":%q,"quantity":%d,"discount_cents":0}]}`,
+		c.patient, c.Dentist.ID, procedure, quantity), http.StatusCreated))
+	c.api.must("POST", "/api/v1/quotes/"+q.ID+"/present", "", http.StatusOK)
+	c.api.must("POST", "/api/v1/quotes/"+q.ID+"/accept", "", http.StatusOK)
+	return q.Number
+}
+
+type previewLine struct {
+	ProcedureName string  `json:"procedure_name"`
+	Quantity      float64 `json:"quantity"`
+	Covered       string  `json:"covered"`
+	QuoteNumber   *int    `json:"quote_number"`
+	AmountCents   int64   `json:"amount_cents"`
+}
+
+func (c clinic) preview(appt string) []previewLine {
+	c.api.t.Helper()
+	return decode[[]previewLine](c.api.t, c.api.must("GET", "/api/v1/visit-charges/preview?appointment_id="+appt, "", http.StatusOK))
+}
+
+// chargedFor soma o valor das cobranças ativas de procedimento da consulta.
+func (c clinic) chargedFor(appt string) (total int64) {
+	for _, ch := range c.standalone() {
+		if ch.AppointmentID == appt && ch.Status != "cancelled" {
+			total += ch.AmountCents
+		}
+	}
+	return total
 }
 
 func (c clinic) standalone() []charge {
@@ -221,4 +260,174 @@ func TestStandaloneChargeTenantIsolation(t *testing.T) {
 	assert.Equal(t, http.StatusNotFound, b.api.do("POST", "/api/v1/visit-charges/"+ch.ID+"/discount", `{"discount_cents":100,"reason":"x"}`).Code)
 	assert.Equal(t, http.StatusNotFound, b.pay(ch.ID, 100, "pix").Code)
 	assert.Equal(t, ch, a.get(ch.ID))
+}
+
+func TestQuoteBalanceCoversOnlyTheFirstVisit(t *testing.T) {
+	t.Parallel()
+	c := newFixture(t).A
+	limpeza := c.procedure("Limpeza", 15000)
+	number := c.quoteQty(limpeza, 1)
+
+	first := c.appointment(c.patient, "in_treatment")
+	c.record(first, limpeza, 1)
+	c.complete(first)
+	assert.Zero(t, c.chargedFor(first), "o orçamento aceito cobre a primeira limpeza")
+
+	second := c.appointment(c.patient, "in_treatment")
+	c.record(second, limpeza, 1)
+	// A prévia do modal de conclusão já mostra que não há mais saldo.
+	got := c.preview(second)
+	require.Len(t, got, 1)
+	assert.Empty(t, got[0].Covered)
+	assert.EqualValues(t, 15000, got[0].AmountCents)
+	c.complete(second)
+	assert.EqualValues(t, 15000, c.chargedFor(second), "sem saldo, a segunda limpeza cobra")
+
+	// A consulta já concluída continua mostrando a cobertura do orçamento.
+	done := c.preview(first)
+	require.Len(t, done, 1)
+	assert.Equal(t, "quote", done[0].Covered)
+	require.NotNil(t, done[0].QuoteNumber)
+	assert.Equal(t, number, *done[0].QuoteNumber)
+	assert.Zero(t, done[0].AmountCents)
+}
+
+func TestQuoteBalanceExcessIsCharged(t *testing.T) {
+	t.Parallel()
+	c := newFixture(t).A
+	limpeza := c.procedure("Limpeza", 15000)
+	number := c.quoteQty(limpeza, 2)
+
+	appt := c.appointment(c.patient, "in_treatment")
+	c.record(appt, limpeza, 3)
+	got := c.preview(appt)
+	require.Len(t, got, 2)
+	assert.Equal(t, "quote", got[0].Covered)
+	assert.Equal(t, number, *got[0].QuoteNumber)
+	assert.EqualValues(t, 2, got[0].Quantity)
+	assert.Empty(t, got[1].Covered)
+	assert.EqualValues(t, 1, got[1].Quantity)
+	assert.EqualValues(t, 15000, got[1].AmountCents)
+
+	c.complete(appt)
+	assert.EqualValues(t, 15000, c.chargedFor(appt), "só a terceira unidade cobra")
+	// A mesma consulta, depois de concluída, mostra o mesmo resultado.
+	assert.Equal(t, got, c.preview(appt))
+}
+
+func TestQuoteBalanceConsumesOldestQuoteFirst(t *testing.T) {
+	t.Parallel()
+	c := newFixture(t).A
+	limpeza := c.procedure("Limpeza", 15000)
+	older := c.quoteQty(limpeza, 1)
+	newer := c.quoteQty(limpeza, 1)
+
+	appt := c.appointment(c.patient, "in_treatment")
+	c.record(appt, limpeza, 2)
+	got := c.preview(appt)
+	require.Len(t, got, 2)
+	assert.Equal(t, older, *got[0].QuoteNumber)
+	assert.Equal(t, newer, *got[1].QuoteNumber)
+	c.complete(appt)
+	assert.Zero(t, c.chargedFor(appt))
+	// Os dois saldos acabaram: a próxima consulta cobra.
+	next := c.appointment(c.patient, "in_treatment")
+	c.record(next, limpeza, 1)
+	c.complete(next)
+	assert.EqualValues(t, 15000, c.chargedFor(next))
+}
+
+func TestReopenReturnsQuoteBalance(t *testing.T) {
+	t.Parallel()
+	c := newFixture(t).A
+	limpeza := c.procedure("Limpeza", 15000)
+	c.quoteQty(limpeza, 1)
+
+	first := c.appointment(c.patient, "in_treatment")
+	c.record(first, limpeza, 1)
+	c.complete(first)
+	require.Zero(t, c.chargedFor(first))
+
+	// Reaberta, a primeira devolve o saldo: a segunda passa a ser a coberta.
+	c.api.must("POST", "/api/v1/appointments/"+first+"/reopen", "", http.StatusOK)
+	second := c.appointment(c.patient, "in_treatment")
+	c.record(second, limpeza, 1)
+	c.complete(second)
+	assert.Zero(t, c.chargedFor(second), "o saldo voltou com a reabertura")
+
+	// Concluída de novo, a primeira já não tem saldo e cobra.
+	c.complete(first)
+	assert.EqualValues(t, 15000, c.chargedFor(first))
+}
+
+// A conclusão trava os orçamentos do paciente: enquanto outra transação os
+// segura, ela espera, e só depois lê o saldo. Sem o lock, duas conclusões
+// simultâneas consumiriam o mesmo saldo.
+func TestCompletionWaitsForQuoteLockAndSeesFreshBalance(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t)
+	c := f.A
+	limpeza := c.procedure("Limpeza", 15000)
+	c.quoteQty(limpeza, 1)
+	first := c.appointment(c.patient, "in_treatment")
+	c.record(first, limpeza, 1)
+	second := c.appointment(c.patient, "in_treatment")
+	c.record(second, limpeza, 1)
+
+	ctx := context.Background()
+	tx, err := f.env.Pool.Begin(ctx)
+	require.NoError(t, err)
+	defer func() { _ = tx.Rollback(ctx) }()
+	_, err = tx.Exec(ctx, "select id from quotes where clinic_id = $1 and patient_id = $2 for update", c.Clinic.ID, c.patient)
+	require.NoError(t, err)
+
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		c.api.must("POST", "/api/v1/appointments/"+first+"/status", `{"status":"completed"}`, http.StatusOK)
+	}()
+	select {
+	case <-done:
+		t.Fatal("a conclusão não esperou o lock dos orçamentos do paciente")
+	case <-time.After(700 * time.Millisecond):
+	}
+	require.NoError(t, tx.Commit(ctx))
+	<-done
+
+	c.complete(second)
+	assert.Zero(t, c.chargedFor(first), "a primeira a concluir fica com o saldo")
+	assert.EqualValues(t, 15000, c.chargedFor(second))
+}
+
+func TestQuoteBalanceTenantIsolation(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t)
+	a, b := f.A, f.B
+	limpezaA := a.procedure("Limpeza", 15000)
+	a.quoteQty(limpezaA, 5)
+	apptA := a.appointment(a.patient, "in_treatment")
+	a.record(apptA, limpezaA, 1)
+
+	// A clínica B não vê a prévia da consulta da A e o orçamento da A não cobre nada dela.
+	assert.Equal(t, http.StatusNotFound, b.api.do("GET", "/api/v1/visit-charges/preview?appointment_id="+apptA, "").Code)
+	limpezaB := b.procedure("Limpeza", 15000)
+	apptB := b.appointment(b.patient, "in_treatment")
+	b.record(apptB, limpezaB, 1)
+	got := b.preview(apptB)
+	require.Len(t, got, 1)
+	assert.Empty(t, got[0].Covered)
+	b.complete(apptB)
+	assert.EqualValues(t, 15000, b.chargedFor(apptB))
+	assert.Equal(t, http.StatusUnprocessableEntity, a.api.do("GET", "/api/v1/visit-charges/preview?appointment_id=x", "").Code)
+}
+
+func TestPreviewShowsPlanCoverage(t *testing.T) {
+	t.Parallel()
+	c := newFixture(t).A
+	appt := c.appointment(c.patient, "in_treatment")
+	c.mustRegister(appt)
+	got := c.preview(appt)
+	require.Len(t, got, 1)
+	assert.Equal(t, "plan", got[0].Covered)
+	assert.Zero(t, got[0].AmountCents)
 }

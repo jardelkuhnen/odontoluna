@@ -75,13 +75,17 @@ func (s *Service) AppointmentStatusChanged(ctx context.Context, q *db.Queries, c
 }
 
 // ChargeAppointment gera, na transação de q, a cobrança de cada procedimento
-// da consulta pelo preço do catálogo de hoje (ver ListChargeableProcedures
-// para o que fica de fora). Consulta que já tem cobrança ativa não gera
+// da consulta pelo preço do catálogo de hoje. Antes, os procedimentos que o
+// paciente tem em orçamento avulso aceito consomem o saldo dele e só cobram
+// o que passar (ver CoverProcedures); os de item de plano não cobram. Consulta que já tem cobrança ativa não gera
 // outra, então chamar de novo não duplica nada.
 func (s *Service) ChargeAppointment(ctx context.Context, q *db.Queries, clinicID, patientID, appointmentID uuid.UUID, now time.Time) error {
 	repo := NewRepository(q)
 	exists, err := repo.ProcedureChargeExists(ctx, clinicID, appointmentID)
 	if err != nil || exists {
+		return err
+	}
+	if err := repo.CoverProcedures(ctx, clinicID, patientID, appointmentID); err != nil {
 		return err
 	}
 	lines, err := repo.Chargeable(ctx, clinicID, patientID, appointmentID)
@@ -99,8 +103,14 @@ func (s *Service) ChargeAppointment(ctx context.Context, q *db.Queries, clinicID
 	return nil
 }
 
+// Preview devolve, linha a linha, o que concluir a consulta cobraria ou por
+// que não cobraria (coberto pelo plano ou pelo orçamento #N).
+func (s *Service) Preview(ctx context.Context, clinicID, appointmentID uuid.UUID) ([]PreviewItem, error) {
+	return s.repo.Preview(ctx, clinicID, appointmentID)
+}
+
 // cancelByAppointment cancela as cobranças ativas de procedimento avulso da
-// consulta. Se alguma já tem valor recebido, é ErrChargePaid (409) e nada é
+// consulta e desfaz os vínculos com orçamento, devolvendo o saldo. Se alguma já tem valor recebido, é ErrChargePaid (409) e nada é
 // cancelado: o pagamento precisa ser estornado antes.
 func (s *Service) cancelByAppointment(ctx context.Context, q *db.Queries, clinicID, appointmentID uuid.UUID, reason string) error {
 	repo := NewRepository(q)
@@ -118,7 +128,7 @@ func (s *Service) cancelByAppointment(ctx context.Context, q *db.Queries, clinic
 			return err
 		}
 	}
-	return nil
+	return repo.UncoverProcedures(ctx, clinicID, appointmentID)
 }
 
 // CancelBySession cancela, na transação de q, a cobrança ativa da sessão

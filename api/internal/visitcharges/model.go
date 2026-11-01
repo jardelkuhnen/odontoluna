@@ -156,3 +156,37 @@ func cleanReason(s string) (string, error) {
 	}
 	return s, nil
 }
+
+// Covered diz por que uma linha da consulta não gera cobrança.
+type Covered string
+
+const (
+	CoveredByPlan  Covered = "plan"  // sessão de item de plano, coberta pelo orçamento do plano
+	CoveredByQuote Covered = "quote" // saldo de item de orçamento avulso aceito
+)
+
+// PreviewItem é uma linha do que a conclusão da consulta cobraria: coberta
+// (Covered preenchido, valor zero) ou a cobrar pelo preço do catálogo.
+type PreviewItem struct {
+	ProcedureID   uuid.UUID
+	ProcedureName string
+	Quantity      float64
+	Covered       Covered
+	QuoteID       *uuid.UUID
+	QuoteNumber   *int32
+	AmountCents   br.Cents
+}
+
+type previewQuote struct {
+	id     uuid.UUID
+	number int32
+}
+
+// previewCovered devolve it como linha coberta de quantity unidades.
+func previewCovered(it PreviewItem, by Covered, q *previewQuote, quantity float64) PreviewItem {
+	it.Quantity, it.Covered = quantity, by
+	if q != nil {
+		it.QuoteID, it.QuoteNumber = &q.id, &q.number
+	}
+	return it
+}

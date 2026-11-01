@@ -6,7 +6,7 @@
  * substitui. O estoque é só aviso: a consulta conclui mesmo com saldo
  * insuficiente.
  */
-import type { Appointment, Material, NextMaintenanceChoice } from '~/types/api'
+import type { Appointment, Material, NextMaintenanceChoice, VisitChargePreviewItem } from '~/types/api'
 import { ApiError } from '~/composables/useApi'
 
 const props = defineProps<{ open: boolean, appointment: Appointment }>()
@@ -19,11 +19,13 @@ const emit = defineEmits<{
 const appointments = useAppointments()
 const inventory = useInventory()
 const lowStock = useLowStock()
+const visitCharges = useVisitCharges()
 const toast = useToast()
 
 const expected = ref<Awaited<ReturnType<typeof inventory.expectedForAppointment>>>([])
 const rows = ref<UsageDraft[]>([])
 const catalog = ref<Material[]>([])
+const chargePreview = ref<VisitChargePreviewItem[]>([])
 const isLoading = ref(false)
 const isSaving = ref(false)
 const error = ref<string | null>(null)
@@ -45,10 +47,13 @@ async function load() {
   rowErrors.value = {}
   picked.value = ''
   try {
-    const [exp, list] = await Promise.all([
+    const [exp, list, charges] = await Promise.all([
       inventory.expectedForAppointment(props.appointment.id),
-      inventory.list({ page: 1, pageSize: 100 })
+      inventory.list({ page: 1, pageSize: 100 }),
+      // A prévia é informativa: se falhar, a conclusão segue sem ela.
+      visitCharges.preview(props.appointment.id).catch(() => [] as VisitChargePreviewItem[])
     ])
+    chargePreview.value = charges
     expected.value = exp
     rows.value = exp.map(usageToDraft)
     catalog.value = list.data
@@ -205,6 +210,32 @@ async function complete() {
               @update:model-value="add"
             />
           </template>
+        </div>
+
+        <div
+          v-if="chargePreview.length"
+          class="mt-4 space-y-2"
+          data-testid="complete-charges"
+        >
+          <p class="text-ui text-default">
+            Cobrança
+          </p>
+          <ul class="divide-y divide-[var(--color-border)]">
+            <li
+              v-for="(c, i) in chargePreview"
+              :key="i"
+              class="py-1.5 flex items-center justify-between gap-3"
+              data-testid="complete-charge"
+            >
+              <span class="text-body text-default min-w-0 truncate">
+                {{ c.procedure_name }} <span class="text-muted tnum">× {{ c.quantity }}</span>
+              </span>
+              <span
+                class="text-caption shrink-0 tnum"
+                :class="c.covered ? 'text-muted' : 'text-default'"
+              >{{ previewLabel(c) }}</span>
+            </li>
+          </ul>
         </div>
 
         <NextMaintenanceBlock
