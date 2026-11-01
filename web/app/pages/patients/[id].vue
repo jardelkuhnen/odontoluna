@@ -193,7 +193,10 @@ function goBack() {
         </div>
 
         <div class="space-y-3 lg:space-y-4 min-w-0">
-          <NextAppointmentCard :patient-id="patient.id" />
+          <NextAppointmentCard
+            :patient="patient"
+            :archived="isArchived"
+          />
           <PatientNotesCard
             v-if="auth.hasRole(...NOTE_ROLES)"
             :patient-id="patient.id"
