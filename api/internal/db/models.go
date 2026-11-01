@@ -125,6 +125,32 @@ type MaterialBalance struct {
 	BelowMin  *bool
 }
 
+type OdontogramEvent struct {
+	ID            uuid.UUID
+	ClinicID      uuid.UUID
+	PatientID     uuid.UUID
+	Tooth         int16
+	Surface       *string
+	Kind          string
+	FromStatus    *string
+	ToStatus      *string
+	AppointmentID *uuid.UUID
+	CreatedBy     uuid.UUID
+	CreatedAt     time.Time
+}
+
+type OdontogramMark struct {
+	ID        uuid.UUID
+	ClinicID  uuid.UUID
+	PatientID uuid.UUID
+	Tooth     int16
+	Surface   *string
+	Kind      string
+	Status    string
+	CreatedAt time.Time
+	UpdatedAt time.Time
+}
+
 type Patient struct {
 	ID         uuid.UUID
 	ClinicID   uuid.UUID

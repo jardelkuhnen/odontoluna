@@ -14,6 +14,20 @@ const auth = useAuth()
 
 const patientId = computed(() => String(route.params.id))
 
+// Aba da ficha na URL (?tab=odontogram), para a consulta abrir direto nela.
+const TAB_OPTIONS = [
+  { value: 'summary', label: 'Resumo', icon: 'i-lucide-layout-dashboard' },
+  { value: 'odontogram', label: 'Odontograma', icon: 'i-lucide-smile' }
+]
+const tab = computed(() => route.query.tab === 'odontogram' ? 'odontogram' : 'summary')
+const odontogramAppointment = computed(() =>
+  typeof route.query.appointment === 'string' ? route.query.appointment : null
+)
+
+function setTab(value: string) {
+  router.replace({ query: value === 'odontogram' ? { ...route.query, tab: 'odontogram' } : {} })
+}
+
 // 404 (inclusive de outra clínica) vira null: a página mostra "não encontrado".
 const { data: patient, status, error } = await useAsyncData(
   () => `patient:${patientId.value}`,
@@ -127,7 +141,22 @@ function goBack() {
         </UButton>
       </div>
 
-      <div class="grid grid-cols-1 lg:grid-cols-3 gap-3 lg:gap-4 items-start">
+      <SegmentedControl
+        :model-value="tab"
+        :options="TAB_OPTIONS"
+        @update:model-value="setTab"
+      />
+
+      <PatientOdontogram
+        v-if="tab === 'odontogram'"
+        :patient-id="patient.id"
+        :appointment-id="odontogramAppointment"
+      />
+
+      <div
+        v-else
+        class="grid grid-cols-1 lg:grid-cols-3 gap-3 lg:gap-4 items-start"
+      >
         <div class="lg:col-span-2 space-y-3 lg:space-y-4 min-w-0">
           <PersonalInfoCard
             :patient="patient"

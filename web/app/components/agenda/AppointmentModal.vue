@@ -398,6 +398,18 @@ async function confirmCancel() {
             :appointment-id="appointment.id"
           />
 
+          <UButton
+            v-if="appointment && canWriteNote"
+            :to="`/patients/${appointment.patient_id}?tab=odontogram&appointment=${appointment.id}`"
+            variant="soft"
+            color="primary"
+            size="sm"
+            icon="i-lucide-smile"
+            data-testid="open-odontogram"
+          >
+            Abrir odontograma
+          </UButton>
+
           <PlanSessionPanel
             v-if="appointment && canRegisterSession"
             :appointment="appointment"
