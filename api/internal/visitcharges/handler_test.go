@@ -26,7 +26,11 @@ import (
 type charge struct {
 	ID             string  `json:"id"`
 	PatientID      string  `json:"patient_id"`
-	PlanID         string  `json:"plan_id"`
+	Kind           string  `json:"kind"`
+	PlanID         *string `json:"plan_id"`
+	ItemID         *string `json:"item_id"`
+	ProcedureID    string  `json:"procedure_id"`
+	ProcedureName  string  `json:"procedure_name"`
 	SessionID      *string `json:"session_id"`
 	AppointmentID  string  `json:"appointment_id"`
 	AmountCents    int64   `json:"amount_cents"`
@@ -242,7 +246,10 @@ func TestChargeIsCreatedWhenAppointmentIsCompleted(t *testing.T) {
 	assert.EqualValues(t, 20000, ch.DueCents)
 	assert.Equal(t, "open", ch.Status)
 	assert.Equal(t, appt, ch.AppointmentID)
-	assert.Equal(t, c.plan, ch.PlanID)
+	require.NotNil(t, ch.PlanID)
+	assert.Equal(t, c.plan, *ch.PlanID)
+	assert.Equal(t, "maintenance", ch.Kind)
+	assert.Equal(t, "Manutenção mensal", ch.ProcedureName)
 	assert.NotNil(t, ch.SessionID)
 	assert.NotEmpty(t, ch.ChargeDate)
 	assert.Equal(t, ch, c.get(ch.ID))

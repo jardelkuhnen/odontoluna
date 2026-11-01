@@ -71,10 +71,54 @@ func (r *Repository) ActiveExists(ctx context.Context, clinicID, sessionID uuid.
 
 func (r *Repository) Insert(ctx context.Context, clinicID uuid.UUID, c NewCharge) error {
 	_, err := r.q.InsertVisitCharge(ctx, db.InsertVisitChargeParams{
-		ClinicID: clinicID, PatientID: c.PatientID, PlanID: c.PlanID, ItemID: c.ItemID, SessionID: &c.SessionID,
-		AppointmentID: c.AppointmentID, AmountCents: int64(c.AmountCents), ChargeDate: c.ChargeDate,
+		ClinicID: clinicID, PatientID: c.PatientID, Kind: string(c.Kind), PlanID: c.PlanID, ItemID: c.ItemID,
+		SessionID: c.SessionID, ProcedureID: c.ProcedureID, AppointmentID: c.AppointmentID,
+		AmountCents: int64(c.AmountCents), ChargeDate: c.ChargeDate,
 	})
 	return err
+}
+
+// ProcedureChargeExists diz se a consulta já tem cobrança ativa de procedimento avulso.
+func (r *Repository) ProcedureChargeExists(ctx context.Context, clinicID, appointmentID uuid.UUID) (bool, error) {
+	return r.q.ActiveProcedureChargeExists(ctx, db.ActiveProcedureChargeExistsParams{ClinicID: clinicID, AppointmentID: appointmentID})
+}
+
+// LockByAppointment trava as cobranças ativas de procedimento avulso da consulta.
+func (r *Repository) LockByAppointment(ctx context.Context, clinicID, appointmentID uuid.UUID) ([]Locked, error) {
+	rows, err := r.q.LockActiveProcedureChargesOfAppointment(ctx, db.LockActiveProcedureChargesOfAppointmentParams{
+		ClinicID: clinicID, AppointmentID: appointmentID,
+	})
+	if err != nil {
+		return nil, err
+	}
+	out := make([]Locked, len(rows))
+	for i, row := range rows {
+		out[i], err = r.ledger(ctx, clinicID, row.ID, Locked{
+			ID: row.ID, Status: Status(row.Status), AmountCents: br.Cents(row.AmountCents), DiscountCents: br.Cents(row.DiscountCents),
+		})
+		if err != nil {
+			return nil, err
+		}
+	}
+	return out, nil
+}
+
+// Chargeable são as linhas da consulta que geram cobrança de procedimento avulso.
+func (r *Repository) Chargeable(ctx context.Context, clinicID, patientID, appointmentID uuid.UUID) ([]NewCharge, error) {
+	rows, err := r.q.ListChargeableProcedures(ctx, db.ListChargeableProceduresParams{
+		ClinicID: clinicID, AppointmentID: appointmentID, PatientID: patientID,
+	})
+	if err != nil {
+		return nil, err
+	}
+	out := make([]NewCharge, len(rows))
+	for i, row := range rows {
+		out[i] = NewCharge{
+			Kind: KindProcedure, PatientID: patientID, AppointmentID: appointmentID, ProcedureID: row.ProcedureID,
+			AmountCents: lineAmount(row.PriceCents, row.Quantity),
+		}
+	}
+	return out, nil
 }
 
 func (r *Repository) SetStatus(ctx context.Context, clinicID, id uuid.UUID, s Status) error {
@@ -135,7 +179,8 @@ func toModel(c db.ListVisitChargesRow) Charge {
 	s := Status(c.Status)
 	amount, discount, paid, refunded := br.Cents(c.AmountCents), br.Cents(c.DiscountCents), br.Cents(c.PaidCents), br.Cents(c.RefundedCents)
 	return Charge{
-		ID: c.ID, ClinicID: c.ClinicID, PatientID: c.PatientID, PatientName: c.PatientName, PlanID: c.PlanID, ItemID: c.ItemID,
+		ID: c.ID, ClinicID: c.ClinicID, PatientID: c.PatientID, PatientName: c.PatientName, Kind: Kind(c.Kind), PlanID: c.PlanID, ItemID: c.ItemID,
+		ProcedureID: c.ProcedureID, ProcedureName: c.ProcedureName,
 		SessionID: c.SessionID, AppointmentID: c.AppointmentID, AmountCents: amount,
 		DiscountCents: discount, DiscountReason: c.DiscountReason, ChargeDate: c.ChargeDate,
 		Status: s, CancelledAt: c.CancelledAt, CancelReason: c.CancelReason,

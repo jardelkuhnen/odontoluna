@@ -66,7 +66,7 @@ const visits = computed(() => activeCharges(data.value?.visit_charges ?? []))
         >
           <div class="min-w-0">
             <p class="text-ui text-default">
-              Manutenção · <span class="tnum">{{ formatDate(v.charge_date) }}</span>
+              {{ chargeTitle(v) }} · <span class="tnum">{{ formatDate(v.charge_date) }}</span>
             </p>
             <p
               v-if="v.discount_cents"

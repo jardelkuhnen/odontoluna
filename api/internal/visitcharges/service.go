@@ -2,10 +2,12 @@ package visitcharges
 
 import (
 	"context"
+	"time"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/jardelkuhnen/odontoluna/api/internal/appointments"
 	"github.com/jardelkuhnen/odontoluna/api/internal/db"
 	"github.com/jardelkuhnen/odontoluna/api/internal/patients"
 	"github.com/jardelkuhnen/odontoluna/api/internal/platform/br"
@@ -50,11 +52,73 @@ func (s *Service) Create(ctx context.Context, q *db.Queries, clinicID uuid.UUID,
 		return nil
 	}
 	repo := NewRepository(q)
-	exists, err := repo.ActiveExists(ctx, clinicID, c.SessionID)
+	if c.SessionID != nil {
+		exists, err := repo.ActiveExists(ctx, clinicID, *c.SessionID)
+		if err != nil || exists {
+			return err
+		}
+	}
+	return repo.Insert(ctx, clinicID, c)
+}
+
+// AppointmentStatusChanged é o appointments.StatusHook das cobranças de
+// procedimento avulso. Ao concluir a consulta, cobra o que foi registrado
+// nela; ao reabri-la, cancela a cobrança ainda não paga (com pagamento, 409).
+func (s *Service) AppointmentStatusChanged(ctx context.Context, q *db.Queries, clinicID uuid.UUID, appt appointments.Appointment, to appointments.Status, _ *appointments.Followup, now time.Time) error {
+	switch {
+	case to == appointments.StatusCompleted:
+		return s.ChargeAppointment(ctx, q, clinicID, appt.PatientID, appt.ID, now)
+	case appt.Status == appointments.StatusCompleted:
+		return s.cancelByAppointment(ctx, q, clinicID, appt.ID, "Consulta reaberta")
+	}
+	return nil
+}
+
+// ChargeAppointment gera, na transação de q, a cobrança de cada procedimento
+// da consulta pelo preço do catálogo de hoje (ver ListChargeableProcedures
+// para o que fica de fora). Consulta que já tem cobrança ativa não gera
+// outra, então chamar de novo não duplica nada.
+func (s *Service) ChargeAppointment(ctx context.Context, q *db.Queries, clinicID, patientID, appointmentID uuid.UUID, now time.Time) error {
+	repo := NewRepository(q)
+	exists, err := repo.ProcedureChargeExists(ctx, clinicID, appointmentID)
 	if err != nil || exists {
 		return err
 	}
-	return repo.Insert(ctx, clinicID, c)
+	lines, err := repo.Chargeable(ctx, clinicID, patientID, appointmentID)
+	if err != nil {
+		return err
+	}
+	y, m, d := now.In(br.SaoPaulo).Date()
+	day := time.Date(y, m, d, 0, 0, 0, 0, time.UTC)
+	for _, c := range lines {
+		c.ChargeDate = day
+		if err := s.Create(ctx, q, clinicID, c); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// cancelByAppointment cancela as cobranças ativas de procedimento avulso da
+// consulta. Se alguma já tem valor recebido, é ErrChargePaid (409) e nada é
+// cancelado: o pagamento precisa ser estornado antes.
+func (s *Service) cancelByAppointment(ctx context.Context, q *db.Queries, clinicID, appointmentID uuid.UUID, reason string) error {
+	repo := NewRepository(q)
+	locked, err := repo.LockByAppointment(ctx, clinicID, appointmentID)
+	if err != nil {
+		return err
+	}
+	for _, l := range locked {
+		if netPaid(l.PaidCents, l.RefundedCents) > 0 {
+			return ErrChargePaid
+		}
+	}
+	for _, l := range locked {
+		if err := repo.Cancel(ctx, clinicID, l.ID, reason); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // CancelBySession cancela, na transação de q, a cobrança ativa da sessão

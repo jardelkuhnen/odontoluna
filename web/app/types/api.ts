@@ -483,16 +483,23 @@ export interface RefundInput {
 
 export type VisitChargeStatus = 'open' | 'paid' | 'courtesy' | 'cancelled'
 
-/** Cobrança de uma visita de manutenção; `due_cents` é o que falta receber (0 na cortesia e na cancelada). */
+/** `maintenance`: sessão de manutenção de um plano; `procedure`: procedimento de consulta avulsa. */
+export type VisitChargeKind = 'maintenance' | 'procedure'
+
+/** Cobrança de uma visita (manutenção ou consulta avulsa); `due_cents` é o que falta receber (0 na cortesia e na cancelada). */
 export interface VisitCharge {
   id: string
   patient_id: string
   patient_name: string
-  plan_id: string
-  item_id: string
+  kind: VisitChargeKind
+  /** Só na manutenção. */
+  plan_id: string | null
+  item_id: string | null
+  procedure_id: string
+  procedure_name: string
   session_id: string | null
   appointment_id: string
-  /** Preço vigente no dia da cobrança, congelado. */
+  /** Preço do catálogo (ou da manutenção) no dia da cobrança, congelado. */
   amount_cents: number
   discount_cents: number
   discount_reason: string | null

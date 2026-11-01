@@ -18,8 +18,11 @@ type Response struct {
 	ID             uuid.UUID  `json:"id"`
 	PatientID      uuid.UUID  `json:"patient_id"`
 	PatientName    string     `json:"patient_name"`
-	PlanID         uuid.UUID  `json:"plan_id"`
-	ItemID         uuid.UUID  `json:"item_id"`
+	Kind           Kind       `json:"kind"`
+	PlanID         *uuid.UUID `json:"plan_id"`
+	ItemID         *uuid.UUID `json:"item_id"`
+	ProcedureID    uuid.UUID  `json:"procedure_id"`
+	ProcedureName  string     `json:"procedure_name"`
 	SessionID      *uuid.UUID `json:"session_id"`
 	AppointmentID  uuid.UUID  `json:"appointment_id"`
 	AmountCents    int64      `json:"amount_cents"`
@@ -37,7 +40,8 @@ type Response struct {
 
 func ToResponse(c Charge) Response {
 	r := Response{
-		ID: c.ID, PatientID: c.PatientID, PatientName: c.PatientName, PlanID: c.PlanID, ItemID: c.ItemID,
+		ID: c.ID, PatientID: c.PatientID, PatientName: c.PatientName, Kind: c.Kind, PlanID: c.PlanID, ItemID: c.ItemID,
+		ProcedureID: c.ProcedureID, ProcedureName: c.ProcedureName,
 		SessionID: c.SessionID, AppointmentID: c.AppointmentID, AmountCents: int64(c.AmountCents),
 		DiscountCents: int64(c.DiscountCents), DiscountReason: c.DiscountReason, ChargeDate: c.ChargeDate.Format(dateLayout),
 		Status: c.Status, PaidCents: int64(c.PaidCents), RefundedCents: int64(c.RefundedCents), DueCents: int64(c.DueCents),

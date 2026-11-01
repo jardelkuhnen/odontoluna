@@ -20,15 +20,15 @@ import (
 )
 
 type Service struct {
-	pool       *pgxpool.Pool
-	repo       *Repository
-	patients   *patients.Service
-	rooms      *rooms.Service
-	users      *users.Service
-	procedures *procedures.Service
-	inventory  *inventory.Service
-	now        func() time.Time
-	statusHook StatusHook
+	pool        *pgxpool.Pool
+	repo        *Repository
+	patients    *patients.Service
+	rooms       *rooms.Service
+	users       *users.Service
+	procedures  *procedures.Service
+	inventory   *inventory.Service
+	now         func() time.Time
+	statusHooks []StatusHook
 }
 
 func NewService(pool *pgxpool.Pool, repo *Repository, patients *patients.Service, rooms *rooms.Service, users *users.Service, procedures *procedures.Service, inventory *inventory.Service) *Service {
@@ -175,14 +175,15 @@ func (s *Service) SetStatus(ctx context.Context, clinicID, userID, id uuid.UUID,
 // domínios sem que appointments os importe.
 type StatusHook func(ctx context.Context, q *db.Queries, clinicID uuid.UUID, appt Appointment, to Status, followup *Followup, now time.Time) error
 
-// OnStatus registra o StatusHook; chamado uma vez na montagem do servidor.
-func (s *Service) OnStatus(h StatusHook) { s.statusHook = h }
+// OnStatus registra um StatusHook; chamado na montagem do servidor. Os hooks
+// rodam na ordem do registro.
+func (s *Service) OnStatus(h StatusHook) { s.statusHooks = append(s.statusHooks, h) }
 
 // applyStatus grava o novo status. Concluir dá a baixa de estoque e reabrir
 // (de concluída) a estorna; com hook registrado, ele roda também. Tudo na
 // mesma transação.
 func (s *Service) applyStatus(ctx context.Context, clinicID, userID uuid.UUID, cur Appointment, to Status, reason *string, materials []inventory.Usage, followup *Followup) error {
-	if s.statusHook == nil && to != StatusCompleted && cur.Status != StatusCompleted {
+	if len(s.statusHooks) == 0 && to != StatusCompleted && cur.Status != StatusCompleted {
 		return s.repo.SetStatus(ctx, clinicID, cur.ID, cur.Status, to, reason)
 	}
 	return database.WithTx(ctx, s.pool, func(q *db.Queries) error {
@@ -199,10 +200,12 @@ func (s *Service) applyStatus(ctx context.Context, clinicID, userID uuid.UUID, c
 				return err
 			}
 		}
-		if s.statusHook == nil {
-			return nil
+		for _, hook := range s.statusHooks {
+			if err := hook(ctx, q, clinicID, cur, to, followup, s.now()); err != nil {
+				return err
+			}
 		}
-		return s.statusHook(ctx, q, clinicID, cur, to, followup, s.now())
+		return nil
 	})
 }
 

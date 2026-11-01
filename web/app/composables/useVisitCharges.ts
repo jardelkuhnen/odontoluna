@@ -21,6 +21,10 @@ export const VISIT_CHARGE_STATUS_ROLE: Record<VisitChargeStatus, SemanticRole> =
   cancelled: 'neutral'
 }
 
+/** Linha da cobrança: o procedimento, com a origem quando é manutenção. */
+export const chargeTitle = (c: Pick<VisitCharge, 'kind' | 'procedure_name'>): string =>
+  c.kind === 'maintenance' ? `Manutenção · ${c.procedure_name}` : c.procedure_name
+
 /** Há saldo a receber? Cortesia e cancelada voltam `due_cents` zero. */
 export const isReceivable = (c: Pick<VisitCharge, 'due_cents'>): boolean => c.due_cents > 0
 

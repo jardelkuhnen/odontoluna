@@ -112,3 +112,25 @@ func TestDiscountReason(t *testing.T) {
 	require.NotNil(t, got)
 	assert.Equal(t, "Paciente fiel", *got)
 }
+
+func TestLineAmount(t *testing.T) {
+	t.Parallel()
+	tests := []struct {
+		name     string
+		price    int64
+		quantity float64
+		want     br.Cents
+	}{
+		{"uma unidade", 15000, 1, 15000},
+		{"várias unidades", 10050, 2, 20100},
+		{"quantidade fracionada arredonda ao centavo", 10001, 0.5, 5001},
+		{"arredonda para baixo", 10001, 0.25, 2500},
+		{"sem preço", 0, 3, 0},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			assert.Equal(t, tt.want, lineAmount(tt.price, tt.quantity))
+		})
+	}
+}

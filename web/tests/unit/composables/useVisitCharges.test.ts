@@ -1,13 +1,14 @@
 import { describe, expect, it } from 'vitest'
 import {
-  activeCharges, chargeNetCents, discountFormErrors, formToDiscountInput, isReceivable, totalReceivableCents,
+  activeCharges, chargeNetCents, chargeTitle, discountFormErrors, formToDiscountInput, isReceivable, totalReceivableCents,
   VISIT_CHARGE_STATUS_LABEL, VISIT_CHARGE_STATUS_ROLE
 } from '~/composables/useVisitCharges'
 import type { VisitCharge } from '~/types/api'
 
 function charge(patch: Partial<VisitCharge> = {}): VisitCharge {
   return {
-    id: 'c1', patient_id: 'p', patient_name: 'Ana', plan_id: 'pl', item_id: 'it', session_id: 's', appointment_id: 'a',
+    id: 'c1', patient_id: 'p', patient_name: 'Ana', kind: 'maintenance', plan_id: 'pl', item_id: 'it',
+    procedure_id: 'pr', procedure_name: 'Manutenção mensal', session_id: 's', appointment_id: 'a',
     amount_cents: 20000, discount_cents: 0, discount_reason: null, charge_date: '2026-10-01', status: 'open',
     paid_cents: 0, refunded_cents: 0, due_cents: 20000, cancelled_at: null, cancel_reason: null,
     created_at: '2026-10-01T12:00:00Z', ...patch
@@ -78,5 +79,14 @@ describe('rótulos', () => {
       expect(VISIT_CHARGE_STATUS_ROLE[s]).toBeTruthy()
     }
     expect(VISIT_CHARGE_STATUS_LABEL.open).toBe('A receber')
+  })
+})
+
+describe('chargeTitle', () => {
+  it('manutenção mostra a origem e o procedimento', () => {
+    expect(chargeTitle(charge())).toBe('Manutenção · Manutenção mensal')
+  })
+  it('consulta avulsa mostra só o procedimento', () => {
+    expect(chargeTitle(charge({ kind: 'procedure', plan_id: null, item_id: null, procedure_name: 'Limpeza' }))).toBe('Limpeza')
   })
 })

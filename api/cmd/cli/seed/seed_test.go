@@ -49,7 +49,7 @@ func TestDemoIdempotentAndLogin(t *testing.T) {
 	require.NoError(t, pool.QueryRow(ctx, "select count(*) from visit_notes n join appointments a on a.id = n.appointment_id where n.clinic_id = $1 and a.status <> 'completed'", first).Scan(&noteCount))
 	require.NoError(t, pool.QueryRow(ctx, "select count(*) from clinic_hours where clinic_id = $1", first).Scan(&hourCount))
 	require.NoError(t, pool.QueryRow(ctx, "select count(*) from rooms where clinic_id = $1", first).Scan(&roomCount))
-	assert.Equal(t, 30, apptCount) // 23 da semana + 6 manutenções do plano ortodôntico + a próxima manutenção marcada do segundo plano
+	assert.Equal(t, 31, apptCount) // 23 da semana + 6 manutenções do plano ortodôntico + a próxima manutenção marcada do segundo plano + a consulta avulsa cobrada
 	assert.GreaterOrEqual(t, statusCount, 3)
 	assert.Zero(t, noteCount)
 	assert.Equal(t, 11, hourCount)
@@ -130,7 +130,7 @@ func TestDemoIdempotentAndLogin(t *testing.T) {
 		count(*) filter (where status = 'open' and paid > 0), count(*) filter (where status = 'open' and paid = 0),
 		count(*) filter (where amount_cents = 22000)
 		from (select c.*, coalesce((select sum(amount_cents) from payments p where p.visit_charge_id = c.id and p.kind = 'payment'), 0) as paid
-			from visit_charges c where c.clinic_id = $1) t`, first).Scan(&charges, &paidCharges, &partialCharges, &openCharges, &at220))
+			from visit_charges c where c.clinic_id = $1 and c.kind = 'maintenance') t`, first).Scan(&charges, &paidCharges, &partialCharges, &openCharges, &at220))
 	require.NoError(t, pool.QueryRow(ctx, "select count(*) from payments where clinic_id = $1 and visit_charge_id is not null", first).Scan(&visitPayments))
 	assert.Equal(t, 6, charges)
 	assert.Equal(t, 4, paidCharges)
@@ -138,6 +138,14 @@ func TestDemoIdempotentAndLogin(t *testing.T) {
 	assert.Equal(t, 1, openCharges)
 	assert.Equal(t, 1, at220)
 	assert.Equal(t, 5, visitPayments)
+
+	// Consulta avulsa: a limpeza concluída da agenda tem uma cobrança em aberto
+	// pelo preço do catálogo, sem plano.
+	var standalone, standaloneOpen int
+	require.NoError(t, pool.QueryRow(ctx, `select count(*), count(*) filter (where status = 'open' and plan_id is null and amount_cents > 0)
+		from visit_charges where clinic_id = $1 and kind = 'procedure'`, first).Scan(&standalone, &standaloneOpen))
+	assert.Equal(t, 1, standalone)
+	assert.Equal(t, 1, standaloneOpen)
 
 	// Estoque: 8 materiais, ficha de 4 procedimentos, luvas abaixo do mínimo (3)
 	// e elástico negativo (−2) pelas seis manutenções.

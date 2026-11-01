@@ -412,8 +412,8 @@ type VisitCharge struct {
 	ID             uuid.UUID
 	ClinicID       uuid.UUID
 	PatientID      uuid.UUID
-	PlanID         uuid.UUID
-	ItemID         uuid.UUID
+	PlanID         *uuid.UUID
+	ItemID         *uuid.UUID
 	SessionID      *uuid.UUID
 	AppointmentID  uuid.UUID
 	AmountCents    int64
@@ -426,6 +426,8 @@ type VisitCharge struct {
 	CancelReason   *string
 	CreatedAt      time.Time
 	UpdatedAt      time.Time
+	ProcedureID    uuid.UUID
+	Kind           string
 }
 
 type VisitNote struct {

@@ -32,6 +32,26 @@ func (q *Queries) ActiveChargeExists(ctx context.Context, arg ActiveChargeExists
 	return exists, err
 }
 
+const activeProcedureChargeExists = `-- name: ActiveProcedureChargeExists :one
+select exists (
+  select 1 from visit_charges
+  where clinic_id = $1 and appointment_id = $2 and kind = 'procedure' and status <> 'cancelled'
+)
+`
+
+type ActiveProcedureChargeExistsParams struct {
+	ClinicID      uuid.UUID
+	AppointmentID uuid.UUID
+}
+
+// A consulta já tem cobrança ativa de procedimento avulso?
+func (q *Queries) ActiveProcedureChargeExists(ctx context.Context, arg ActiveProcedureChargeExistsParams) (bool, error) {
+	row := q.db.QueryRow(ctx, activeProcedureChargeExists, arg.ClinicID, arg.AppointmentID)
+	var exists bool
+	err := row.Scan(&exists)
+	return exists, err
+}
+
 const cancelVisitCharge = `-- name: CancelVisitCharge :exec
 update visit_charges
 set status = 'cancelled', cancelled_at = now(), cancel_reason = $1, updated_at = now()
@@ -50,13 +70,14 @@ func (q *Queries) CancelVisitCharge(ctx context.Context, arg CancelVisitChargePa
 }
 
 const getVisitCharge = `-- name: GetVisitCharge :one
-select vc.id, vc.clinic_id, vc.patient_id, vc.plan_id, vc.item_id, vc.session_id, vc.appointment_id, vc.amount_cents, vc.discount_cents, vc.discount_reason, vc.discounted_by, vc.charge_date, vc.status, vc.cancelled_at, vc.cancel_reason, vc.created_at, vc.updated_at, pt.full_name as patient_name,
+select vc.id, vc.clinic_id, vc.patient_id, vc.plan_id, vc.item_id, vc.session_id, vc.appointment_id, vc.amount_cents, vc.discount_cents, vc.discount_reason, vc.discounted_by, vc.charge_date, vc.status, vc.cancelled_at, vc.cancel_reason, vc.created_at, vc.updated_at, vc.procedure_id, vc.kind, pt.full_name as patient_name, pr.name as procedure_name,
   coalesce((select sum(p.amount_cents) from payments p
     where p.clinic_id = vc.clinic_id and p.visit_charge_id = vc.id and p.kind = 'payment'), 0)::bigint as paid_cents,
   coalesce((select sum(p.amount_cents) from payments p
     where p.clinic_id = vc.clinic_id and p.visit_charge_id = vc.id and p.kind = 'refund'), 0)::bigint as refunded_cents
 from visit_charges vc
 join patients pt on pt.id = vc.patient_id and pt.clinic_id = vc.clinic_id
+join procedures pr on pr.id = vc.procedure_id and pr.clinic_id = vc.clinic_id
 where vc.id = $1 and vc.clinic_id = $2
 `
 
@@ -69,8 +90,8 @@ type GetVisitChargeRow struct {
 	ID             uuid.UUID
 	ClinicID       uuid.UUID
 	PatientID      uuid.UUID
-	PlanID         uuid.UUID
-	ItemID         uuid.UUID
+	PlanID         *uuid.UUID
+	ItemID         *uuid.UUID
 	SessionID      *uuid.UUID
 	AppointmentID  uuid.UUID
 	AmountCents    int64
@@ -83,7 +104,10 @@ type GetVisitChargeRow struct {
 	CancelReason   *string
 	CreatedAt      time.Time
 	UpdatedAt      time.Time
+	ProcedureID    uuid.UUID
+	Kind           string
 	PatientName    string
+	ProcedureName  string
 	PaidCents      int64
 	RefundedCents  int64
 }
@@ -109,7 +133,10 @@ func (q *Queries) GetVisitCharge(ctx context.Context, arg GetVisitChargeParams) 
 		&i.CancelReason,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.ProcedureID,
+		&i.Kind,
 		&i.PatientName,
+		&i.ProcedureName,
 		&i.PaidCents,
 		&i.RefundedCents,
 	)
@@ -118,9 +145,9 @@ func (q *Queries) GetVisitCharge(ctx context.Context, arg GetVisitChargeParams) 
 
 const insertVisitCharge = `-- name: InsertVisitCharge :one
 insert into visit_charges (
-  clinic_id, patient_id, plan_id, item_id, session_id, appointment_id, amount_cents, charge_date
+  clinic_id, patient_id, kind, plan_id, item_id, session_id, procedure_id, appointment_id, amount_cents, charge_date
 ) values (
-  $1, $2, $3, $4, $5, $6, $7, $8
+  $1, $2, $3, $4, $5, $6, $7, $8, $9, $10
 )
 returning id
 `
@@ -128,9 +155,11 @@ returning id
 type InsertVisitChargeParams struct {
 	ClinicID      uuid.UUID
 	PatientID     uuid.UUID
-	PlanID        uuid.UUID
-	ItemID        uuid.UUID
+	Kind          string
+	PlanID        *uuid.UUID
+	ItemID        *uuid.UUID
 	SessionID     *uuid.UUID
+	ProcedureID   uuid.UUID
 	AppointmentID uuid.UUID
 	AmountCents   int64
 	ChargeDate    time.Time
@@ -140,9 +169,11 @@ func (q *Queries) InsertVisitCharge(ctx context.Context, arg InsertVisitChargePa
 	row := q.db.QueryRow(ctx, insertVisitCharge,
 		arg.ClinicID,
 		arg.PatientID,
+		arg.Kind,
 		arg.PlanID,
 		arg.ItemID,
 		arg.SessionID,
+		arg.ProcedureID,
 		arg.AppointmentID,
 		arg.AmountCents,
 		arg.ChargeDate,
@@ -152,14 +183,66 @@ func (q *Queries) InsertVisitCharge(ctx context.Context, arg InsertVisitChargePa
 	return id, err
 }
 
+const listChargeableProcedures = `-- name: ListChargeableProcedures :many
+select p.id as procedure_id, p.price_cents, ap.quantity::float8 as quantity
+from appointment_procedures ap
+join procedures p on p.id = ap.procedure_id and p.clinic_id = ap.clinic_id
+where ap.clinic_id = $1 and ap.appointment_id = $2
+  and ap.plan_item_id is null and p.price_cents > 0
+  and not exists (
+    select 1 from quote_items qi
+    join quotes q on q.id = qi.quote_id and q.clinic_id = qi.clinic_id
+    where qi.clinic_id = ap.clinic_id and qi.procedure_id = ap.procedure_id
+      and q.patient_id = $3 and q.status = 'accepted'
+  )
+order by ap.created_at, ap.id
+`
+
+type ListChargeableProceduresParams struct {
+	ClinicID      uuid.UUID
+	AppointmentID uuid.UUID
+	PatientID     uuid.UUID
+}
+
+type ListChargeableProceduresRow struct {
+	ProcedureID uuid.UUID
+	PriceCents  int64
+	Quantity    float64
+}
+
+// Procedimentos registrados na consulta que geram cobrança pelo preço do
+// catálogo. Ficam de fora os das sessões de plano (plan_item_id: o fixo está
+// no orçamento aceito do plano e a manutenção tem a cobrança da sessão) e os
+// que o paciente já tem num item de orçamento aceito.
+func (q *Queries) ListChargeableProcedures(ctx context.Context, arg ListChargeableProceduresParams) ([]ListChargeableProceduresRow, error) {
+	rows, err := q.db.Query(ctx, listChargeableProcedures, arg.ClinicID, arg.AppointmentID, arg.PatientID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListChargeableProceduresRow
+	for rows.Next() {
+		var i ListChargeableProceduresRow
+		if err := rows.Scan(&i.ProcedureID, &i.PriceCents, &i.Quantity); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listVisitCharges = `-- name: ListVisitCharges :many
-select vc.id, vc.clinic_id, vc.patient_id, vc.plan_id, vc.item_id, vc.session_id, vc.appointment_id, vc.amount_cents, vc.discount_cents, vc.discount_reason, vc.discounted_by, vc.charge_date, vc.status, vc.cancelled_at, vc.cancel_reason, vc.created_at, vc.updated_at, pt.full_name as patient_name,
+select vc.id, vc.clinic_id, vc.patient_id, vc.plan_id, vc.item_id, vc.session_id, vc.appointment_id, vc.amount_cents, vc.discount_cents, vc.discount_reason, vc.discounted_by, vc.charge_date, vc.status, vc.cancelled_at, vc.cancel_reason, vc.created_at, vc.updated_at, vc.procedure_id, vc.kind, pt.full_name as patient_name, pr.name as procedure_name,
   coalesce((select sum(p.amount_cents) from payments p
     where p.clinic_id = vc.clinic_id and p.visit_charge_id = vc.id and p.kind = 'payment'), 0)::bigint as paid_cents,
   coalesce((select sum(p.amount_cents) from payments p
     where p.clinic_id = vc.clinic_id and p.visit_charge_id = vc.id and p.kind = 'refund'), 0)::bigint as refunded_cents
 from visit_charges vc
 join patients pt on pt.id = vc.patient_id and pt.clinic_id = vc.clinic_id
+join procedures pr on pr.id = vc.procedure_id and pr.clinic_id = vc.clinic_id
 where vc.clinic_id = $1
   and ($2::uuid is null or vc.patient_id = $2::uuid)
   and ($3::uuid is null or vc.plan_id = $3::uuid)
@@ -178,8 +261,8 @@ type ListVisitChargesRow struct {
 	ID             uuid.UUID
 	ClinicID       uuid.UUID
 	PatientID      uuid.UUID
-	PlanID         uuid.UUID
-	ItemID         uuid.UUID
+	PlanID         *uuid.UUID
+	ItemID         *uuid.UUID
 	SessionID      *uuid.UUID
 	AppointmentID  uuid.UUID
 	AmountCents    int64
@@ -192,7 +275,10 @@ type ListVisitChargesRow struct {
 	CancelReason   *string
 	CreatedAt      time.Time
 	UpdatedAt      time.Time
+	ProcedureID    uuid.UUID
+	Kind           string
 	PatientName    string
+	ProcedureName  string
 	PaidCents      int64
 	RefundedCents  int64
 }
@@ -229,7 +315,10 @@ func (q *Queries) ListVisitCharges(ctx context.Context, arg ListVisitChargesPara
 			&i.CancelReason,
 			&i.CreatedAt,
 			&i.UpdatedAt,
+			&i.ProcedureID,
+			&i.Kind,
 			&i.PatientName,
+			&i.ProcedureName,
 			&i.PaidCents,
 			&i.RefundedCents,
 		); err != nil {
@@ -271,6 +360,50 @@ func (q *Queries) LockActiveChargeOfSession(ctx context.Context, arg LockActiveC
 		&i.DiscountCents,
 	)
 	return i, err
+}
+
+const lockActiveProcedureChargesOfAppointment = `-- name: LockActiveProcedureChargesOfAppointment :many
+select id, status, amount_cents, discount_cents from visit_charges
+where clinic_id = $1 and appointment_id = $2 and kind = 'procedure' and status <> 'cancelled'
+order by created_at, id
+for update
+`
+
+type LockActiveProcedureChargesOfAppointmentParams struct {
+	ClinicID      uuid.UUID
+	AppointmentID uuid.UUID
+}
+
+type LockActiveProcedureChargesOfAppointmentRow struct {
+	ID            uuid.UUID
+	Status        string
+	AmountCents   int64
+	DiscountCents int64
+}
+
+func (q *Queries) LockActiveProcedureChargesOfAppointment(ctx context.Context, arg LockActiveProcedureChargesOfAppointmentParams) ([]LockActiveProcedureChargesOfAppointmentRow, error) {
+	rows, err := q.db.Query(ctx, lockActiveProcedureChargesOfAppointment, arg.ClinicID, arg.AppointmentID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []LockActiveProcedureChargesOfAppointmentRow
+	for rows.Next() {
+		var i LockActiveProcedureChargesOfAppointmentRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Status,
+			&i.AmountCents,
+			&i.DiscountCents,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const lockVisitCharge = `-- name: LockVisitCharge :one
