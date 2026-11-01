@@ -14,6 +14,8 @@ interface Props {
   appointment?: Appointment | null
   /** Valores iniciais da criação. */
   preset?: AppointmentForm | null
+  /** Paciente já escolhido (ficha do paciente): a criação não mostra a busca. */
+  lockedPatient?: Patient | null
   rooms: Room[]
   professionals: (Professional & { color: string })[]
   /** Horário de funcionamento; marcar fora dele avisa, não bloqueia. */
@@ -23,6 +25,7 @@ interface Props {
 const props = withDefaults(defineProps<Props>(), {
   appointment: null,
   preset: null,
+  lockedPatient: null,
   clinicHours: () => []
 })
 
@@ -59,13 +62,16 @@ const hoursWarning = computed(() => {
   if (isFinal.value || !isDateOnly(form.date) || start === null || end === null || end <= start) return null
   return outsideHoursWarning(props.clinicHours, form.date, start, end)
 })
+const shownPatientName = computed(() =>
+  props.appointment?.patient_name ?? (props.lockedPatient ? patientDisplayName(props.lockedPatient) : '')
+)
 const roomItems = computed(() => props.rooms.map(r => ({ label: r.name, value: r.id })))
 
 watch(() => props.open, (isOpen) => {
   if (!isOpen) return
   const a = props.appointment
   Object.assign(form, a ? appointmentToForm(a) : props.preset ?? newAppointmentForm({ date: '', start: 0, end: 0 }))
-  patient.value = null
+  patient.value = a ? null : props.lockedPatient
   fieldErrors.value = {}
   formError.value = null
   conflict.value = null
@@ -226,7 +232,7 @@ async function confirmCancel() {
               Paciente
             </h3>
             <div
-              v-if="!appointment"
+              v-if="!appointment && !lockedPatient"
               class="space-y-2"
             >
               <UFormField
@@ -261,11 +267,12 @@ async function confirmCancel() {
               class="flex items-center gap-3"
             >
               <UAvatar
-                :text="patientInitials(appointment.patient_name)"
+                :text="patientInitials(shownPatientName)"
                 size="sm"
               />
-              <span class="text-ui text-default truncate">{{ appointment.patient_name }}</span>
+              <span class="text-ui text-default truncate">{{ shownPatientName }}</span>
               <UButton
+                v-if="appointment"
                 :to="`/patients/${appointment.patient_id}`"
                 variant="link"
                 color="primary"
