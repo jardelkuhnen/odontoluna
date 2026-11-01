@@ -23,7 +23,9 @@ type documentResponse struct {
 	SizeBytes   int64     `json:"size_bytes"`
 	Status      string    `json:"status"`
 	UploadedBy  uuid.UUID `json:"uploaded_by"`
-	CreatedAt   time.Time `json:"created_at"`
+	// UploadedByName vem no list e no confirm; no envio (create) fica vazio.
+	UploadedByName string    `json:"uploaded_by_name"`
+	CreatedAt      time.Time `json:"created_at"`
 }
 
 // uploadResponse traz a URL para o cliente enviar o arquivo com PUT, com o
@@ -43,7 +45,7 @@ func toResponse(d Document) documentResponse {
 	return documentResponse{
 		ID: d.ID, PatientID: d.PatientID, Category: d.Category, Name: d.Name,
 		ContentType: d.ContentType, SizeBytes: d.SizeBytes, Status: d.Status,
-		UploadedBy: d.UploadedBy, CreatedAt: d.CreatedAt.UTC(),
+		UploadedBy: d.UploadedBy, UploadedByName: d.UploadedByName, CreatedAt: d.CreatedAt.UTC(),
 	}
 }
 

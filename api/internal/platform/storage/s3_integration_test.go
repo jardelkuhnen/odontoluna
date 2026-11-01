@@ -40,7 +40,7 @@ func TestS3RoundTrip(t *testing.T) {
 	assert.Equal(t, int64(len(body)), obj.Size)
 	assert.Equal(t, body[:8], obj.Head)
 
-	getURL, err := s.PresignGet(ctx, "c/p/doc", "exame final.pdf", time.Minute)
+	getURL, err := s.PresignGet(ctx, "c/p/doc", "exame final.pdf", false, time.Minute)
 	require.NoError(t, err)
 	resp, err = http.Get(getURL)
 	require.NoError(t, err)
@@ -48,6 +48,13 @@ func TestS3RoundTrip(t *testing.T) {
 	got, _ := io.ReadAll(resp.Body)
 	assert.Equal(t, body, got)
 	assert.Contains(t, resp.Header.Get("Content-Disposition"), `filename="exame final.pdf"`)
+
+	inlineURL, err := s.PresignGet(ctx, "c/p/doc", "exame final.pdf", true, time.Minute)
+	require.NoError(t, err)
+	resp, err = http.Get(inlineURL)
+	require.NoError(t, err)
+	defer func() { _ = resp.Body.Close() }()
+	assert.Contains(t, resp.Header.Get("Content-Disposition"), "inline")
 
 	require.NoError(t, s.Delete(ctx, "c/p/doc"))
 	_, err = s.Stat(ctx, "c/p/doc", 8)

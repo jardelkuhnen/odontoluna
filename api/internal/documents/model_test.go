@@ -176,3 +176,22 @@ func TestObjectKey(t *testing.T) {
 	c, p, d := uuid.New(), uuid.New(), uuid.New()
 	assert.Equal(t, c.String()+"/"+p.String()+"/"+d.String(), objectKey(c, p, d))
 }
+
+func TestParseDisposition(t *testing.T) {
+	t.Parallel()
+	tests := []struct {
+		in         string
+		inline, ok bool
+	}{
+		{"", false, true},
+		{"attachment", false, true},
+		{"inline", true, true},
+		{"Inline", false, false},
+		{"bogus", false, false},
+	}
+	for _, tt := range tests {
+		inline, ok := parseDisposition(tt.in)
+		assert.Equal(t, tt.inline, inline, tt.in)
+		assert.Equal(t, tt.ok, ok, tt.in)
+	}
+}
