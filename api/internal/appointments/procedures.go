@@ -68,12 +68,51 @@ func (s *Service) ReplaceProcedures(ctx context.Context, clinicID, userID, appoi
 
 // RecordSessionProcedure grava, na transação de q, a linha de uma sessão do
 // plano (uma unidade do procedimento do item). Quem registra a sessão chama
-// aqui, para a consulta e a sessão nunca divergirem.
-func (s *Service) RecordSessionProcedure(ctx context.Context, q *db.Queries, clinicID, userID, appointmentID, procedureID, planItemID uuid.UUID) error {
-	return NewRepository(q).InsertProcedure(ctx, clinicID, userID, appointmentID, procedureID, &planItemID, 1)
+// aqui, para a consulta e a sessão nunca divergirem. Em consulta já
+// concluída, a sessão dá a baixa de estoque na hora, a menos que a consulta
+// já tenha o procedimento lançado: aí a baixa da conclusão já o cobriu.
+func (s *Service) RecordSessionProcedure(ctx context.Context, q *db.Queries, clinicID, userID, appointmentID, sessionID, procedureID, planItemID uuid.UUID) error {
+	repo := NewRepository(q)
+	appt, err := repo.Get(ctx, clinicID, appointmentID)
+	if err != nil {
+		return err
+	}
+	lines, err := repo.Procedures(ctx, clinicID, appointmentID)
+	if err != nil {
+		return err
+	}
+	if err := repo.InsertProcedure(ctx, clinicID, userID, appointmentID, procedureID, &planItemID, 1); err != nil {
+		return err
+	}
+	if appt.Status != StatusCompleted || coversProcedure(lines, procedureID) {
+		return nil
+	}
+	return s.inventory.RecordSessionConsumption(ctx, q, clinicID, userID, appointmentID, sessionID, procedureID)
 }
 
 // RemoveSessionProcedure apaga, na transação de q, a linha da sessão desfeita.
-func (s *Service) RemoveSessionProcedure(ctx context.Context, q *db.Queries, clinicID, appointmentID, planItemID uuid.UUID) error {
-	return NewRepository(q).DeleteSessionProcedure(ctx, clinicID, appointmentID, planItemID)
+// Em consulta concluída, estorna só o que a própria sessão baixou.
+func (s *Service) RemoveSessionProcedure(ctx context.Context, q *db.Queries, clinicID, userID, appointmentID, sessionID, planItemID uuid.UUID) error {
+	repo := NewRepository(q)
+	if err := repo.DeleteSessionProcedure(ctx, clinicID, appointmentID, planItemID); err != nil {
+		return err
+	}
+	appt, err := repo.Get(ctx, clinicID, appointmentID)
+	if err != nil {
+		return err
+	}
+	if appt.Status != StatusCompleted {
+		return nil
+	}
+	return s.inventory.ReverseSessionConsumption(ctx, q, clinicID, userID, appointmentID, sessionID)
+}
+
+// coversProcedure diz se alguma linha da consulta já é do procedimento.
+func coversProcedure(lines []PerformedProcedure, procedureID uuid.UUID) bool {
+	for _, l := range lines {
+		if l.ProcedureID == procedureID {
+			return true
+		}
+	}
+	return false
 }

@@ -32,8 +32,8 @@ set name = @name, unit = @unit, min_stock = @min_stock::float8, active = @active
 where id = @id and clinic_id = @clinic_id;
 
 -- name: InsertStockMovement :exec
-insert into stock_movements (clinic_id, material_id, kind, quantity, unit_cost_cents, reason, appointment_id, created_by)
-values (@clinic_id, @material_id, @kind, @quantity::float8, @unit_cost_cents, @reason, @appointment_id, @created_by);
+insert into stock_movements (clinic_id, material_id, kind, quantity, unit_cost_cents, reason, appointment_id, plan_session_id, created_by)
+values (@clinic_id, @material_id, @kind, @quantity::float8, @unit_cost_cents, @reason, @appointment_id, @plan_session_id, @created_by);
 
 -- name: ListStockMovements :many
 select id, material_id, kind, quantity::float8 as quantity, unit_cost_cents, reason, appointment_id, created_by, created_at
@@ -89,6 +89,16 @@ select material_id, (-sum(quantity))::float8 as quantity
 from stock_movements
 where clinic_id = @clinic_id and appointment_id = @appointment_id
   and kind in ('consumption', 'consumption_reversal')
+group by material_id
+having sum(quantity) <> 0
+order by material_id;
+
+-- name: SessionNetConsumption :many
+-- O que a sessão do plano ainda tem baixado por material (baixas menos
+-- estornos), em quantidade positiva.
+select material_id, (-sum(quantity))::float8 as quantity
+from stock_movements
+where clinic_id = @clinic_id and plan_session_id = @plan_session_id
 group by material_id
 having sum(quantity) <> 0
 order by material_id;

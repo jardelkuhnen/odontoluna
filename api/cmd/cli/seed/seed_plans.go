@@ -133,15 +133,6 @@ func seedPlans(ctx context.Context, pool *pgxpool.Pool, clinicID uuid.UUID, now 
 	if _, err := plansSvc.AddPrice(ctx, clinicID, dentist.ID, plan.ID, maintenance, demoAdjustment, validUntil(adjustedAt, 0), adjustedAt); err != nil {
 		return fmt.Errorf("adjust maintenance price: %w", err)
 	}
-	// Ficha técnica da manutenção: o que cada visita baixa do estoque (vazia sem estoque).
-	sheetRows, err := invSvc.ProcedureMaterials(ctx, clinicID, reviewID)
-	if err != nil {
-		return fmt.Errorf("maintenance sheet: %w", err)
-	}
-	sheet := make([]inventory.Usage, len(sheetRows))
-	for i, r := range sheetRows {
-		sheet[i] = inventory.Usage{MaterialID: r.MaterialID, Quantity: r.Quantity}
-	}
 	// Seis visitas mensais já feitas, uma consulta concluída em cada.
 	for i := maintenanceVisits; i >= 1; i-- {
 		start := weekdayAt(now.AddDate(0, 0, -30*i), 10)
@@ -153,14 +144,14 @@ func seedPlans(ctx context.Context, pool *pgxpool.Pool, clinicID uuid.UUID, now 
 			return fmt.Errorf("create maintenance appointment: %w", err)
 		}
 		// A consulta conclui antes da sessão, para a cobrança sair com o preço da data da visita;
-		// a baixa da ficha técnica vai explícita, porque a linha do plano ainda não existe.
+		// a baixa da ficha técnica sai ao registrar a sessão (a consulta concluída ainda não tem a linha).
 		path := statusPath(appointments.StatusCompleted)
 		for _, s := range path[:len(path)-1] {
 			if _, err := apptSvc.SetStatus(ctx, clinicID, dentist.ID, appt.ID, s, nil, nil, nil); err != nil {
 				return fmt.Errorf("set %s on maintenance appointment: %w", s, err)
 			}
 		}
-		if _, err := apptSvc.SetStatus(ctx, clinicID, dentist.ID, appt.ID, appointments.StatusCompleted, nil, sheet, nil); err != nil {
+		if _, err := apptSvc.SetStatus(ctx, clinicID, dentist.ID, appt.ID, appointments.StatusCompleted, nil, nil, nil); err != nil {
 			return fmt.Errorf("complete maintenance appointment: %w", err)
 		}
 		if _, err := plansSvc.RegisterSession(ctx, clinicID, dentist.ID, plan.ID, maintenance, appt.ID, start); err != nil {

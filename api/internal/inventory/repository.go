@@ -93,13 +93,15 @@ type NewMovement struct {
 	UnitCostCents *int64
 	Reason        *string
 	AppointmentID *uuid.UUID
+	// PlanSessionID liga a baixa (ou o estorno) à sessão do plano que a gerou.
+	PlanSessionID *uuid.UUID
 	CreatedBy     uuid.UUID
 }
 
 func (r *Repository) AddMovement(ctx context.Context, clinicID uuid.UUID, m NewMovement) error {
 	return r.q.InsertStockMovement(ctx, db.InsertStockMovementParams{
 		ClinicID: clinicID, MaterialID: m.MaterialID, Kind: string(m.Kind), Quantity: m.Quantity,
-		UnitCostCents: m.UnitCostCents, Reason: m.Reason, AppointmentID: m.AppointmentID, CreatedBy: m.CreatedBy,
+		UnitCostCents: m.UnitCostCents, Reason: m.Reason, AppointmentID: m.AppointmentID, PlanSessionID: m.PlanSessionID, CreatedBy: m.CreatedBy,
 	})
 }
 
@@ -168,6 +170,19 @@ func (r *Repository) SheetConsumption(ctx context.Context, clinicID, appointment
 // NetConsumption é o que a consulta ainda tem baixado (baixas menos estornos).
 func (r *Repository) NetConsumption(ctx context.Context, clinicID, appointmentID uuid.UUID) ([]Usage, error) {
 	rows, err := r.q.AppointmentNetConsumption(ctx, db.AppointmentNetConsumptionParams{ClinicID: clinicID, AppointmentID: &appointmentID})
+	if err != nil {
+		return nil, err
+	}
+	out := make([]Usage, len(rows))
+	for i, row := range rows {
+		out[i] = Usage{MaterialID: row.MaterialID, Quantity: row.Quantity}
+	}
+	return out, nil
+}
+
+// SessionNetConsumption é o que a sessão do plano ainda tem baixado.
+func (r *Repository) SessionNetConsumption(ctx context.Context, clinicID, sessionID uuid.UUID) ([]Usage, error) {
+	rows, err := r.q.SessionNetConsumption(ctx, db.SessionNetConsumptionParams{ClinicID: clinicID, PlanSessionID: &sessionID})
 	if err != nil {
 		return nil, err
 	}

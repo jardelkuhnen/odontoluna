@@ -262,8 +262,8 @@ func (q *Queries) InsertProcedureMaterial(ctx context.Context, arg InsertProcedu
 }
 
 const insertStockMovement = `-- name: InsertStockMovement :exec
-insert into stock_movements (clinic_id, material_id, kind, quantity, unit_cost_cents, reason, appointment_id, created_by)
-values ($1, $2, $3, $4::float8, $5, $6, $7, $8)
+insert into stock_movements (clinic_id, material_id, kind, quantity, unit_cost_cents, reason, appointment_id, plan_session_id, created_by)
+values ($1, $2, $3, $4::float8, $5, $6, $7, $8, $9)
 `
 
 type InsertStockMovementParams struct {
@@ -274,6 +274,7 @@ type InsertStockMovementParams struct {
 	UnitCostCents *int64
 	Reason        *string
 	AppointmentID *uuid.UUID
+	PlanSessionID *uuid.UUID
 	CreatedBy     uuid.UUID
 }
 
@@ -286,6 +287,7 @@ func (q *Queries) InsertStockMovement(ctx context.Context, arg InsertStockMoveme
 		arg.UnitCostCents,
 		arg.Reason,
 		arg.AppointmentID,
+		arg.PlanSessionID,
 		arg.CreatedBy,
 	)
 	return err
@@ -487,6 +489,47 @@ func (q *Queries) LockMaterial(ctx context.Context, arg LockMaterialParams) (flo
 	var balance float64
 	err := row.Scan(&balance)
 	return balance, err
+}
+
+const sessionNetConsumption = `-- name: SessionNetConsumption :many
+select material_id, (-sum(quantity))::float8 as quantity
+from stock_movements
+where clinic_id = $1 and plan_session_id = $2
+group by material_id
+having sum(quantity) <> 0
+order by material_id
+`
+
+type SessionNetConsumptionParams struct {
+	ClinicID      uuid.UUID
+	PlanSessionID *uuid.UUID
+}
+
+type SessionNetConsumptionRow struct {
+	MaterialID uuid.UUID
+	Quantity   float64
+}
+
+// O que a sessão do plano ainda tem baixado por material (baixas menos
+// estornos), em quantidade positiva.
+func (q *Queries) SessionNetConsumption(ctx context.Context, arg SessionNetConsumptionParams) ([]SessionNetConsumptionRow, error) {
+	rows, err := q.db.Query(ctx, sessionNetConsumption, arg.ClinicID, arg.PlanSessionID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []SessionNetConsumptionRow
+	for rows.Next() {
+		var i SessionNetConsumptionRow
+		if err := rows.Scan(&i.MaterialID, &i.Quantity); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const updateMaterial = `-- name: UpdateMaterial :execrows

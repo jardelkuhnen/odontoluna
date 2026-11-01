@@ -277,6 +277,7 @@ type StockMovement struct {
 	AppointmentID *uuid.UUID
 	CreatedBy     uuid.UUID
 	CreatedAt     time.Time
+	PlanSessionID *uuid.UUID
 }
 
 type TreatmentPlan struct {

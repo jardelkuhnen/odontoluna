@@ -189,6 +189,48 @@ func (s *Service) ReverseConsumption(ctx context.Context, q *db.Queries, clinicI
 	return nil
 }
 
+// RecordSessionConsumption dá baixa, na transação de q, nos materiais da
+// ficha técnica de uma unidade do procedimento, por conta da sessão do plano
+// registrada numa consulta já concluída. Sem ficha, não lança nada.
+func (s *Service) RecordSessionConsumption(ctx context.Context, q *db.Queries, clinicID, userID, appointmentID, sessionID, procedureID uuid.UUID) error {
+	repo := NewRepository(q)
+	usages, err := repo.ProcedureMaterials(ctx, clinicID, procedureID)
+	if err != nil {
+		return err
+	}
+	for _, u := range usages {
+		err := repo.AddMovement(ctx, clinicID, NewMovement{
+			MaterialID: u.MaterialID, Kind: KindConsumption, Quantity: -u.Quantity,
+			AppointmentID: &appointmentID, PlanSessionID: &sessionID, CreatedBy: userID,
+		})
+		if err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// ReverseSessionConsumption estorna, na transação de q, só o que a própria
+// sessão baixou (a ficha de hoje pode ser outra). Sessão sem baixa não lança
+// nada.
+func (s *Service) ReverseSessionConsumption(ctx context.Context, q *db.Queries, clinicID, userID, appointmentID, sessionID uuid.UUID) error {
+	repo := NewRepository(q)
+	net, err := repo.SessionNetConsumption(ctx, clinicID, sessionID)
+	if err != nil {
+		return err
+	}
+	for _, u := range net {
+		err := repo.AddMovement(ctx, clinicID, NewMovement{
+			MaterialID: u.MaterialID, Kind: KindConsumptionReversal, Quantity: u.Quantity,
+			AppointmentID: &appointmentID, PlanSessionID: &sessionID, CreatedBy: userID,
+		})
+		if err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
 // checkUsages valida quantidades, soma materiais repetidos e confere que
 // todos são da clínica (de outra clínica ou inexistente é 422).
 func (s *Service) checkUsages(ctx context.Context, repo *Repository, clinicID uuid.UUID, field string, in []Usage) ([]Usage, error) {
