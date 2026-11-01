@@ -10,12 +10,14 @@ import (
 
 	"github.com/jardelkuhnen/odontoluna/api/internal/appointments"
 	"github.com/jardelkuhnen/odontoluna/api/internal/db"
+	"github.com/jardelkuhnen/odontoluna/api/internal/inventory"
 	"github.com/jardelkuhnen/odontoluna/api/internal/patients"
 	"github.com/jardelkuhnen/odontoluna/api/internal/payments"
 	"github.com/jardelkuhnen/odontoluna/api/internal/platform/br"
 	"github.com/jardelkuhnen/odontoluna/api/internal/platform/httpx"
 	"github.com/jardelkuhnen/odontoluna/api/internal/procedures"
 	"github.com/jardelkuhnen/odontoluna/api/internal/quotes"
+	"github.com/jardelkuhnen/odontoluna/api/internal/rooms"
 	"github.com/jardelkuhnen/odontoluna/api/internal/treatmentplans"
 	"github.com/jardelkuhnen/odontoluna/api/internal/users"
 	"github.com/jardelkuhnen/odontoluna/api/internal/visitcharges"
@@ -152,8 +154,8 @@ func backfillVisitCharges(ctx context.Context, q *db.Queries, clinicID uuid.UUID
 					continue
 				}
 				err := chargesSvc.Create(ctx, q, clinicID, visitcharges.NewCharge{
-					PatientID: p.PatientID, PlanID: p.ID, ItemID: it.ID, SessionID: sess.ID,
-					AppointmentID: sess.AppointmentID, AmountCents: priceForSession(it), ChargeDate: day,
+					Kind: visitcharges.KindMaintenance, PatientID: p.PatientID, PlanID: &p.ID, ItemID: &it.ID, SessionID: &sess.ID,
+					ProcedureID: it.ProcedureID, AppointmentID: sess.AppointmentID, AmountCents: priceForSession(it), ChargeDate: day,
 				})
 				if err != nil {
 					return fmt.Errorf("backfill visit charge: %w", err)
@@ -173,4 +175,72 @@ func priceForSession(it treatmentplans.Item) br.Cents {
 		return it.CurrentPriceCents
 	}
 	return it.Prices[0].PriceCents
+}
+
+// demoStandalonePatient é o paciente da consulta avulsa demo cobrada.
+const demoStandalonePatient = 0
+
+// seedStandaloneCharges cria uma consulta avulsa já concluída, uma semana
+// atrás, com uma limpeza lançada: concluir pelo service gera a cobrança em
+// aberto pelo preço do catálogo (o hook de status faz o mesmo na API). O
+// paciente que já tem cobrança de procedimento é pulado, então rodar de novo
+// não duplica nada.
+func seedStandaloneCharges(ctx context.Context, pool *pgxpool.Pool, clinicID uuid.UUID, now time.Time) error {
+	q := db.New(pool)
+	patientsSvc := patients.NewService(patients.NewRepository(q))
+	proceduresSvc := procedures.NewService(pool, procedures.NewRepository(q))
+	usersSvc := users.NewService(pool, users.NewRepository(q))
+	roomsSvc := rooms.NewService(rooms.NewRepository(q))
+	invSvc := inventory.NewService(pool, inventory.NewRepository(q), proceduresSvc)
+	apptSvc := appointments.NewService(pool, appointments.NewRepository(q), patientsSvc, roomsSvc, usersSvc, proceduresSvc, invSvc)
+	chargesSvc := visitcharges.NewService(pool, visitcharges.NewRepository(q), patientsSvc)
+	apptSvc.OnStatus(chargesSvc.AppointmentStatusChanged)
+
+	patientID, err := patientIDByCPF(ctx, patientsSvc, clinicID, demoPatients[demoStandalonePatient])
+	if err != nil {
+		return err
+	}
+	have, err := chargesSvc.ListByPatient(ctx, clinicID, patientID)
+	if err != nil {
+		return fmt.Errorf("list visit charges: %w", err)
+	}
+	for _, c := range have {
+		if c.Kind == visitcharges.KindProcedure {
+			return nil
+		}
+	}
+	dentist, err := q.GetUserByEmail(ctx, demoUsers[1].email)
+	if err != nil {
+		return fmt.Errorf("get demo dentist: %w", err)
+	}
+	rs, err := seedRooms(ctx, roomsSvc, clinicID)
+	if err != nil {
+		return err
+	}
+	procID, err := procedureIDByCode(ctx, proceduresSvc, clinicID, "PREV-CLEAN", map[string]uuid.UUID{})
+	if err != nil {
+		return err
+	}
+	start := weekdayAt(now.AddDate(0, 0, -7), 15)
+	reason := "Limpeza e profilaxia"
+	appt, err := apptSvc.Create(ctx, clinicID, patientID, appointments.Schedule{
+		DentistID: dentist.ID, RoomID: rs[0].ID, StartsAt: start.UTC(), EndsAt: start.Add(30 * time.Minute).UTC(), Reason: &reason,
+	})
+	if err != nil {
+		return fmt.Errorf("create standalone appointment: %w", err)
+	}
+	path := statusPath(appointments.StatusCompleted)
+	for _, s := range path[:len(path)-1] {
+		if _, err := apptSvc.SetStatus(ctx, clinicID, dentist.ID, appt.ID, s, nil, nil, nil); err != nil {
+			return fmt.Errorf("set %s on standalone appointment: %w", s, err)
+		}
+	}
+	entries := []appointments.ProcedureEntry{{ProcedureID: procID, Quantity: 1}}
+	if _, err := apptSvc.ReplaceProcedures(ctx, clinicID, dentist.ID, appt.ID, entries); err != nil {
+		return fmt.Errorf("record standalone procedures: %w", err)
+	}
+	if _, err := apptSvc.SetStatus(ctx, clinicID, dentist.ID, appt.ID, appointments.StatusCompleted, nil, nil, nil); err != nil {
+		return fmt.Errorf("complete standalone appointment: %w", err)
+	}
+	return nil
 }

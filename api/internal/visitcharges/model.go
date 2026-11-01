@@ -1,10 +1,12 @@
-// Package visitcharges é a cobrança de cada visita de manutenção: nasce
-// quando a consulta é concluída, com o preço vigente no dia congelado, e é
-// paga pelo livro de payments. Desconto pontual (cortesia) exige motivo.
+// Package visitcharges é a cobrança do que se faz numa consulta: a visita de
+// manutenção de um plano e o procedimento de consulta avulsa. Nasce quando a
+// consulta é concluída, com o preço vigente no dia congelado, e é paga pelo
+// livro de payments. Desconto pontual (cortesia) exige motivo.
 package visitcharges
 
 import (
 	"fmt"
+	"math"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -25,6 +27,17 @@ const (
 	StatusCancelled Status = "cancelled"
 )
 
+// Kind é a origem da cobrança.
+type Kind string
+
+// Espelham o check de visit_charges.kind.
+const (
+	// KindMaintenance é a sessão de manutenção de um plano (plano, item e sessão).
+	KindMaintenance Kind = "maintenance"
+	// KindProcedure é o procedimento registrado numa consulta avulsa.
+	KindProcedure Kind = "procedure"
+)
+
 func (s Status) valid() bool {
 	switch s {
 	case StatusOpen, StatusPaid, StatusCourtesy, StatusCancelled:
@@ -36,12 +49,16 @@ func (s Status) valid() bool {
 // Charge é a cobrança de uma visita, com a posição financeira calculada.
 // DueCents é o que ainda falta receber: zero na cortesia e na cancelada.
 type Charge struct {
-	ID             uuid.UUID
-	ClinicID       uuid.UUID
-	PatientID      uuid.UUID
-	PatientName    string
-	PlanID         uuid.UUID
-	ItemID         uuid.UUID
+	ID          uuid.UUID
+	ClinicID    uuid.UUID
+	PatientID   uuid.UUID
+	PatientName string
+	Kind        Kind
+	// PlanID e ItemID só existem na manutenção.
+	PlanID         *uuid.UUID
+	ItemID         *uuid.UUID
+	ProcedureID    uuid.UUID
+	ProcedureName  string
 	SessionID      *uuid.UUID
 	AppointmentID  uuid.UUID
 	AmountCents    br.Cents
@@ -58,10 +75,20 @@ type Charge struct {
 }
 
 // NewCharge é a cobrança a criar; o valor é o preço vigente em ChargeDate.
+// Plano, item e sessão são da manutenção; a avulsa os deixa nulos.
 type NewCharge struct {
-	PatientID, PlanID, ItemID, SessionID, AppointmentID uuid.UUID
-	AmountCents                                         br.Cents
-	ChargeDate                                          time.Time
+	Kind                      Kind
+	PatientID, AppointmentID  uuid.UUID
+	ProcedureID               uuid.UUID
+	PlanID, ItemID, SessionID *uuid.UUID
+	AmountCents               br.Cents
+	ChargeDate                time.Time
+}
+
+// lineAmount é o valor de uma linha de procedimento: preço do catálogo vezes
+// a quantidade, arredondado ao centavo.
+func lineAmount(priceCents int64, quantity float64) br.Cents {
+	return br.Cents(math.Round(float64(priceCents) * quantity))
 }
 
 // ListFilter filtra a listagem; campos nulos não filtram.
@@ -128,4 +155,38 @@ func cleanReason(s string) (string, error) {
 		return "", httpx.ValidationError(map[string]string{"reason": fmt.Sprintf("Deve ter no máximo %d caracteres", maxReasonLength)})
 	}
 	return s, nil
+}
+
+// Covered diz por que uma linha da consulta não gera cobrança.
+type Covered string
+
+const (
+	CoveredByPlan  Covered = "plan"  // sessão de item de plano, coberta pelo orçamento do plano
+	CoveredByQuote Covered = "quote" // saldo de item de orçamento avulso aceito
+)
+
+// PreviewItem é uma linha do que a conclusão da consulta cobraria: coberta
+// (Covered preenchido, valor zero) ou a cobrar pelo preço do catálogo.
+type PreviewItem struct {
+	ProcedureID   uuid.UUID
+	ProcedureName string
+	Quantity      float64
+	Covered       Covered
+	QuoteID       *uuid.UUID
+	QuoteNumber   *int32
+	AmountCents   br.Cents
+}
+
+type previewQuote struct {
+	id     uuid.UUID
+	number int32
+}
+
+// previewCovered devolve it como linha coberta de quantity unidades.
+func previewCovered(it PreviewItem, by Covered, q *previewQuote, quantity float64) PreviewItem {
+	it.Quantity, it.Covered = quantity, by
+	if q != nil {
+		it.QuoteID, it.QuoteNumber = &q.id, &q.number
+	}
+	return it
 }

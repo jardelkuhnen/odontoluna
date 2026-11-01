@@ -7,6 +7,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 
+	"github.com/jardelkuhnen/odontoluna/api/internal/appointments"
 	"github.com/jardelkuhnen/odontoluna/api/internal/db"
 	"github.com/jardelkuhnen/odontoluna/api/internal/platform/br"
 )
@@ -71,10 +72,169 @@ func (r *Repository) ActiveExists(ctx context.Context, clinicID, sessionID uuid.
 
 func (r *Repository) Insert(ctx context.Context, clinicID uuid.UUID, c NewCharge) error {
 	_, err := r.q.InsertVisitCharge(ctx, db.InsertVisitChargeParams{
-		ClinicID: clinicID, PatientID: c.PatientID, PlanID: c.PlanID, ItemID: c.ItemID, SessionID: &c.SessionID,
-		AppointmentID: c.AppointmentID, AmountCents: int64(c.AmountCents), ChargeDate: c.ChargeDate,
+		ClinicID: clinicID, PatientID: c.PatientID, Kind: string(c.Kind), PlanID: c.PlanID, ItemID: c.ItemID,
+		SessionID: c.SessionID, ProcedureID: c.ProcedureID, AppointmentID: c.AppointmentID,
+		AmountCents: int64(c.AmountCents), ChargeDate: c.ChargeDate,
 	})
 	return err
+}
+
+// ProcedureChargeExists diz se a consulta já tem cobrança ativa de procedimento avulso.
+func (r *Repository) ProcedureChargeExists(ctx context.Context, clinicID, appointmentID uuid.UUID) (bool, error) {
+	return r.q.ActiveProcedureChargeExists(ctx, db.ActiveProcedureChargeExistsParams{ClinicID: clinicID, AppointmentID: appointmentID})
+}
+
+// LockByAppointment trava as cobranças ativas de procedimento avulso da consulta.
+func (r *Repository) LockByAppointment(ctx context.Context, clinicID, appointmentID uuid.UUID) ([]Locked, error) {
+	rows, err := r.q.LockActiveProcedureChargesOfAppointment(ctx, db.LockActiveProcedureChargesOfAppointmentParams{
+		ClinicID: clinicID, AppointmentID: appointmentID,
+	})
+	if err != nil {
+		return nil, err
+	}
+	out := make([]Locked, len(rows))
+	for i, row := range rows {
+		out[i], err = r.ledger(ctx, clinicID, row.ID, Locked{
+			ID: row.ID, Status: Status(row.Status), AmountCents: br.Cents(row.AmountCents), DiscountCents: br.Cents(row.DiscountCents),
+		})
+		if err != nil {
+			return nil, err
+		}
+	}
+	return out, nil
+}
+
+// balances devolve o saldo dos itens de orçamento avulso aceito do paciente,
+// do orçamento mais antigo ao mais novo, sem os esgotados.
+func (r *Repository) balances(ctx context.Context, clinicID, patientID uuid.UUID) ([]balance, error) {
+	rows, err := r.q.ListQuoteItemBalances(ctx, db.ListQuoteItemBalancesParams{ClinicID: clinicID, PatientID: patientID})
+	if err != nil {
+		return nil, err
+	}
+	var out []balance
+	for _, row := range rows {
+		if h := hundredths(row.Remaining); h > 0 {
+			out = append(out, balance{QuoteItemID: row.QuoteItemID, QuoteID: row.QuoteID, QuoteNumber: row.QuoteNumber, ProcedureID: row.ProcedureID, Hundredths: h})
+		}
+	}
+	return out, nil
+}
+
+// CoverProcedures vincula, na transação do repository, as linhas da consulta
+// aos itens de orçamento avulso aceito do paciente, consumindo o saldo. O
+// que passa do saldo vira linha própria, sem vínculo, a cobrar. Os orçamentos
+// ficam travados até o fim da transação.
+func (r *Repository) CoverProcedures(ctx context.Context, clinicID, patientID, appointmentID uuid.UUID) error {
+	rows, err := r.q.ListUncoveredProcedureLines(ctx, db.ListUncoveredProcedureLinesParams{ClinicID: clinicID, AppointmentID: appointmentID})
+	if err != nil || len(rows) == 0 {
+		return err
+	}
+	if _, err := r.q.LockPatientQuotes(ctx, db.LockPatientQuotesParams{ClinicID: clinicID, PatientID: patientID}); err != nil {
+		return err
+	}
+	bal, err := r.balances(ctx, clinicID, patientID)
+	if err != nil {
+		return err
+	}
+	lines := make([]line, len(rows))
+	for i, row := range rows {
+		lines[i] = line{ID: row.ID, ProcedureID: row.ProcedureID, CreatedBy: row.CreatedBy, Hundredths: hundredths(row.Quantity)}
+	}
+	for i, pieces := range allocate(lines, bal) {
+		if pieces[0].QuoteItemID == nil {
+			continue // nada coberto: a linha segue inteira, a cobrar
+		}
+		l := lines[i]
+		if err := r.q.SetProcedureLineCoverage(ctx, db.SetProcedureLineCoverageParams{
+			ID: l.ID, ClinicID: clinicID, Quantity: fromHundredths(pieces[0].Hundredths), QuoteItemID: pieces[0].QuoteItemID,
+		}); err != nil {
+			return err
+		}
+		for _, p := range pieces[1:] {
+			if err := r.q.InsertProcedureLinePiece(ctx, db.InsertProcedureLinePieceParams{
+				ClinicID: clinicID, AppointmentID: appointmentID, ProcedureID: l.ProcedureID, QuoteItemID: p.QuoteItemID,
+				Quantity: fromHundredths(p.Hundredths), CreatedBy: l.CreatedBy,
+			}); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
+}
+
+// UncoverProcedures desfaz os vínculos da consulta com orçamentos, devolvendo o saldo.
+func (r *Repository) UncoverProcedures(ctx context.Context, clinicID, appointmentID uuid.UUID) error {
+	return r.q.ClearProcedureCoverage(ctx, db.ClearProcedureCoverageParams{ClinicID: clinicID, AppointmentID: appointmentID})
+}
+
+// Preview mostra, linha a linha, o que a conclusão da consulta cobraria ou
+// por que não cobraria. Não grava nada.
+func (r *Repository) Preview(ctx context.Context, clinicID, appointmentID uuid.UUID) ([]PreviewItem, error) {
+	patientID, err := r.q.GetAppointmentPatient(ctx, db.GetAppointmentPatientParams{ID: appointmentID, ClinicID: clinicID})
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil, appointments.ErrAppointmentNotFound
+	}
+	if err != nil {
+		return nil, err
+	}
+	rows, err := r.q.ListProcedureLinesForPreview(ctx, db.ListProcedureLinesForPreviewParams{ClinicID: clinicID, AppointmentID: appointmentID})
+	if err != nil {
+		return nil, err
+	}
+	bal, err := r.balances(ctx, clinicID, patientID)
+	if err != nil {
+		return nil, err
+	}
+	// As linhas ainda sem cobertura são repartidas entre os saldos, como na conclusão.
+	var open []line
+	for _, row := range rows {
+		if row.PlanItemID == nil && row.QuoteID == nil {
+			open = append(open, line{ID: row.ID, ProcedureID: row.ProcedureID, Hundredths: hundredths(row.Quantity)})
+		}
+	}
+	split := map[uuid.UUID][]piece{}
+	for i, pieces := range allocate(open, bal) {
+		split[open[i].ID] = pieces
+	}
+	var out []PreviewItem
+	for _, row := range rows {
+		it := PreviewItem{ProcedureID: row.ProcedureID, ProcedureName: row.ProcedureName}
+		switch {
+		case row.PlanItemID != nil:
+			out = append(out, previewCovered(it, CoveredByPlan, nil, row.Quantity))
+		case row.QuoteID != nil:
+			out = append(out, previewCovered(it, CoveredByQuote, &previewQuote{id: *row.QuoteID, number: *row.QuoteNumber}, row.Quantity))
+		default:
+			for _, p := range split[row.ID] {
+				if p.QuoteItemID != nil {
+					out = append(out, previewCovered(it, CoveredByQuote, &previewQuote{id: *p.QuoteID, number: p.QuoteNumber}, fromHundredths(p.Hundredths)))
+					continue
+				}
+				it.Quantity = fromHundredths(p.Hundredths)
+				it.AmountCents = lineAmount(row.PriceCents, it.Quantity)
+				out = append(out, it)
+			}
+		}
+	}
+	return out, nil
+}
+
+// Chargeable são as linhas da consulta que geram cobrança de procedimento avulso.
+func (r *Repository) Chargeable(ctx context.Context, clinicID, patientID, appointmentID uuid.UUID) ([]NewCharge, error) {
+	rows, err := r.q.ListChargeableProcedures(ctx, db.ListChargeableProceduresParams{
+		ClinicID: clinicID, AppointmentID: appointmentID,
+	})
+	if err != nil {
+		return nil, err
+	}
+	out := make([]NewCharge, len(rows))
+	for i, row := range rows {
+		out[i] = NewCharge{
+			Kind: KindProcedure, PatientID: patientID, AppointmentID: appointmentID, ProcedureID: row.ProcedureID,
+			AmountCents: lineAmount(row.PriceCents, row.Quantity),
+		}
+	}
+	return out, nil
 }
 
 func (r *Repository) SetStatus(ctx context.Context, clinicID, id uuid.UUID, s Status) error {
@@ -135,7 +295,8 @@ func toModel(c db.ListVisitChargesRow) Charge {
 	s := Status(c.Status)
 	amount, discount, paid, refunded := br.Cents(c.AmountCents), br.Cents(c.DiscountCents), br.Cents(c.PaidCents), br.Cents(c.RefundedCents)
 	return Charge{
-		ID: c.ID, ClinicID: c.ClinicID, PatientID: c.PatientID, PatientName: c.PatientName, PlanID: c.PlanID, ItemID: c.ItemID,
+		ID: c.ID, ClinicID: c.ClinicID, PatientID: c.PatientID, PatientName: c.PatientName, Kind: Kind(c.Kind), PlanID: c.PlanID, ItemID: c.ItemID,
+		ProcedureID: c.ProcedureID, ProcedureName: c.ProcedureName,
 		SessionID: c.SessionID, AppointmentID: c.AppointmentID, AmountCents: amount,
 		DiscountCents: discount, DiscountReason: c.DiscountReason, ChargeDate: c.ChargeDate,
 		Status: s, CancelledAt: c.CancelledAt, CancelReason: c.CancelReason,

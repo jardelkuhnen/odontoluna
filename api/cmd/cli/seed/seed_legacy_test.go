@@ -95,12 +95,12 @@ func take(t *testing.T, pool *pgxpool.Pool, clinicID uuid.UUID) snapshot {
 	count(&s.Sessions, "select count(*) from treatment_plan_sessions where clinic_id = $1")
 	count(&s.QuotePayments, "select count(*) from payments where clinic_id = $1 and quote_id is not null")
 	count(&s.VisitPayments, "select count(*) from payments where clinic_id = $1 and visit_charge_id is not null")
-	count(&s.Charges, "select count(*) from visit_charges where clinic_id = $1")
+	count(&s.Charges, "select count(*) from visit_charges where clinic_id = $1 and kind = 'maintenance'")
 	count(&s.Materials, "select count(*) from materials where clinic_id = $1")
 	count(&s.Plans, "select count(*) from treatment_plans where clinic_id = $1")
 	count(&s.Patients, "select count(*) from patients where clinic_id = $1")
 	require.NoError(t, pool.QueryRow(ctx,
-		"select coalesce(string_agg(amount_cents::text, ',' order by charge_date, id), '') from visit_charges where clinic_id = $1",
+		"select coalesce(string_agg(amount_cents::text, ',' order by charge_date, id), '') from visit_charges where clinic_id = $1 and kind = 'maintenance'",
 		clinicID).Scan(&s.ChargeAmounts))
 	return s
 }
@@ -127,7 +127,8 @@ func TestDemoOverLegacySeededDatabase(t *testing.T) {
 			assert.Equal(t, before.Patients, after.Patients)
 			assert.GreaterOrEqual(t, after.Appointments, before.Appointments)
 			if upTo != "base" {
-				assert.Equal(t, before.Appointments, after.Appointments)
+				// Só a consulta avulsa cobrada é nova (o seed dela é posterior).
+				assert.Equal(t, before.Appointments+1, after.Appointments)
 				assert.Equal(t, before.Sessions, after.Sessions)
 				assert.Equal(t, before.QuotePayments, after.QuotePayments)
 				assert.Equal(t, before.Plans, after.Plans)

@@ -60,6 +60,8 @@ func New(cfg config.Config, logger *slog.Logger, pool *pgxpool.Pool, sender mail
 	quotesSvc.OnPlanQuote(plansSvc.QuoteDecided)
 	// Concluir a consulta gera a cobrança das manutenções feitas nela, na mesma transação.
 	appointmentsSvc.OnStatus(plansSvc.AppointmentStatusChanged)
+	// Em consulta avulsa, concluir cobra os procedimentos registrados e reabrir cancela a cobrança.
+	appointmentsSvc.OnStatus(chargesSvc.AppointmentStatusChanged)
 	paymentsSvc := payments.NewService(pool, payments.NewRepository(q), quotesSvc, patientsSvc, chargesSvc)
 	reportsSvc := reports.NewService(reports.NewRepository(q))
 	signupSvc := signup.NewService(pool, signup.NewRepository(q), usersSvc, proceduresSvc, sender, cfg.AppURL)

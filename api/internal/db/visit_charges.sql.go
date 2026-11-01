@@ -32,6 +32,26 @@ func (q *Queries) ActiveChargeExists(ctx context.Context, arg ActiveChargeExists
 	return exists, err
 }
 
+const activeProcedureChargeExists = `-- name: ActiveProcedureChargeExists :one
+select exists (
+  select 1 from visit_charges
+  where clinic_id = $1 and appointment_id = $2 and kind = 'procedure' and status <> 'cancelled'
+)
+`
+
+type ActiveProcedureChargeExistsParams struct {
+	ClinicID      uuid.UUID
+	AppointmentID uuid.UUID
+}
+
+// A consulta já tem cobrança ativa de procedimento avulso?
+func (q *Queries) ActiveProcedureChargeExists(ctx context.Context, arg ActiveProcedureChargeExistsParams) (bool, error) {
+	row := q.db.QueryRow(ctx, activeProcedureChargeExists, arg.ClinicID, arg.AppointmentID)
+	var exists bool
+	err := row.Scan(&exists)
+	return exists, err
+}
+
 const cancelVisitCharge = `-- name: CancelVisitCharge :exec
 update visit_charges
 set status = 'cancelled', cancelled_at = now(), cancel_reason = $1, updated_at = now()
@@ -49,14 +69,47 @@ func (q *Queries) CancelVisitCharge(ctx context.Context, arg CancelVisitChargePa
 	return err
 }
 
+const clearProcedureCoverage = `-- name: ClearProcedureCoverage :exec
+update appointment_procedures set quote_item_id = null
+where clinic_id = $1 and appointment_id = $2 and quote_item_id is not null
+`
+
+type ClearProcedureCoverageParams struct {
+	ClinicID      uuid.UUID
+	AppointmentID uuid.UUID
+}
+
+// Reabrir a consulta devolve o saldo dos itens de orçamento.
+func (q *Queries) ClearProcedureCoverage(ctx context.Context, arg ClearProcedureCoverageParams) error {
+	_, err := q.db.Exec(ctx, clearProcedureCoverage, arg.ClinicID, arg.AppointmentID)
+	return err
+}
+
+const getAppointmentPatient = `-- name: GetAppointmentPatient :one
+select patient_id from appointments where id = $1 and clinic_id = $2
+`
+
+type GetAppointmentPatientParams struct {
+	ID       uuid.UUID
+	ClinicID uuid.UUID
+}
+
+func (q *Queries) GetAppointmentPatient(ctx context.Context, arg GetAppointmentPatientParams) (uuid.UUID, error) {
+	row := q.db.QueryRow(ctx, getAppointmentPatient, arg.ID, arg.ClinicID)
+	var patient_id uuid.UUID
+	err := row.Scan(&patient_id)
+	return patient_id, err
+}
+
 const getVisitCharge = `-- name: GetVisitCharge :one
-select vc.id, vc.clinic_id, vc.patient_id, vc.plan_id, vc.item_id, vc.session_id, vc.appointment_id, vc.amount_cents, vc.discount_cents, vc.discount_reason, vc.discounted_by, vc.charge_date, vc.status, vc.cancelled_at, vc.cancel_reason, vc.created_at, vc.updated_at, pt.full_name as patient_name,
+select vc.id, vc.clinic_id, vc.patient_id, vc.plan_id, vc.item_id, vc.session_id, vc.appointment_id, vc.amount_cents, vc.discount_cents, vc.discount_reason, vc.discounted_by, vc.charge_date, vc.status, vc.cancelled_at, vc.cancel_reason, vc.created_at, vc.updated_at, vc.procedure_id, vc.kind, pt.full_name as patient_name, pr.name as procedure_name,
   coalesce((select sum(p.amount_cents) from payments p
     where p.clinic_id = vc.clinic_id and p.visit_charge_id = vc.id and p.kind = 'payment'), 0)::bigint as paid_cents,
   coalesce((select sum(p.amount_cents) from payments p
     where p.clinic_id = vc.clinic_id and p.visit_charge_id = vc.id and p.kind = 'refund'), 0)::bigint as refunded_cents
 from visit_charges vc
 join patients pt on pt.id = vc.patient_id and pt.clinic_id = vc.clinic_id
+join procedures pr on pr.id = vc.procedure_id and pr.clinic_id = vc.clinic_id
 where vc.id = $1 and vc.clinic_id = $2
 `
 
@@ -69,8 +122,8 @@ type GetVisitChargeRow struct {
 	ID             uuid.UUID
 	ClinicID       uuid.UUID
 	PatientID      uuid.UUID
-	PlanID         uuid.UUID
-	ItemID         uuid.UUID
+	PlanID         *uuid.UUID
+	ItemID         *uuid.UUID
 	SessionID      *uuid.UUID
 	AppointmentID  uuid.UUID
 	AmountCents    int64
@@ -83,7 +136,10 @@ type GetVisitChargeRow struct {
 	CancelReason   *string
 	CreatedAt      time.Time
 	UpdatedAt      time.Time
+	ProcedureID    uuid.UUID
+	Kind           string
 	PatientName    string
+	ProcedureName  string
 	PaidCents      int64
 	RefundedCents  int64
 }
@@ -109,18 +165,49 @@ func (q *Queries) GetVisitCharge(ctx context.Context, arg GetVisitChargeParams) 
 		&i.CancelReason,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.ProcedureID,
+		&i.Kind,
 		&i.PatientName,
+		&i.ProcedureName,
 		&i.PaidCents,
 		&i.RefundedCents,
 	)
 	return i, err
 }
 
+const insertProcedureLinePiece = `-- name: InsertProcedureLinePiece :exec
+insert into appointment_procedures (clinic_id, appointment_id, procedure_id, quote_item_id, quantity, created_by)
+values ($1, $2, $3, $4, $5::float8, $6)
+`
+
+type InsertProcedureLinePieceParams struct {
+	ClinicID      uuid.UUID
+	AppointmentID uuid.UUID
+	ProcedureID   uuid.UUID
+	QuoteItemID   *uuid.UUID
+	Quantity      float64
+	CreatedBy     uuid.UUID
+}
+
+// Pedaço de uma linha dividida, coberto por um item de orçamento ou, sem
+// ele, a cobrar.
+func (q *Queries) InsertProcedureLinePiece(ctx context.Context, arg InsertProcedureLinePieceParams) error {
+	_, err := q.db.Exec(ctx, insertProcedureLinePiece,
+		arg.ClinicID,
+		arg.AppointmentID,
+		arg.ProcedureID,
+		arg.QuoteItemID,
+		arg.Quantity,
+		arg.CreatedBy,
+	)
+	return err
+}
+
 const insertVisitCharge = `-- name: InsertVisitCharge :one
 insert into visit_charges (
-  clinic_id, patient_id, plan_id, item_id, session_id, appointment_id, amount_cents, charge_date
+  clinic_id, patient_id, kind, plan_id, item_id, session_id, procedure_id, appointment_id, amount_cents, charge_date
 ) values (
-  $1, $2, $3, $4, $5, $6, $7, $8
+  $1, $2, $3, $4, $5, $6, $7, $8, $9, $10
 )
 returning id
 `
@@ -128,9 +215,11 @@ returning id
 type InsertVisitChargeParams struct {
 	ClinicID      uuid.UUID
 	PatientID     uuid.UUID
-	PlanID        uuid.UUID
-	ItemID        uuid.UUID
+	Kind          string
+	PlanID        *uuid.UUID
+	ItemID        *uuid.UUID
 	SessionID     *uuid.UUID
+	ProcedureID   uuid.UUID
 	AppointmentID uuid.UUID
 	AmountCents   int64
 	ChargeDate    time.Time
@@ -140,9 +229,11 @@ func (q *Queries) InsertVisitCharge(ctx context.Context, arg InsertVisitChargePa
 	row := q.db.QueryRow(ctx, insertVisitCharge,
 		arg.ClinicID,
 		arg.PatientID,
+		arg.Kind,
 		arg.PlanID,
 		arg.ItemID,
 		arg.SessionID,
+		arg.ProcedureID,
 		arg.AppointmentID,
 		arg.AmountCents,
 		arg.ChargeDate,
@@ -152,14 +243,216 @@ func (q *Queries) InsertVisitCharge(ctx context.Context, arg InsertVisitChargePa
 	return id, err
 }
 
+const listChargeableProcedures = `-- name: ListChargeableProcedures :many
+select p.id as procedure_id, p.price_cents, ap.quantity::float8 as quantity
+from appointment_procedures ap
+join procedures p on p.id = ap.procedure_id and p.clinic_id = ap.clinic_id
+where ap.clinic_id = $1 and ap.appointment_id = $2
+  and ap.plan_item_id is null and ap.quote_item_id is null and p.price_cents > 0
+order by ap.created_at, ap.id
+`
+
+type ListChargeableProceduresParams struct {
+	ClinicID      uuid.UUID
+	AppointmentID uuid.UUID
+}
+
+type ListChargeableProceduresRow struct {
+	ProcedureID uuid.UUID
+	PriceCents  int64
+	Quantity    float64
+}
+
+// Linhas da consulta que geram cobrança pelo preço do catálogo: as que não
+// são de sessão de plano (plan_item_id: coberta pelo orçamento do plano; a
+// manutenção tem a cobrança da sessão) nem cobertas por item de orçamento
+// avulso (quote_item_id, gravado por CoverProcedures).
+func (q *Queries) ListChargeableProcedures(ctx context.Context, arg ListChargeableProceduresParams) ([]ListChargeableProceduresRow, error) {
+	rows, err := q.db.Query(ctx, listChargeableProcedures, arg.ClinicID, arg.AppointmentID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListChargeableProceduresRow
+	for rows.Next() {
+		var i ListChargeableProceduresRow
+		if err := rows.Scan(&i.ProcedureID, &i.PriceCents, &i.Quantity); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listProcedureLinesForPreview = `-- name: ListProcedureLinesForPreview :many
+select ap.id, ap.procedure_id, pr.name as procedure_name, pr.price_cents, ap.quantity::float8 as quantity,
+  ap.plan_item_id, q.id as quote_id, q.number as quote_number
+from appointment_procedures ap
+join procedures pr on pr.id = ap.procedure_id and pr.clinic_id = ap.clinic_id
+left join quote_items qi on qi.id = ap.quote_item_id and qi.clinic_id = ap.clinic_id
+left join quotes q on q.id = qi.quote_id and q.clinic_id = qi.clinic_id
+where ap.clinic_id = $1 and ap.appointment_id = $2
+order by ap.created_at, ap.id
+`
+
+type ListProcedureLinesForPreviewParams struct {
+	ClinicID      uuid.UUID
+	AppointmentID uuid.UUID
+}
+
+type ListProcedureLinesForPreviewRow struct {
+	ID            uuid.UUID
+	ProcedureID   uuid.UUID
+	ProcedureName string
+	PriceCents    int64
+	Quantity      float64
+	PlanItemID    *uuid.UUID
+	QuoteID       *uuid.UUID
+	QuoteNumber   *int32
+}
+
+// O que foi feito na consulta, com o que cobre cada linha: item de plano,
+// orçamento avulso (número) ou nada, e o preço do catálogo.
+func (q *Queries) ListProcedureLinesForPreview(ctx context.Context, arg ListProcedureLinesForPreviewParams) ([]ListProcedureLinesForPreviewRow, error) {
+	rows, err := q.db.Query(ctx, listProcedureLinesForPreview, arg.ClinicID, arg.AppointmentID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListProcedureLinesForPreviewRow
+	for rows.Next() {
+		var i ListProcedureLinesForPreviewRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.ProcedureID,
+			&i.ProcedureName,
+			&i.PriceCents,
+			&i.Quantity,
+			&i.PlanItemID,
+			&i.QuoteID,
+			&i.QuoteNumber,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listQuoteItemBalances = `-- name: ListQuoteItemBalances :many
+select qi.id as quote_item_id, q.id as quote_id, q.number as quote_number, qi.procedure_id,
+  (qi.quantity - coalesce((
+    select sum(ap.quantity) from appointment_procedures ap
+    join appointments a on a.id = ap.appointment_id and a.clinic_id = ap.clinic_id
+    where ap.clinic_id = qi.clinic_id and ap.quote_item_id = qi.id and a.status = 'completed'
+  ), 0))::float8 as remaining
+from quote_items qi
+join quotes q on q.id = qi.quote_id and q.clinic_id = qi.clinic_id
+where qi.clinic_id = $1 and q.patient_id = $2 and q.status = 'accepted' and q.plan_id is null
+order by q.number, qi.position
+`
+
+type ListQuoteItemBalancesParams struct {
+	ClinicID  uuid.UUID
+	PatientID uuid.UUID
+}
+
+type ListQuoteItemBalancesRow struct {
+	QuoteItemID uuid.UUID
+	QuoteID     uuid.UUID
+	QuoteNumber int32
+	ProcedureID uuid.UUID
+	Remaining   float64
+}
+
+// Saldo de cada item de orçamento avulso aceito do paciente: a quantidade do
+// item menos o consumido por consultas concluídas, do orçamento mais antigo
+// ao mais novo.
+func (q *Queries) ListQuoteItemBalances(ctx context.Context, arg ListQuoteItemBalancesParams) ([]ListQuoteItemBalancesRow, error) {
+	rows, err := q.db.Query(ctx, listQuoteItemBalances, arg.ClinicID, arg.PatientID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListQuoteItemBalancesRow
+	for rows.Next() {
+		var i ListQuoteItemBalancesRow
+		if err := rows.Scan(
+			&i.QuoteItemID,
+			&i.QuoteID,
+			&i.QuoteNumber,
+			&i.ProcedureID,
+			&i.Remaining,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listUncoveredProcedureLines = `-- name: ListUncoveredProcedureLines :many
+select id, procedure_id, quantity::float8 as quantity, created_by from appointment_procedures
+where clinic_id = $1 and appointment_id = $2 and plan_item_id is null and quote_item_id is null
+order by created_at, id
+`
+
+type ListUncoveredProcedureLinesParams struct {
+	ClinicID      uuid.UUID
+	AppointmentID uuid.UUID
+}
+
+type ListUncoveredProcedureLinesRow struct {
+	ID          uuid.UUID
+	ProcedureID uuid.UUID
+	Quantity    float64
+	CreatedBy   uuid.UUID
+}
+
+// Linhas lançadas à mão e ainda sem vínculo com orçamento.
+func (q *Queries) ListUncoveredProcedureLines(ctx context.Context, arg ListUncoveredProcedureLinesParams) ([]ListUncoveredProcedureLinesRow, error) {
+	rows, err := q.db.Query(ctx, listUncoveredProcedureLines, arg.ClinicID, arg.AppointmentID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListUncoveredProcedureLinesRow
+	for rows.Next() {
+		var i ListUncoveredProcedureLinesRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.ProcedureID,
+			&i.Quantity,
+			&i.CreatedBy,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listVisitCharges = `-- name: ListVisitCharges :many
-select vc.id, vc.clinic_id, vc.patient_id, vc.plan_id, vc.item_id, vc.session_id, vc.appointment_id, vc.amount_cents, vc.discount_cents, vc.discount_reason, vc.discounted_by, vc.charge_date, vc.status, vc.cancelled_at, vc.cancel_reason, vc.created_at, vc.updated_at, pt.full_name as patient_name,
+select vc.id, vc.clinic_id, vc.patient_id, vc.plan_id, vc.item_id, vc.session_id, vc.appointment_id, vc.amount_cents, vc.discount_cents, vc.discount_reason, vc.discounted_by, vc.charge_date, vc.status, vc.cancelled_at, vc.cancel_reason, vc.created_at, vc.updated_at, vc.procedure_id, vc.kind, pt.full_name as patient_name, pr.name as procedure_name,
   coalesce((select sum(p.amount_cents) from payments p
     where p.clinic_id = vc.clinic_id and p.visit_charge_id = vc.id and p.kind = 'payment'), 0)::bigint as paid_cents,
   coalesce((select sum(p.amount_cents) from payments p
     where p.clinic_id = vc.clinic_id and p.visit_charge_id = vc.id and p.kind = 'refund'), 0)::bigint as refunded_cents
 from visit_charges vc
 join patients pt on pt.id = vc.patient_id and pt.clinic_id = vc.clinic_id
+join procedures pr on pr.id = vc.procedure_id and pr.clinic_id = vc.clinic_id
 where vc.clinic_id = $1
   and ($2::uuid is null or vc.patient_id = $2::uuid)
   and ($3::uuid is null or vc.plan_id = $3::uuid)
@@ -178,8 +471,8 @@ type ListVisitChargesRow struct {
 	ID             uuid.UUID
 	ClinicID       uuid.UUID
 	PatientID      uuid.UUID
-	PlanID         uuid.UUID
-	ItemID         uuid.UUID
+	PlanID         *uuid.UUID
+	ItemID         *uuid.UUID
 	SessionID      *uuid.UUID
 	AppointmentID  uuid.UUID
 	AmountCents    int64
@@ -192,7 +485,10 @@ type ListVisitChargesRow struct {
 	CancelReason   *string
 	CreatedAt      time.Time
 	UpdatedAt      time.Time
+	ProcedureID    uuid.UUID
+	Kind           string
 	PatientName    string
+	ProcedureName  string
 	PaidCents      int64
 	RefundedCents  int64
 }
@@ -229,7 +525,10 @@ func (q *Queries) ListVisitCharges(ctx context.Context, arg ListVisitChargesPara
 			&i.CancelReason,
 			&i.CreatedAt,
 			&i.UpdatedAt,
+			&i.ProcedureID,
+			&i.Kind,
 			&i.PatientName,
+			&i.ProcedureName,
 			&i.PaidCents,
 			&i.RefundedCents,
 		); err != nil {
@@ -273,6 +572,84 @@ func (q *Queries) LockActiveChargeOfSession(ctx context.Context, arg LockActiveC
 	return i, err
 }
 
+const lockActiveProcedureChargesOfAppointment = `-- name: LockActiveProcedureChargesOfAppointment :many
+select id, status, amount_cents, discount_cents from visit_charges
+where clinic_id = $1 and appointment_id = $2 and kind = 'procedure' and status <> 'cancelled'
+order by created_at, id
+for update
+`
+
+type LockActiveProcedureChargesOfAppointmentParams struct {
+	ClinicID      uuid.UUID
+	AppointmentID uuid.UUID
+}
+
+type LockActiveProcedureChargesOfAppointmentRow struct {
+	ID            uuid.UUID
+	Status        string
+	AmountCents   int64
+	DiscountCents int64
+}
+
+func (q *Queries) LockActiveProcedureChargesOfAppointment(ctx context.Context, arg LockActiveProcedureChargesOfAppointmentParams) ([]LockActiveProcedureChargesOfAppointmentRow, error) {
+	rows, err := q.db.Query(ctx, lockActiveProcedureChargesOfAppointment, arg.ClinicID, arg.AppointmentID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []LockActiveProcedureChargesOfAppointmentRow
+	for rows.Next() {
+		var i LockActiveProcedureChargesOfAppointmentRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Status,
+			&i.AmountCents,
+			&i.DiscountCents,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const lockPatientQuotes = `-- name: LockPatientQuotes :many
+select id from quotes
+where clinic_id = $1 and patient_id = $2 and status = 'accepted' and plan_id is null
+order by number
+for update
+`
+
+type LockPatientQuotesParams struct {
+	ClinicID  uuid.UUID
+	PatientID uuid.UUID
+}
+
+// Trava os orçamentos avulsos aceitos do paciente até o fim da transação:
+// duas consultas concluídas ao mesmo tempo não consomem o mesmo saldo.
+func (q *Queries) LockPatientQuotes(ctx context.Context, arg LockPatientQuotesParams) ([]uuid.UUID, error) {
+	rows, err := q.db.Query(ctx, lockPatientQuotes, arg.ClinicID, arg.PatientID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []uuid.UUID
+	for rows.Next() {
+		var id uuid.UUID
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const lockVisitCharge = `-- name: LockVisitCharge :one
 select id, status, amount_cents, discount_cents from visit_charges
 where id = $1 and clinic_id = $2
@@ -303,6 +680,29 @@ func (q *Queries) LockVisitCharge(ctx context.Context, arg LockVisitChargeParams
 		&i.DiscountCents,
 	)
 	return i, err
+}
+
+const setProcedureLineCoverage = `-- name: SetProcedureLineCoverage :exec
+update appointment_procedures set quantity = $1::float8, quote_item_id = $2
+where id = $3 and clinic_id = $4
+`
+
+type SetProcedureLineCoverageParams struct {
+	Quantity    float64
+	QuoteItemID *uuid.UUID
+	ID          uuid.UUID
+	ClinicID    uuid.UUID
+}
+
+// Fixa a linha na quantidade coberta pelo item de orçamento.
+func (q *Queries) SetProcedureLineCoverage(ctx context.Context, arg SetProcedureLineCoverageParams) error {
+	_, err := q.db.Exec(ctx, setProcedureLineCoverage,
+		arg.Quantity,
+		arg.QuoteItemID,
+		arg.ID,
+		arg.ClinicID,
+	)
+	return err
 }
 
 const setVisitChargeDiscount = `-- name: SetVisitChargeDiscount :exec

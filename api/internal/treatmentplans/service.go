@@ -549,8 +549,8 @@ func (s *Service) chargeSession(ctx context.Context, q *db.Queries, repo *Reposi
 			continue
 		}
 		return s.charges.Create(ctx, q, clinicID, visitcharges.NewCharge{
-			PatientID: plan.PatientID, PlanID: plan.ID, ItemID: it.ID, SessionID: sess.ID,
-			AppointmentID: sess.AppointmentID, AmountCents: it.CurrentPriceCents, ChargeDate: day,
+			Kind: visitcharges.KindMaintenance, PatientID: plan.PatientID, PlanID: &plan.ID, ItemID: &it.ID, SessionID: &sess.ID,
+			ProcedureID: it.ProcedureID, AppointmentID: sess.AppointmentID, AmountCents: it.CurrentPriceCents, ChargeDate: day,
 		})
 	}
 	return ErrItemNotFound

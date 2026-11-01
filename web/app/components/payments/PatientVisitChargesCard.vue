@@ -1,7 +1,8 @@
 <script setup lang="ts">
 /**
- * "Manutenções a receber" na ficha do paciente: uma linha por visita de
- * manutenção cobrada, com data, valor e situação. Admin e recepção recebem
+ * "A receber" na ficha do paciente: uma linha por cobrança de visita
+ * (manutenção do plano ou procedimento de consulta avulsa), com data,
+ * procedimento, valor e situação. Admin e recepção recebem
  * (o mesmo modal de pagamento do orçamento) e lançam desconto.
  */
 import type { Patient, VisitCharge } from '~/types/api'
@@ -45,7 +46,7 @@ const refreshAll = () => refreshNuxtData([
   <SectionCard
     v-if="status === 'pending' || charges.length"
     icon="i-lucide-calendar-check"
-    title="Manutenções a receber"
+    title="A receber"
   >
     <USkeleton
       v-if="status === 'pending' && !data"
@@ -56,7 +57,7 @@ const refreshAll = () => refreshNuxtData([
         class="text-body text-muted mb-3"
         data-testid="visit-charges-total"
       >
-        {{ receivable > 0 ? 'A receber' : 'Nada a receber' }}
+        {{ receivable > 0 ? 'Total a receber' : 'Nada a receber' }}
         <Money
           v-if="receivable > 0"
           :cents="receivable"
@@ -74,8 +75,8 @@ const refreshAll = () => refreshNuxtData([
           data-testid="visit-charge"
         >
           <div class="min-w-0">
-            <p class="text-ui text-default tnum">
-              {{ formatDate(c.charge_date) }}
+            <p class="text-ui text-default">
+              <span class="tnum">{{ formatDate(c.charge_date) }}</span> · {{ chargeTitle(c) }}
             </p>
             <p class="text-caption text-muted">
               <Money :cents="c.amount_cents" /><template v-if="c.discount_cents">

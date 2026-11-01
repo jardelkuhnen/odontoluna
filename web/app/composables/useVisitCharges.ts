@@ -1,8 +1,9 @@
 import type {
-  ApiResponse, VisitCharge, VisitChargeDiscountInput, VisitChargeStatus
+  ApiResponse, VisitCharge, VisitChargeDiscountInput, VisitChargePreviewItem, VisitChargeStatus
 } from '~/types/api'
 import type { SemanticRole } from '~/utils/semantic'
 import { parsePriceToCents } from '~/composables/useProcedures'
+import { formatMoney } from '~/utils/format'
 
 /** Dar desconto e receber: admin e recepção; dentista só lê (AGENTS.md §7). */
 export const VISIT_CHARGE_WRITE_ROLES = ['admin', 'reception'] as const
@@ -19,6 +20,17 @@ export const VISIT_CHARGE_STATUS_ROLE: Record<VisitChargeStatus, SemanticRole> =
   paid: 'success',
   courtesy: 'info',
   cancelled: 'neutral'
+}
+
+/** Linha da cobrança: o procedimento, com a origem quando é manutenção. */
+export const chargeTitle = (c: Pick<VisitCharge, 'kind' | 'procedure_name'>): string =>
+  c.kind === 'maintenance' ? `Manutenção · ${c.procedure_name}` : c.procedure_name
+
+/** Situação de uma linha da prévia: coberta (plano ou orçamento #N) ou o valor a cobrar. */
+export function previewLabel(i: Pick<VisitChargePreviewItem, 'covered' | 'quote_number' | 'amount_cents'>): string {
+  if (i.covered === 'plan') return 'Coberto pelo plano'
+  if (i.covered === 'quote') return `Coberto pelo orçamento #${i.quote_number}`
+  return i.amount_cents > 0 ? `A cobrar ${formatMoney(i.amount_cents)}` : 'Sem cobrança'
 }
 
 /** Há saldo a receber? Cortesia e cancelada voltam `due_cents` zero. */
@@ -78,6 +90,9 @@ export function useVisitCharges() {
       (await get<ApiResponse<VisitCharge[]>>(base, {
         query: { patient_id: q.patientId || undefined, plan_id: q.planId || undefined, status: q.status || undefined }
       })).data,
+    /** O que concluir a consulta cobraria, linha a linha. */
+    preview: async (appointmentId: string) =>
+      (await get<ApiResponse<VisitChargePreviewItem[]>>(`${base}/preview`, { query: { appointment_id: appointmentId } })).data,
     get: async (id: string) => (await get<ApiResponse<VisitCharge>>(`${base}/${id}`)).data,
     discount: async (id: string, input: VisitChargeDiscountInput) =>
       (await post<ApiResponse<VisitCharge>>(`${base}/${id}/discount`, input)).data

@@ -11,6 +11,7 @@ import (
 func Routes(h *Handler) chi.Router {
 	r := chi.NewRouter()
 	r.Get("/", h.List)
+	r.Get("/preview", h.Preview)
 	r.Get("/{id}", h.Get)
 	r.Group(func(r chi.Router) {
 		r.Use(auth.RequireRole(auth.Admin, auth.Reception))

@@ -1,11 +1,13 @@
 package visitcharges
 
 import (
+	"errors"
 	"net/http"
 
 	"github.com/go-chi/chi/v5"
 	"github.com/google/uuid"
 
+	"github.com/jardelkuhnen/odontoluna/api/internal/appointments"
 	"github.com/jardelkuhnen/odontoluna/api/internal/platform/auth"
 	"github.com/jardelkuhnen/odontoluna/api/internal/platform/br"
 	"github.com/jardelkuhnen/odontoluna/api/internal/platform/httpx"
@@ -44,6 +46,27 @@ func (h *Handler) List(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	httpx.WriteJSON(w, http.StatusOK, ToResponses(cs))
+}
+
+// Preview atende GET /visit-charges/preview?appointment_id=: o que concluir a
+// consulta cobraria, para o modal de conclusão.
+func (h *Handler) Preview(w http.ResponseWriter, r *http.Request) {
+	id, err := uuid.Parse(r.URL.Query().Get("appointment_id"))
+	if err != nil {
+		httpx.WriteError(w, httpx.ValidationError(map[string]string{"appointment_id": "Identificador inválido"}))
+		return
+	}
+	ctx := r.Context()
+	items, err := h.svc.Preview(ctx, auth.ClinicID(ctx), id)
+	if errors.Is(err, appointments.ErrAppointmentNotFound) {
+		httpx.WriteError(w, httpx.NotFound("Consulta não encontrada"))
+		return
+	}
+	if err != nil {
+		httpx.WriteError(w, err)
+		return
+	}
+	httpx.WriteJSON(w, http.StatusOK, toPreviewResponses(items))
 }
 
 // Get atende GET /visit-charges/{id}.
