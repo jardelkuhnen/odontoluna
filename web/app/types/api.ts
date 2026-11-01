@@ -756,3 +756,32 @@ export interface ReceivedReport extends ReportTotals {
   by_method: MethodTotals[]
   days: DayTotals[]
 }
+
+// patient documents
+
+export type DocumentCategory = 'clinical' | 'administrative'
+
+/** Documento do paciente (`/patients/{id}/documents`). */
+export interface PatientDocument {
+  id: string
+  patient_id: string
+  category: DocumentCategory
+  name: string
+  content_type: string
+  size_bytes: number
+  status: 'pending' | 'available'
+  uploaded_by: string
+  created_at: string
+}
+
+/** `data` do POST: o documento e a URL pré-assinada para enviar o arquivo com PUT. */
+export interface DocumentUpload extends PatientDocument {
+  upload_url: string
+  expires_at: string
+}
+
+/** `data` de GET /documents/{id}/download. */
+export interface DocumentDownload {
+  url: string
+  expires_at: string
+}
