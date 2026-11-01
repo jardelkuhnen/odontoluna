@@ -305,6 +305,51 @@ export interface VisitNote {
   updated_at: string
 }
 
+// odontogram
+
+export type OdontogramKind
+  = | 'cavity' | 'restoration' | 'sealant'
+    | 'absent' | 'implant' | 'crown' | 'extraction_indicated'
+    | 'bracket' | 'band'
+export type OdontogramStatus = 'existing' | 'planned'
+export type OdontogramSurface = 'mesial' | 'distal' | 'occlusal' | 'buccal' | 'lingual'
+
+/** Marcação atual (`/patients/{id}/odontogram`). `surface` null: dente inteiro. */
+export interface OdontogramMark {
+  id: string
+  /** Número FDI (11–48 permanentes, 51–85 decíduos). */
+  tooth: number
+  surface: OdontogramSurface | null
+  kind: OdontogramKind
+  status: OdontogramStatus
+  created_at: string
+  updated_at: string
+}
+
+/** Corpo de PUT /patients/{id}/odontogram/marks. */
+export interface OdontogramMarkInput {
+  tooth: number
+  surface: OdontogramSurface | null
+  kind: OdontogramKind
+  status: OdontogramStatus
+  appointment_id?: string | null
+}
+
+/** Linha da linha do tempo do dente; from/to null: "sem a marcação". */
+export interface OdontogramEvent {
+  id: string
+  tooth: number
+  surface: OdontogramSurface | null
+  kind: OdontogramKind
+  from_status: OdontogramStatus | null
+  to_status: OdontogramStatus | null
+  appointment_id: string | null
+  created_by: string
+  /** null se o autor não é mais da clínica. */
+  author_name: string | null
+  created_at: string
+}
+
 // quotes
 
 export type QuoteStatus = 'draft' | 'presented' | 'accepted' | 'rejected'
