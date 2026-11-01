@@ -53,12 +53,13 @@ Pendência de licença (BSL 1.1) antes do lançamento comercial: ver
 | Validação | `go-playground/validator/v10` |
 | Config | variáveis de ambiente (`caarlos0/env`) |
 | Logs | `log/slog` em JSON |
+| Storage | Object storage S3-compatível (`aws-sdk-go-v2`): Supabase Storage no teste, MinIO local |
 | Testes backend | `testing` + `testify` + `testcontainers-go` (Postgres real) |
 | Lint backend | `golangci-lint` |
 | Frontend | Nuxt 4, Vue 3, Nuxt UI 4, Tailwind 4, TypeScript strict |
 | Testes frontend | Vitest (unidade) + Playwright (fluxos) |
 | Lint frontend | ESLint |
-| Local | Docker Compose (api, web, db, mailpit) |
+| Local | Docker Compose (api, web, db, mailpit, minio) |
 
 **Dependências novas** só com justificativa no PR. Preferir a biblioteca
 padrão do Go.
@@ -222,6 +223,9 @@ o pior bug possível no produto.
 |------|:-----:|:-------:|:---------:|
 | Clínica, equipe, salas | ✅ | — | — |
 | Pacientes | ✅ | ✅ | ✅ |
+| Documentos do paciente — clínicos (exames, raio-X) | ✅ | ✅ | — |
+| Documentos do paciente — administrativos (RG, termos) | ✅ | ✅ | ver e enviar |
+| Excluir documento do paciente | ✅ | ✅ | — |
 | Agenda | ✅ | ✅ | ✅ |
 | Nota da visita | ✅ | ✅ | — |
 | Catálogo | ✅ | leitura | leitura |
@@ -539,6 +543,7 @@ confirmação a cada passo. Comandos detalhados na skill `orca-linear`
 | Dentista / recepção / administrador | `dentist` / `reception` / `admin` |
 | Sala (consultório, cadeira) | `room` |
 | Paciente | `patient` |
+| Documento do paciente | `patient_document` (`clinical`, `administrative`) |
 | Consulta | `appointment` |
 | Nota da visita | `visit_note` |
 | Tratamento / procedimento do catálogo | `procedure` |

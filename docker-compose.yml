@@ -29,6 +29,22 @@ services:
       - "${SMTP_PORT:-1025}:1025" # SMTP
       - "${MAILPIT_UI_PORT:-8025}:8025" # interface web
 
+  # Object storage S3-compatível dos documentos do paciente (JBK-84). Crie o
+  # bucket "documents" no console (http://localhost:9001, odontoluna /
+  # odontoluna-secret) antes do primeiro envio. A imagem oficial do MinIO
+  # saiu do Docker Hub; esta é a build da Chainguard, fixada por digest.
+  minio:
+    image: cgr.dev/chainguard/minio@sha256:3b6e40c30ecd5cea627e382ff0b82ca841f58c52294578787043ee80c8ef7c82
+    labels: *labels
+    command: server /data --console-address ":9001"
+    environment:
+      MINIO_ROOT_USER: odontoluna
+      MINIO_ROOT_PASSWORD: odontoluna-secret
+    ports:
+      - "${MINIO_PORT:-9000}:9000" # API S3
+      - "${MINIO_CONSOLE_PORT:-9001}:9001" # console web
+    volumes: [minio-data:/data]
+
   api:
     image: golang:1.27
     labels: *labels
@@ -42,6 +58,14 @@ services:
       SMTP_HOST: mailpit
       SMTP_PORT: "1025"
       JWT_SECRET: ${JWT_SECRET:-dev-only-jwt-secret-troque-em-producao}
+      # As URLs assinadas apontam para este endpoint e o navegador as usa
+      # direto: a API no compose só atende o navegador se "minio" resolver
+      # no host (/etc/hosts). Mais simples: rode a API no host (.env).
+      STORAGE_ENDPOINT: http://minio:9000
+      STORAGE_REGION: us-east-1
+      STORAGE_BUCKET: documents
+      STORAGE_ACCESS_KEY_ID: odontoluna
+      STORAGE_SECRET_ACCESS_KEY: odontoluna-secret
     ports: ["${API_PORT:-8080}:8080"]
     volumes:
       - ./api:/app
@@ -49,6 +73,7 @@ services:
     depends_on:
       db: { condition: service_healthy }
       mailpit: { condition: service_started }
+      minio: { condition: service_started }
 
   web:
     image: node:22
@@ -66,6 +91,7 @@ services:
 
 volumes:
   db-data: { labels: *labels }
+  minio-data: { labels: *labels }
   go-cache: { labels: *labels }
   web-node-modules: { labels: *labels }
 

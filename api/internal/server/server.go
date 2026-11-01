@@ -13,12 +13,14 @@ import (
 	"github.com/jardelkuhnen/odontoluna/api/internal/clinichours"
 	"github.com/jardelkuhnen/odontoluna/api/internal/clinics"
 	"github.com/jardelkuhnen/odontoluna/api/internal/db"
+	"github.com/jardelkuhnen/odontoluna/api/internal/documents"
 	"github.com/jardelkuhnen/odontoluna/api/internal/inventory"
 	"github.com/jardelkuhnen/odontoluna/api/internal/patients"
 	"github.com/jardelkuhnen/odontoluna/api/internal/payments"
 	"github.com/jardelkuhnen/odontoluna/api/internal/platform/auth"
 	"github.com/jardelkuhnen/odontoluna/api/internal/platform/config"
 	"github.com/jardelkuhnen/odontoluna/api/internal/platform/mail"
+	"github.com/jardelkuhnen/odontoluna/api/internal/platform/storage"
 	"github.com/jardelkuhnen/odontoluna/api/internal/procedures"
 	"github.com/jardelkuhnen/odontoluna/api/internal/quotes"
 	"github.com/jardelkuhnen/odontoluna/api/internal/reports"
@@ -46,6 +48,7 @@ func New(cfg config.Config, logger *slog.Logger, pool *pgxpool.Pool, sender mail
 	hoursSvc := clinichours.NewService(pool, clinichours.NewRepository(q))
 	inventorySvc := inventory.NewService(pool, inventory.NewRepository(q), proceduresSvc)
 	appointmentsSvc := appointments.NewService(pool, appointments.NewRepository(q), patientsSvc, roomsSvc, usersSvc, proceduresSvc, inventorySvc)
+	documentsSvc := documents.NewService(pool, documents.NewRepository(q), patientsSvc, storage.NewS3(cfg.Storage()))
 	visitNotesSvc := visitnotes.NewService(visitnotes.NewRepository(q), appointmentsSvc, patientsSvc)
 	quotesSvc := quotes.NewService(pool, quotes.NewRepository(q), patientsSvc, proceduresSvc, usersSvc)
 	chargesSvc := visitcharges.NewService(pool, visitcharges.NewRepository(q), patientsSvc)
@@ -72,6 +75,7 @@ func New(cfg config.Config, logger *slog.Logger, pool *pgxpool.Pool, sender mail
 		signup:       signup.NewHandler(signupSvc),
 		appointments: appointments.NewHandler(appointmentsSvc),
 		visitNotes:   visitnotes.NewHandler(visitNotesSvc),
+		documents:    documents.NewHandler(documentsSvc),
 		quotes:       quotes.NewHandler(quotesSvc),
 		payments:     payments.NewHandler(paymentsSvc),
 		charges:      visitcharges.NewHandler(chargesSvc),

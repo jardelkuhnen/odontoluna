@@ -6,6 +6,8 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+
+	"github.com/jardelkuhnen/odontoluna/api/internal/platform/storage"
 )
 
 // Sem t.Parallel: t.Setenv altera o ambiente do processo.
@@ -15,6 +17,17 @@ var secret = strings.Repeat("s", MinJWTSecretLen)
 func setRequired(t *testing.T) {
 	t.Setenv("DATABASE_URL", "postgres://localhost/db")
 	t.Setenv("JWT_SECRET", secret)
+	t.Setenv("STORAGE_ENDPOINT", "http://localhost:9000")
+	t.Setenv("STORAGE_REGION", "us-east-1")
+	t.Setenv("STORAGE_BUCKET", "documents")
+	t.Setenv("STORAGE_ACCESS_KEY_ID", "key")
+	t.Setenv("STORAGE_SECRET_ACCESS_KEY", "sec")
+}
+
+// wantStorage são os valores de setRequired nos campos de storage.
+var wantStorage = storage.Config{
+	Endpoint: "http://localhost:9000", Region: "us-east-1", Bucket: "documents",
+	AccessKeyID: "key", SecretAccessKey: "sec",
 }
 
 func TestLoadDefaults(t *testing.T) {
@@ -38,7 +51,11 @@ func TestLoadDefaults(t *testing.T) {
 		SMTPHost:    "localhost",
 		SMTPPort:    1025,
 		MailFrom:    "OdontoLuna <nao-responda@odontoluna.dev>",
+
+		StorageEndpoint: "http://localhost:9000", StorageRegion: "us-east-1", StorageBucket: "documents",
+		StorageAccessKeyID: "key", StorageSecretAccessKey: "sec",
 	}, cfg)
+	assert.Equal(t, wantStorage, cfg.Storage())
 }
 
 func TestLoadFromEnv(t *testing.T) {
@@ -69,11 +86,17 @@ func TestLoadFromEnv(t *testing.T) {
 		SMTPUsername: "user",
 		SMTPPassword: "pass",
 		MailFrom:     "Clínica <x@example.com>",
+
+		StorageEndpoint: "http://localhost:9000", StorageRegion: "us-east-1", StorageBucket: "documents",
+		StorageAccessKeyID: "key", StorageSecretAccessKey: "sec",
 	}, cfg)
 }
 
 func TestLoadRequired(t *testing.T) {
-	for _, name := range []string{"DATABASE_URL", "JWT_SECRET"} {
+	for _, name := range []string{
+		"DATABASE_URL", "JWT_SECRET", "STORAGE_ENDPOINT", "STORAGE_REGION",
+		"STORAGE_BUCKET", "STORAGE_ACCESS_KEY_ID", "STORAGE_SECRET_ACCESS_KEY",
+	} {
 		t.Run(name, func(t *testing.T) {
 			setRequired(t)
 			t.Setenv(name, "")

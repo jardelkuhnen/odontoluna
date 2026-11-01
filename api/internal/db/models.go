@@ -92,6 +92,15 @@ type ClinicHour struct {
 	UpdatedAt time.Time
 }
 
+type DocumentAccessLog struct {
+	ID         uuid.UUID
+	ClinicID   uuid.UUID
+	DocumentID uuid.UUID
+	UserID     uuid.UUID
+	Action     string
+	CreatedAt  time.Time
+}
+
 type Material struct {
 	ID        uuid.UUID
 	ClinicID  uuid.UUID
@@ -138,6 +147,21 @@ type Patient struct {
 	ArchivedAt *time.Time
 	CreatedAt  time.Time
 	UpdatedAt  time.Time
+}
+
+type PatientDocument struct {
+	ID          uuid.UUID
+	ClinicID    uuid.UUID
+	PatientID   uuid.UUID
+	Category    string
+	Name        string
+	ContentType string
+	SizeBytes   int64
+	Status      string
+	UploadedBy  uuid.UUID
+	CreatedAt   time.Time
+	UpdatedAt   time.Time
+	ArchivedAt  *time.Time
 }
 
 type Payment struct {

@@ -1,0 +1,170 @@
+// Package documents são os documentos do paciente (exames, raio-X, RG,
+// termos): metadados no Postgres, arquivo em object storage privado, acesso
+// por URL pré-assinada de curta duração.
+package documents
+
+import (
+	"bytes"
+	"path"
+	"strings"
+	"time"
+	"unicode"
+	"unicode/utf8"
+
+	"github.com/google/uuid"
+
+	"github.com/jardelkuhnen/odontoluna/api/internal/platform/auth"
+	"github.com/jardelkuhnen/odontoluna/api/internal/platform/httpx"
+	"github.com/jardelkuhnen/odontoluna/api/internal/platform/storage"
+)
+
+// Categorias: definem quem enxerga o documento.
+const (
+	CategoryClinical       = "clinical"       // exames, raio-X, fotos
+	CategoryAdministrative = "administrative" // RG, carteirinha, termos
+)
+
+// Estados do documento.
+const (
+	StatusPending   = "pending"   // URL de envio emitida, arquivo ainda não conferido
+	StatusAvailable = "available" // arquivo conferido
+)
+
+// Ações do log de acesso.
+const (
+	ActionDownload = "download"
+	ActionDelete   = "delete"
+)
+
+// Tipos de arquivo aceitos, conferidos pelo conteúdo (magic bytes).
+const (
+	TypePDF  = "application/pdf"
+	TypeJPEG = "image/jpeg"
+	TypePNG  = "image/png"
+	TypeHEIC = "image/heic"
+)
+
+const (
+	// MaxSizeBytes é o limite por arquivo.
+	MaxSizeBytes int64 = 15 << 20
+	// URLTTL é a validade das URLs de envio e de download.
+	URLTTL = 5 * time.Minute
+
+	maxNameLength = 200
+	// sniffLen cobre o maior prefixo que detectContentType lê.
+	sniffLen = 12
+)
+
+var (
+	ErrDocumentNotFound = httpx.NotFound("Documento não encontrado")
+	// errNotUploaded: a confirmação chegou antes do arquivo.
+	errNotUploaded = httpx.Conflict("O arquivo ainda não foi enviado")
+	errInvalidFile = httpx.Unprocessable("invalid_file", "O arquivo não corresponde ao tipo ou ao tamanho informado")
+)
+
+type Document struct {
+	ID          uuid.UUID
+	ClinicID    uuid.UUID
+	PatientID   uuid.UUID
+	Category    string
+	Name        string
+	ContentType string
+	SizeBytes   int64
+	Status      string
+	UploadedBy  uuid.UUID
+	CreatedAt   time.Time
+	UpdatedAt   time.Time
+}
+
+// objectKey é a chave do arquivo no bucket: nunca contém o nome original.
+func objectKey(clinicID, patientID, id uuid.UUID) string {
+	return clinicID.String() + "/" + patientID.String() + "/" + id.String()
+}
+
+// visibleCategories são as categorias que o papel enxerga e envia: admin e
+// dentista tudo; recepção só os administrativos (AGENTS.md §7).
+func visibleCategories(role auth.Role) []string {
+	switch role {
+	case auth.Admin, auth.Dentist:
+		return []string{CategoryClinical, CategoryAdministrative}
+	case auth.Reception:
+		return []string{CategoryAdministrative}
+	}
+	return nil
+}
+
+func canAccess(role auth.Role, category string) bool {
+	for _, c := range visibleCategories(role) {
+		if c == category {
+			return true
+		}
+	}
+	return false
+}
+
+// detectContentType reconhece PDF, JPEG, PNG e HEIC pelos primeiros bytes.
+func detectContentType(head []byte) (string, bool) {
+	switch {
+	case bytes.HasPrefix(head, []byte("%PDF-")):
+		return TypePDF, true
+	case bytes.HasPrefix(head, []byte{0xFF, 0xD8, 0xFF}):
+		return TypeJPEG, true
+	case bytes.HasPrefix(head, []byte{0x89, 'P', 'N', 'G', '\r', '\n', 0x1A, '\n'}):
+		return TypePNG, true
+	case len(head) >= 12 && bytes.Equal(head[4:8], []byte("ftyp")):
+		switch string(head[8:12]) {
+		case "heic", "heix", "heim", "heis", "hevc", "hevx", "mif1", "msf1":
+			return TypeHEIC, true
+		}
+	}
+	return "", false
+}
+
+// validateObject confere o arquivo enviado com o que foi declarado: tamanho
+// exato e tipo pelo conteúdo, não pela extensão nem pelo Content-Type.
+func validateObject(d Document, obj storage.Object) error {
+	if obj.Size != d.SizeBytes || obj.Size > MaxSizeBytes {
+		return errInvalidFile
+	}
+	if got, ok := detectContentType(obj.Head); !ok || got != d.ContentType {
+		return errInvalidFile
+	}
+	return nil
+}
+
+// validateUpload confere o que o cliente declara antes de emitir a URL.
+func validateUpload(contentType string, size int64) error {
+	fields := map[string]string{}
+	switch contentType {
+	case TypePDF, TypeJPEG, TypePNG, TypeHEIC:
+	default:
+		fields["content_type"] = "Aceitos: PDF, JPG, PNG e HEIC"
+	}
+	if size <= 0 || size > MaxSizeBytes {
+		fields["size_bytes"] = "Deve ter entre 1 byte e 15 MB"
+	}
+	if len(fields) > 0 {
+		return httpx.ValidationError(fields)
+	}
+	return nil
+}
+
+// cleanName deixa só o nome do arquivo: sem diretório, sem caracteres de
+// controle e com até maxNameLength caracteres.
+func cleanName(name string) (string, error) {
+	name = strings.ReplaceAll(name, `\`, "/")
+	name = strings.Map(func(r rune) rune {
+		if unicode.IsControl(r) {
+			return -1
+		}
+		return r
+	}, path.Base(strings.TrimSpace(name)))
+	name = strings.TrimSpace(name)
+	if name == "" || name == "." || name == "/" {
+		return "", httpx.ValidationError(map[string]string{"name": "Campo obrigatório"})
+	}
+	if utf8.RuneCountInString(name) > maxNameLength {
+		return "", httpx.ValidationError(map[string]string{"name": "Deve ter no máximo 200 caracteres"})
+	}
+	return name, nil
+}

@@ -48,6 +48,35 @@ nomeados, que o pgx usa por padrão; `default_query_exec_mode=cache_describe`
 resolve. `pool_max_conns=5` mantém a instância da API pequena para
 não esgotar as conexões do plano free.
 
+### Storage dos documentos do paciente (JBK-84)
+
+Os documentos (exames, raio-X, RG, termos) ficam num bucket **privado** do
+Supabase Storage, acessado pela API S3 compatível. A API emite URLs
+assinadas de 5 minutos; o navegador envia e baixa direto do storage.
+
+1. No mesmo projeto, **Storage → New bucket**: nome `documents`, **Public
+   bucket desligado**.
+2. **Storage → S3 Connection**: copie o *Endpoint*
+   (`https://<ref>.storage.supabase.co/storage/v1/s3`) e a *Region*
+   (`us-east-1`). Em **New access key**, gere o par de chaves e guarde o
+   *Secret access key*: ele aparece uma vez.
+3. Esses valores vão para o Render (passo 3):
+
+| Variável | Valor |
+|----------|-------|
+| `STORAGE_ENDPOINT` | Endpoint S3 do passo 2 |
+| `STORAGE_REGION` | Region do passo 2 (`us-east-1`) |
+| `STORAGE_BUCKET` | `documents` |
+| `STORAGE_ACCESS_KEY_ID` | Access key ID |
+| `STORAGE_SECRET_ACCESS_KEY` | Secret access key |
+
+Limites do envio: 15 MB por arquivo; PDF, JPG, PNG e HEIC, conferidos pelo
+conteúdo. O plano free do Supabase dá 1 GB de storage e limita o arquivo a
+50 MB, acima do nosso limite.
+
+O navegador faz o `PUT` da URL assinada direto no Supabase. Se o envio falhar
+por CORS no navegador, libere a origem da Vercel no bucket.
+
 ## 2. Migrations e seed
 
 Da raiz do repositório, com `REMOTE_DATABASE_URL` exportada:
@@ -80,6 +109,9 @@ O `render.yaml` (raiz) é um Blueprint: Web Service Docker, plano **free**,
    - `APP_URL`: provisório, `https://odontoluna-teste.vercel.app`; o passo 5
      ajusta.
    - `CORS_ORIGINS`: deixe vazio por ora.
+   - `STORAGE_*`: endpoint, região, bucket e chaves do Supabase Storage
+     (veja "Storage dos documentos" no passo 1). Obrigatórias: a API não
+     sobe sem elas.
    - `SMTP_*` e `MAIL_FROM`: veja "E-mail" abaixo (podem ficar vazios).
    `JWT_SECRET` é gerado pelo Render (`generateValue`).
 3. **Apply**. O primeiro build leva alguns minutos. A URL fica em
@@ -142,6 +174,7 @@ então não há `Allow-Credentials`.
 | `CORS_ORIGINS` | não | Origens extras, separadas por vírgula |
 | `PORT` | automática | Injetada pelo Render |
 | `HTTP_ADDR` | não | Sobrepõe `PORT` (uso local) |
+| `STORAGE_ENDPOINT` `STORAGE_REGION` `STORAGE_BUCKET` `STORAGE_ACCESS_KEY_ID` `STORAGE_SECRET_ACCESS_KEY` | sim | Supabase Storage S3 (passo 1) |
 | `SMTP_HOST` `SMTP_PORT` `SMTP_USERNAME` `SMTP_PASSWORD` `MAIL_FROM` | não | SMTP de sandbox |
 
 **Web (Vercel)**

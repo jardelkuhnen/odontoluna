@@ -72,7 +72,8 @@ func NewDB(t testing.TB) *pgxpool.Pool {
 	return pool
 }
 
-// Main roda os testes do pacote e remove o container do Postgres no fim.
+// Main roda os testes do pacote e remove os containers (Postgres e MinIO) no
+// fim.
 // Todo pacote que usa NewDB declara:
 //
 //	func TestMain(m *testing.M) { os.Exit(testutil.Main(m)) }
@@ -80,6 +81,12 @@ func Main(m *testing.M) int {
 	code := m.Run()
 	if admin != nil {
 		admin.Close()
+	}
+	if err := terminateMinio(); err != nil {
+		fmt.Fprintf(os.Stderr, "testutil: terminate minio: %v\n", err)
+		if code == 0 {
+			code = 1
+		}
 	}
 	if pgCtr != nil {
 		if err := pgCtr.Terminate(context.Background()); err != nil {
