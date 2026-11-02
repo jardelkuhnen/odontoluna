@@ -45,31 +45,51 @@ var (
 // é só a rede de segurança para um processo que morre antes disso.
 func NewDB(t testing.TB) *pgxpool.Pool {
 	t.Helper()
-	setupOnce.Do(setup)
-	if setupErr != nil {
-		t.Fatalf("testutil: %v", setupErr)
-	}
-
-	ctx := context.Background()
-	name := "test_" + strings.ReplaceAll(uuid.NewString(), "-", "")
-	createMu.Lock()
-	_, err := admin.Exec(ctx, "create database "+name+" template "+templateDB)
-	createMu.Unlock()
-	if err != nil {
-		t.Fatalf("testutil: create database: %v", err)
-	}
-
-	pool, err := database.New(ctx, dbURL(name))
+	pool, drop, err := newDB(context.Background())
 	if err != nil {
 		t.Fatalf("testutil: %v", err)
 	}
 	t.Cleanup(func() {
 		pool.Close()
-		if _, err := admin.Exec(context.Background(), "drop database "+name+" with (force)"); err != nil {
-			t.Errorf("testutil: drop database: %v", err)
+		if err := drop(); err != nil {
+			t.Errorf("testutil: %v", err)
 		}
 	})
 	return pool
+}
+
+// NewSharedDB é o NewDB para dados que vivem o processo inteiro (dataset dos
+// benchmarks, criado uma vez em vez de uma por teste). Não há limpeza: Main
+// remove o container, e com ele o banco, no fim do pacote.
+func NewSharedDB(ctx context.Context) (*pgxpool.Pool, error) {
+	pool, _, err := newDB(ctx)
+	return pool, err
+}
+
+// newDB copia o template; drop apaga a cópia (depois de fechar o pool).
+func newDB(ctx context.Context) (pool *pgxpool.Pool, drop func() error, err error) {
+	setupOnce.Do(setup)
+	if setupErr != nil {
+		return nil, nil, setupErr
+	}
+	name := "test_" + strings.ReplaceAll(uuid.NewString(), "-", "")
+	createMu.Lock()
+	_, err = admin.Exec(ctx, "create database "+name+" template "+templateDB)
+	createMu.Unlock()
+	if err != nil {
+		return nil, nil, fmt.Errorf("create database: %w", err)
+	}
+	pool, err = database.New(ctx, dbURL(name))
+	if err != nil {
+		return nil, nil, err
+	}
+	drop = func() error {
+		if _, err := admin.Exec(context.Background(), "drop database "+name+" with (force)"); err != nil {
+			return fmt.Errorf("drop database: %w", err)
+		}
+		return nil
+	}
+	return pool, drop, nil
 }
 
 // Main roda os testes do pacote e remove os containers (Postgres e MinIO) no
