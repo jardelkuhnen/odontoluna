@@ -57,7 +57,7 @@ func (h *Handler) Confirm(w http.ResponseWriter, r *http.Request) {
 	httpx.WriteJSON(w, http.StatusOK, toResponse(d))
 }
 
-// ListByPatient atende GET /patients/{id}/documents.
+// ListByPatient atende GET /patients/{id}/documents?category=.
 func (h *Handler) ListByPatient(w http.ResponseWriter, r *http.Request) {
 	patientID, ok := urlID(w, r, patients.ErrPatientNotFound)
 	if !ok {
@@ -69,7 +69,7 @@ func (h *Handler) ListByPatient(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	ctx := r.Context()
-	ds, total, err := h.svc.List(ctx, auth.ClinicID(ctx), auth.UserRole(ctx), patientID, page)
+	ds, total, err := h.svc.List(ctx, auth.ClinicID(ctx), auth.UserRole(ctx), patientID, r.URL.Query().Get("category"), page)
 	if err != nil {
 		httpx.WriteError(w, err)
 		return

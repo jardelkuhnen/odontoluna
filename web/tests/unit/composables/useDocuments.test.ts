@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import {
-  categoriesForRole, DOCUMENT_DELETE_ROLES, DOCUMENT_MAX_BYTES, documentContentType, documentFileError, formatFileSize
+  categoriesForRole, DOCUMENT_DELETE_ROLES, DOCUMENT_MAX_BYTES, documentContentType, documentFileError, downloadFileName,
+  formatFileSize, visibleCategoriesForRole
 } from '~/composables/useDocuments'
 
 const file = (name: string, type: string, size = 1000) => ({ name, type, size })
@@ -13,6 +14,33 @@ describe('categoriesForRole', () => {
     [undefined, []]
   ] as const)('%s → %j', (role, expected) => {
     expect(categoriesForRole(role)).toEqual(expected)
+  })
+})
+
+describe('visibleCategoriesForRole', () => {
+  it.each([
+    ['admin', ['clinical', 'administrative', 'visit_term']],
+    ['dentist', ['clinical', 'administrative', 'visit_term']],
+    ['reception', ['administrative', 'visit_term']],
+    [undefined, []]
+  ] as const)('%s → %j', (role, expected) => {
+    expect(visibleCategoriesForRole(role)).toEqual(expected)
+  })
+
+  it('o termo não é categoria de envio', () => {
+    expect(categoriesForRole('admin')).not.toContain('visit_term')
+  })
+})
+
+describe('downloadFileName', () => {
+  it.each([
+    ['Termo de atendimento 01/11/2026 14:05', 'application/pdf', 'Termo de atendimento 01-11-2026 14:05.pdf'],
+    ['RG da Maria.pdf', 'application/pdf', 'RG da Maria.pdf'],
+    ['RG.PDF', 'application/pdf', 'RG.PDF'],
+    ['foto', 'image/png', 'foto'],
+    ['raio-x.png', 'image/png', 'raio-x.png']
+  ])('%s (%s) → %s', (name, content_type, expected) => {
+    expect(downloadFileName({ name, content_type })).toBe(expected)
   })
 })
 

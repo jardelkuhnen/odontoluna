@@ -1,6 +1,7 @@
 package storage
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"fmt"
@@ -50,6 +51,17 @@ func (s *S3) PresignPut(ctx context.Context, key, contentType string, size int64
 		return "", fmt.Errorf("storage: presign put: %w", err)
 	}
 	return req.URL, nil
+}
+
+func (s *S3) Put(ctx context.Context, key, contentType string, body []byte) error {
+	_, err := s.client.PutObject(ctx, &s3.PutObjectInput{
+		Bucket: &s.bucket, Key: &key, ContentType: &contentType,
+		Body: bytes.NewReader(body), ContentLength: aws.Int64(int64(len(body))),
+	})
+	if err != nil {
+		return fmt.Errorf("storage: put: %w", err)
+	}
+	return nil
 }
 
 func (s *S3) PresignGet(ctx context.Context, key, filename string, inline bool, ttl time.Duration) (string, error) {

@@ -13,7 +13,8 @@ export const DOCUMENT_DELETE_ROLES: Role[] = ['admin', 'dentist']
 
 export const CATEGORY_LABEL: Record<DocumentCategory, string> = {
   clinical: 'Clínico',
-  administrative: 'Administrativo'
+  administrative: 'Administrativo',
+  visit_term: 'Termo de atendimento'
 }
 
 /** Tipos aceitos pela API, pela extensão quando o navegador não informa o tipo (ex.: HEIC). */
@@ -29,11 +30,26 @@ const ACCEPTED_TYPES = new Set(Object.values(TYPE_BY_EXTENSION))
 /** Valor do `accept` do seletor de arquivo. */
 export const DOCUMENT_ACCEPT = '.pdf,.jpg,.jpeg,.png,.heic'
 
-/** Categorias que o papel enxerga e envia: recepção só as administrativas (AGENTS.md §7). */
+/**
+ * Categorias que o papel envia: recepção só as administrativas (AGENTS.md §7).
+ * O termo de atendimento é gerado pela API ao concluir a consulta e não se envia.
+ */
 export function categoriesForRole(role: Role | undefined): DocumentCategory[] {
   if (role === 'admin' || role === 'dentist') return ['clinical', 'administrative']
   if (role === 'reception') return ['administrative']
   return []
+}
+
+/** Categorias que o papel enxerga (filtro da lista): as que envia mais o termo de atendimento. */
+export function visibleCategoriesForRole(role: Role | undefined): DocumentCategory[] {
+  const sendable = categoriesForRole(role)
+  return sendable.length ? [...sendable, 'visit_term'] : []
+}
+
+/** Nome do arquivo ao baixar: o termo (`Termo de atendimento 01/11/2026 14:05`) ganha `.pdf`. */
+export function downloadFileName(doc: { name: string, content_type: string }): string {
+  const name = doc.name.replace(/\//g, '-')
+  return doc.content_type === 'application/pdf' && !/\.pdf$/i.test(name) ? `${name}.pdf` : name
 }
 
 /** Content-Type a declarar na API: o do navegador, ou o da extensão; null se não é aceito. */
@@ -81,10 +97,16 @@ export function putToStorage(
 export function useDocuments() {
   const { get, post, del } = useApi()
 
+  /** URL assinada de curta duração: `inline` para exibir no navegador, `attachment` para baixar. */
+  const downloadUrl = async (id: string, disposition: 'inline' | 'attachment' = 'attachment') =>
+    (await get<ApiResponse<DocumentDownload>>(`/documents/${id}/download`, {
+      query: { disposition }
+    })).data.url
+
   return {
-    list: async (patientId: string, page = 1) =>
+    list: async (patientId: string, page = 1, category?: DocumentCategory) =>
       await get<ApiList<PatientDocument>>(`/patients/${patientId}/documents`, {
-        query: { page, page_size: DOCUMENT_PAGE_SIZE }
+        query: { page, page_size: DOCUMENT_PAGE_SIZE, ...(category ? { category } : {}) }
       }),
     /** Envio em três passos: pede a URL, envia o arquivo ao storage e confirma. */
     upload: async (
@@ -98,11 +120,26 @@ export function useDocuments() {
       await putToStorage(created.upload_url, file, contentType, onProgress)
       return (await post<ApiResponse<PatientDocument>>(`/documents/${created.id}/confirm`)).data
     },
-    /** URL assinada de curta duração: `inline` para exibir no navegador, `attachment` para baixar. */
-    downloadUrl: async (id: string, disposition: 'inline' | 'attachment' = 'attachment') =>
-      (await get<ApiResponse<DocumentDownload>>(`/documents/${id}/download`, {
-        query: { disposition }
-      })).data.url,
+    downloadUrl,
+    /**
+     * Abre o documento numa aba (inline). A aba nasce antes do await para o
+     * Safari não bloqueá-la; se a URL falha, a aba fecha e o erro segue.
+     */
+    view: async (id: string) => {
+      const tab = window.open('', '_blank')
+      try {
+        const url = await downloadUrl(id, 'inline')
+        if (tab) {
+          tab.opener = null
+          tab.location.href = url
+        } else {
+          window.location.href = url
+        }
+      } catch (err) {
+        tab?.close()
+        throw err
+      }
+    },
     remove: async (id: string) => {
       await del(`/documents/${id}`)
     }

@@ -170,6 +170,7 @@ async function confirmCancel() {
                 >
                   {{ STATUS_LABEL[appointment.status] }}
                 </UBadge>
+                <AppointmentSignature :appointment="appointment" />
               </div>
               <AppointmentStatusActions
                 v-if="appointment"

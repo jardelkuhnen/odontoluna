@@ -1,7 +1,10 @@
 package appointments
 
 import (
+	"bytes"
+	"encoding/base64"
 	"net/url"
+	"strings"
 	"time"
 
 	"github.com/google/uuid"
@@ -42,7 +45,32 @@ type statusRequest struct {
 	// NextMaintenance agenda a próxima manutenção do plano junto com a
 	// conclusão; só vale em completed.
 	NextMaintenance *nextMaintenanceRequest `json:"next_maintenance"`
+	// Signature é o termo assinado pelo paciente; só vale em completed.
+	// Ausente conclui sem assinatura.
+	Signature *signatureRequest `json:"signature"`
 }
+
+// signatureRequest: as orientações ao paciente e a assinatura, um PNG em
+// base64 (sem prefixo data:).
+type signatureRequest struct {
+	Guidance string `json:"guidance" validate:"max=2000"`
+	Image    string `json:"image" validate:"required"`
+}
+
+// toSignature devolve nil quando o corpo não trouxe assinatura. A imagem
+// precisa ser base64 de um PNG de até maxSignatureImage bytes.
+func (r statusRequest) toSignature() (*Signature, error) {
+	if r.Signature == nil {
+		return nil, nil
+	}
+	img, err := base64.StdEncoding.DecodeString(r.Signature.Image)
+	if err != nil || len(img) == 0 || len(img) > maxSignatureImage || !bytes.HasPrefix(img, pngMagic) {
+		return nil, httpx.ValidationError(map[string]string{"signature.image": "Assinatura inválida"})
+	}
+	return &Signature{Guidance: strings.TrimSpace(r.Signature.Guidance), Image: img}, nil
+}
+
+var pngMagic = []byte{0x89, 'P', 'N', 'G', '\r', '\n', 0x1A, '\n'}
 
 type nextMaintenanceRequest struct {
 	PlanID   string `json:"plan_id" validate:"required,uuid"`
@@ -95,8 +123,12 @@ type appointmentResponse struct {
 	// TreatmentPlanID liga a consulta de manutenção ao seu plano.
 	TreatmentPlanID *uuid.UUID `json:"treatment_plan_id"`
 	Maintenance     bool       `json:"maintenance"`
-	CreatedAt       time.Time  `json:"created_at"`
-	UpdatedAt       time.Time  `json:"updated_at"`
+	// Signed diz se a consulta tem termo assinado vigente; SignatureDocumentID
+	// é esse documento (abre o PDF por GET /documents/{id}/download).
+	Signed              bool       `json:"signed"`
+	SignatureDocumentID *uuid.UUID `json:"signature_document_id"`
+	CreatedAt           time.Time  `json:"created_at"`
+	UpdatedAt           time.Time  `json:"updated_at"`
 }
 
 // conflictResponse é o corpo do 409 de conflito de horário: o envelope de
@@ -186,6 +218,7 @@ func toResponse(a Appointment) appointmentResponse {
 		StatusChangedAt: a.StatusChangedAt.UTC(), Reason: a.Reason,
 		CancellationReason: a.CancellationReason,
 		TreatmentPlanID:    a.TreatmentPlanID, Maintenance: a.Maintenance,
+		Signed: a.SignatureDocumentID != nil, SignatureDocumentID: a.SignatureDocumentID,
 		CreatedAt: a.CreatedAt.UTC(), UpdatedAt: a.UpdatedAt.UTC(),
 	}
 }

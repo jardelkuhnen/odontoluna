@@ -17,11 +17,20 @@ const categories = computed(() => categoriesForRole(auth.user.value?.role))
 const canDelete = computed(() => auth.hasRole(...DOCUMENT_DELETE_ROLES))
 
 const page = ref(1)
+// Filtro da lista: '' mostra todas as categorias que o papel enxerga.
+const filter = ref<'' | DocumentCategory>('')
+const filterOptions = computed(() => [
+  { value: '', label: 'Todos' },
+  ...visibleCategoriesForRole(auth.user.value?.role).map(value => ({ value, label: CATEGORY_LABEL[value] }))
+])
 const { data, status, refresh } = await useAsyncData(
-  () => `patient:${props.patientId}:documents:${page.value}`,
-  () => documents.list(props.patientId, page.value),
-  { watch: [page] }
+  () => `patient:${props.patientId}:documents:${filter.value}:${page.value}`,
+  () => documents.list(props.patientId, page.value, filter.value || undefined),
+  { watch: [page, filter] }
 )
+watch(filter, () => {
+  page.value = 1
+})
 const items = computed(() => data.value?.data ?? [])
 const total = computed(() => data.value?.meta.total ?? 0)
 
@@ -77,20 +86,12 @@ function notifyError(err: unknown, fallback: string) {
   })
 }
 
-/** Abre o arquivo numa aba. A aba nasce antes do await para o Safari não bloqueá-la. */
+/** Abre o arquivo numa aba (o mesmo fluxo inline do "Ver termo"). */
 async function view(doc: PatientDocument) {
   busyId.value = doc.id
-  const tab = window.open('', '_blank')
   try {
-    const url = await documents.downloadUrl(doc.id, 'inline')
-    if (tab) {
-      tab.opener = null
-      tab.location.href = url
-    } else {
-      window.location.href = url
-    }
+    await documents.view(doc.id)
   } catch (err) {
-    tab?.close()
     notifyError(err, 'Não foi possível abrir o documento. Tente novamente.')
   } finally {
     busyId.value = null
@@ -110,7 +111,7 @@ async function download(doc: PatientDocument) {
     const blobUrl = URL.createObjectURL(await res.blob())
     const a = document.createElement('a')
     a.href = blobUrl
-    a.download = doc.name
+    a.download = downloadFileName(doc)
     a.click()
     setTimeout(() => URL.revokeObjectURL(blobUrl), 10_000)
   } catch (err) {
@@ -187,6 +188,14 @@ async function confirmDelete() {
         <span class="text-caption text-muted">PDF, JPG, PNG ou HEIC, até 15 MB</span>
       </div>
 
+      <SegmentedControl
+        v-if="filterOptions.length > 1"
+        v-model="filter"
+        :options="filterOptions"
+        size="sm"
+        data-testid="document-filter"
+      />
+
       <div
         v-if="uploading"
         class="space-y-1"
@@ -226,12 +235,29 @@ async function confirmDelete() {
             </div>
             <div class="text-caption text-muted tabular-nums">
               {{ doc.content_type.split('/')[1]?.toUpperCase() }} · {{ formatFileSize(doc.size_bytes) }}
-              · enviado por {{ doc.uploaded_by_name }} em {{ formatDateTime(doc.created_at) }}
+              · {{ doc.category === 'visit_term' ? 'coletado' : 'enviado' }} por {{ doc.uploaded_by_name }} em {{ formatDateTime(doc.created_at) }}
             </div>
+            <NuxtLink
+              v-if="doc.appointment_id && doc.appointment_starts_at"
+              :to="{ path: '/agenda', query: { date: toWallClock(doc.appointment_starts_at).date } }"
+              class="text-caption text-primary hover:underline tabular-nums"
+              data-testid="document-appointment"
+            >
+              Consulta de {{ formatDateTime(doc.appointment_starts_at) }}
+            </NuxtLink>
           </div>
           <div class="flex items-center gap-2 shrink-0">
             <UBadge
-              :color="doc.category === 'clinical' ? 'primary' : 'neutral'"
+              v-if="doc.reopened_at"
+              color="warning"
+              variant="soft"
+              icon="i-lucide-rotate-ccw"
+              data-testid="document-reopened"
+            >
+              Consulta reaberta
+            </UBadge>
+            <UBadge
+              :color="doc.category === 'clinical' ? 'primary' : doc.category === 'visit_term' ? 'success' : 'neutral'"
               variant="soft"
             >
               {{ CATEGORY_LABEL[doc.category] }}
@@ -255,7 +281,7 @@ async function confirmDelete() {
               @click="download(doc)"
             />
             <UButton
-              v-if="canDelete"
+              v-if="canDelete && doc.category !== 'visit_term'"
               variant="ghost"
               color="error"
               size="sm"
@@ -270,7 +296,7 @@ async function confirmDelete() {
         v-else
         class="text-body text-muted"
       >
-        Nenhum documento enviado.
+        {{ filter ? 'Nenhum documento nesta categoria.' : 'Nenhum documento enviado.' }}
       </p>
 
       <PaginationBar

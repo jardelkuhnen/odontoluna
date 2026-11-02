@@ -3,6 +3,7 @@ package documents
 import (
 	"context"
 	"errors"
+	"time"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
@@ -46,7 +47,30 @@ func (r *Repository) Get(ctx context.Context, clinicID, id uuid.UUID) (Document,
 	case err != nil:
 		return Document{}, err
 	}
-	return withUploader(row.PatientDocument, row.UploadedByName), nil
+	return withUploader(row.PatientDocument, row.UploadedByName, row.AppointmentStartsAt), nil
+}
+
+type newSigned struct {
+	PatientID, AppointmentID, UploadedBy uuid.UUID
+	Name, ContentSHA256                  string
+	SizeBytes                            int64
+}
+
+func (r *Repository) CreateSigned(ctx context.Context, clinicID uuid.UUID, n newSigned) (Document, error) {
+	row, err := r.q.CreateSignedPatientDocument(ctx, db.CreateSignedPatientDocumentParams{
+		ClinicID: clinicID, PatientID: n.PatientID, Name: n.Name, SizeBytes: n.SizeBytes,
+		UploadedBy: n.UploadedBy, AppointmentID: &n.AppointmentID, ContentSha256: &n.ContentSHA256,
+	})
+	if err != nil {
+		return Document{}, err
+	}
+	return toModel(row), nil
+}
+
+func (r *Repository) MarkReopened(ctx context.Context, clinicID, appointmentID uuid.UUID) error {
+	return r.q.MarkAppointmentDocumentsReopened(ctx, db.MarkAppointmentDocumentsReopenedParams{
+		ClinicID: clinicID, AppointmentID: &appointmentID,
+	})
 }
 
 func (r *Repository) MarkAvailable(ctx context.Context, clinicID, id uuid.UUID) (Document, error) {
@@ -89,7 +113,7 @@ func (r *Repository) List(ctx context.Context, clinicID, patientID uuid.UUID, ca
 	}
 	out := make([]Document, len(rows))
 	for i, row := range rows {
-		out[i] = withUploader(row.PatientDocument, row.UploadedByName)
+		out[i] = withUploader(row.PatientDocument, row.UploadedByName, row.AppointmentStartsAt)
 	}
 	return out, total, nil
 }
@@ -110,16 +134,22 @@ func one(row db.PatientDocument, err error) (Document, error) {
 	return toModel(row), nil
 }
 
-func withUploader(d db.PatientDocument, uploaderName string) Document {
+func withUploader(d db.PatientDocument, uploaderName string, appointmentStartsAt *time.Time) Document {
 	m := toModel(d)
 	m.UploadedByName = uploaderName
+	m.AppointmentStartsAt = appointmentStartsAt
 	return m
 }
 
 func toModel(d db.PatientDocument) Document {
-	return Document{
+	m := Document{
 		ID: d.ID, ClinicID: d.ClinicID, PatientID: d.PatientID, Category: d.Category,
 		Name: d.Name, ContentType: d.ContentType, SizeBytes: d.SizeBytes, Status: d.Status,
 		UploadedBy: d.UploadedBy, CreatedAt: d.CreatedAt, UpdatedAt: d.UpdatedAt,
+		AppointmentID: d.AppointmentID, ReopenedAt: d.ReopenedAt,
 	}
+	if d.ContentSha256 != nil {
+		m.ContentSHA256 = *d.ContentSha256
+	}
+	return m
 }

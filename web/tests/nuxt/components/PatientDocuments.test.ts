@@ -136,4 +136,61 @@ describe('PatientDocuments', () => {
       description: 'Não foi possível baixar o documento. Tente novamente.'
     }))
   })
+
+  describe('termo de atendimento', () => {
+    const term = {
+      ...doc, id: 't1', category: 'visit_term', name: 'Termo de atendimento 01/11/2026 14:05',
+      appointment_id: 'a1', appointment_starts_at: '2026-11-01T17:00:00Z', content_sha256: 'f'.repeat(64),
+      reopened_at: null, uploaded_by_name: 'Rita'
+    }
+    // Um paciente por teste: o useAsyncData guarda a lista pela chave da ficha.
+    let seq = 0
+    const mountWith = async (docs: unknown[]) => {
+      useState('auth:user').value = { id: 'u1', role: 'admin' }
+      fetchMock.mockImplementation(async () => ({ data: docs, meta: { page: 1, page_size: 20, total: docs.length } }))
+      const w = await mountSuspended(PatientDocuments, { props: { patientId: `termo-${seq++}` } })
+      await flushPromises()
+      return w
+    }
+
+    it('mostra a categoria, o vínculo com a consulta e quem coletou', async () => {
+      const w = await mountWith([term])
+      const row = w.get('[data-testid="document-list"]').text()
+      expect(row).toContain('Termo de atendimento 01/11/2026 14:05')
+      expect(row).toContain('coletado por Rita')
+      expect(w.get('[data-testid="document-appointment"]').text()).toContain('Consulta de 01/11/2026 14:00')
+      expect(w.find('[data-testid="document-reopened"]').exists()).toBe(false)
+    })
+
+    it('termo de consulta reaberta ganha o selo Consulta reaberta', async () => {
+      const w = await mountWith([{ ...term, reopened_at: '2026-11-02T12:00:00Z' }])
+      expect(w.get('[data-testid="document-reopened"]').text()).toBe('Consulta reaberta')
+    })
+
+    it('o termo não tem botão de excluir; os demais documentos têm (admin)', async () => {
+      const w = await mountWith([term, doc])
+      expect(w.findAll('[aria-label="Excluir"]')).toHaveLength(1)
+    })
+
+    it('o filtro por categoria pede só aquela categoria à API, a partir da página 1', async () => {
+      const w = await mountWith([term])
+      expect(fetchMock.mock.calls.at(-1)![1].query).toEqual({ page: 1, page_size: 20 })
+
+      const options = w.get('[data-testid="document-filter"]').findAll('button')
+      const termOption = options.find(b => b.text() === 'Termo de atendimento')!
+      await termOption.trigger('click')
+      await flushPromises()
+      expect(fetchMock.mock.calls.at(-1)![1].query).toEqual({ page: 1, page_size: 20, category: 'visit_term' })
+
+      await options.find(b => b.text() === 'Todos')!.trigger('click')
+      await flushPromises()
+      expect(fetchMock.mock.calls.at(-1)![1].query).toEqual({ page: 1, page_size: 20 })
+    })
+
+    it('o seletor de envio não oferece o termo', async () => {
+      const w = await mountWith([])
+      const upload = w.get('[data-testid="document-upload"]').text()
+      expect(upload).not.toContain('Termo de atendimento')
+    })
+  })
 })

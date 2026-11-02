@@ -225,6 +225,7 @@ o pior bug possível no produto.
 | Pacientes | ✅ | ✅ | ✅ |
 | Documentos do paciente — clínicos (exames, raio-X) | ✅ | ✅ | — |
 | Documentos do paciente — administrativos (RG, termos) | ✅ | ✅ | ver e enviar |
+| Documentos do paciente — termo de atendimento (assinado ao concluir a consulta; imutável) | ✅ | ✅ | ver |
 | Excluir documento do paciente | ✅ | ✅ | — |
 | Agenda | ✅ | ✅ | ✅ |
 | Nota da visita | ✅ | ✅ | — |
@@ -543,7 +544,8 @@ confirmação a cada passo. Comandos detalhados na skill `orca-linear`
 | Dentista / recepção / administrador | `dentist` / `reception` / `admin` |
 | Sala (consultório, cadeira) | `room` |
 | Paciente | `patient` |
-| Documento do paciente | `patient_document` (`clinical`, `administrative`) |
+| Documento do paciente | `patient_document` (`clinical`, `administrative`, `visit_term`) |
+| Termo de atendimento (assinatura) | `visit_term` (`appointment_id` no documento; `signatures`) |
 | Consulta | `appointment` |
 | Nota da visita | `visit_note` |
 | Tratamento / procedimento do catálogo | `procedure` |

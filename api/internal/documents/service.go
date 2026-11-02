@@ -39,7 +39,7 @@ func (s *Service) Upload(ctx context.Context, clinicID, userID uuid.UUID, role a
 	if err := validateUpload(contentType, size); err != nil {
 		return Document{}, "", time.Time{}, err
 	}
-	if !canAccess(role, category) {
+	if category == CategoryVisitTerm || !canAccess(role, category) {
 		return Document{}, "", time.Time{}, httpx.ErrForbidden
 	}
 	ok, err := s.patients.Exists(ctx, clinicID, patientID)
@@ -95,8 +95,13 @@ func (s *Service) Confirm(ctx context.Context, clinicID uuid.UUID, role auth.Rol
 	return s.repo.MarkAvailable(ctx, clinicID, id)
 }
 
-// List devolve os documentos disponíveis do paciente que o papel enxerga.
-func (s *Service) List(ctx context.Context, clinicID uuid.UUID, role auth.Role, patientID uuid.UUID, p httpx.Pagination) ([]Document, int64, error) {
+// List devolve os documentos disponíveis do paciente que o papel enxerga,
+// opcionalmente de uma só categoria.
+func (s *Service) List(ctx context.Context, clinicID uuid.UUID, role auth.Role, patientID uuid.UUID, category string, p httpx.Pagination) ([]Document, int64, error) {
+	categories, err := listCategories(role, category)
+	if err != nil {
+		return nil, 0, err
+	}
 	ok, err := s.patients.Exists(ctx, clinicID, patientID)
 	if err != nil {
 		return nil, 0, err
@@ -104,7 +109,7 @@ func (s *Service) List(ctx context.Context, clinicID uuid.UUID, role auth.Role, 
 	if !ok {
 		return nil, 0, patients.ErrPatientNotFound
 	}
-	return s.repo.List(ctx, clinicID, patientID, visibleCategories(role), p)
+	return s.repo.List(ctx, clinicID, patientID, categories, p)
 }
 
 // Download emite a URL de leitura (inline para exibir no navegador, senão
@@ -131,6 +136,9 @@ func (s *Service) Delete(ctx context.Context, clinicID, userID uuid.UUID, role a
 	d, err := s.getAvailable(ctx, clinicID, role, id)
 	if err != nil {
 		return err
+	}
+	if d.Signed() {
+		return ErrSignedImmutable
 	}
 	return database.WithTx(ctx, s.pool, func(q *db.Queries) error {
 		repo := NewRepository(q)
@@ -166,4 +174,36 @@ func (s *Service) getAvailable(ctx context.Context, clinicID uuid.UUID, role aut
 		return Document{}, ErrDocumentNotFound
 	}
 	return d, nil
+}
+
+// SignedTerm é o termo de atendimento já gerado, a gravar como documento.
+type SignedTerm struct {
+	PatientID, AppointmentID, CollectedBy uuid.UUID
+	ContentSHA256                         string
+	SignedAt                              time.Time
+	PDF                                   []byte
+}
+
+// CreateSigned grava, na transação de q, o termo assinado da consulta como
+// documento administrativo disponível e imutável, e guarda o PDF no storage.
+// O arquivo vai por último: se a gravação falha, a transação não deixa linha;
+// se a transação falha depois, sobra só um objeto sem registro.
+func (s *Service) CreateSigned(ctx context.Context, q *db.Queries, clinicID uuid.UUID, t SignedTerm) (Document, error) {
+	d, err := NewRepository(q).CreateSigned(ctx, clinicID, newSigned{
+		PatientID: t.PatientID, AppointmentID: t.AppointmentID, UploadedBy: t.CollectedBy,
+		Name: signedTermName(t.SignedAt), ContentSHA256: t.ContentSHA256, SizeBytes: int64(len(t.PDF)),
+	})
+	if err != nil {
+		return Document{}, err
+	}
+	if err := s.store.Put(ctx, objectKey(clinicID, t.PatientID, d.ID), TypePDF, t.PDF); err != nil {
+		return Document{}, err
+	}
+	return d, nil
+}
+
+// MarkReopened marca, na transação de q, o termo vigente da consulta como de
+// consulta reaberta. O documento continua no histórico do paciente.
+func (s *Service) MarkReopened(ctx context.Context, q *db.Queries, clinicID, appointmentID uuid.UUID) error {
+	return NewRepository(q).MarkReopened(ctx, clinicID, appointmentID)
 }

@@ -26,6 +26,12 @@ type documentResponse struct {
 	// UploadedByName vem no list e no confirm; no envio (create) fica vazio.
 	UploadedByName string    `json:"uploaded_by_name"`
 	CreatedAt      time.Time `json:"created_at"`
+	// Termo assinado na consulta: a consulta, o hash SHA-256 do conteúdo e,
+	// se a consulta foi reaberta, quando. Nulos nos demais documentos.
+	AppointmentID       *uuid.UUID `json:"appointment_id"`
+	AppointmentStartsAt *time.Time `json:"appointment_starts_at"`
+	ContentSHA256       *string    `json:"content_sha256"`
+	ReopenedAt          *time.Time `json:"reopened_at"`
 }
 
 // uploadResponse traz a URL para o cliente enviar o arquivo com PUT, com o
@@ -42,11 +48,24 @@ type downloadResponse struct {
 }
 
 func toResponse(d Document) documentResponse {
-	return documentResponse{
+	r := documentResponse{
 		ID: d.ID, PatientID: d.PatientID, Category: d.Category, Name: d.Name,
 		ContentType: d.ContentType, SizeBytes: d.SizeBytes, Status: d.Status,
 		UploadedBy: d.UploadedBy, UploadedByName: d.UploadedByName, CreatedAt: d.CreatedAt.UTC(),
+		AppointmentID: d.AppointmentID,
 	}
+	if d.AppointmentStartsAt != nil {
+		t := d.AppointmentStartsAt.UTC()
+		r.AppointmentStartsAt = &t
+	}
+	if d.Signed() {
+		r.ContentSHA256 = &d.ContentSHA256
+	}
+	if d.ReopenedAt != nil {
+		t := d.ReopenedAt.UTC()
+		r.ReopenedAt = &t
+	}
+	return r
 }
 
 func toResponses(ds []Document) []documentResponse {

@@ -5,8 +5,11 @@
  * editável. Sem mudança, a API usa a ficha; com mudança, a lista daqui a
  * substitui. O estoque é só aviso: a consulta conclui mesmo com saldo
  * insuficiente.
+ *
+ * Em seguida abre, sempre, a tela cheia de assinatura do termo de atendimento
+ * (SignatureScreen); é ela que conclui a consulta, com ou sem assinatura.
  */
-import type { Appointment, Material, NextMaintenanceChoice, VisitChargePreviewItem } from '~/types/api'
+import type { Appointment, Material, NextMaintenanceChoice, PerformedProcedure, VisitChargePreviewItem, VisitSignature } from '~/types/api'
 import { ApiError } from '~/composables/useApi'
 
 const props = defineProps<{ open: boolean, appointment: Appointment }>()
@@ -20,6 +23,7 @@ const appointments = useAppointments()
 const inventory = useInventory()
 const lowStock = useLowStock()
 const visitCharges = useVisitCharges()
+const clinics = useClinic()
 const toast = useToast()
 
 const expected = ref<Awaited<ReturnType<typeof inventory.expectedForAppointment>>>([])
@@ -32,6 +36,10 @@ const error = ref<string | null>(null)
 const rowErrors = ref<Record<number, string>>({})
 const picked = ref('')
 const nextMaintenance = ref<NextMaintenanceChoice | null>(null)
+// 'materials' é este modal; 'sign' é a tela cheia de assinatura.
+const step = ref<'materials' | 'sign'>('materials')
+const clinicName = ref('')
+const performed = ref<PerformedProcedure[]>([])
 
 const available = computed(() => {
   const used = new Set(rows.value.map(r => r.material_id))
@@ -66,7 +74,10 @@ async function load() {
 }
 
 watch(() => props.open, (isOpen) => {
-  if (isOpen) load()
+  if (isOpen) {
+    step.value = 'materials'
+    load()
+  }
 }, { immediate: true })
 
 function close() {
@@ -85,21 +96,39 @@ function remove(index: number) {
   rowErrors.value = {}
 }
 
-async function complete() {
+/** Confere as quantidades e abre a tela de assinatura; a conclusão acontece lá. */
+async function proceed() {
   rowErrors.value = usageDraftErrors(rows.value)
   error.value = null
   if (Object.keys(rowErrors.value).length) return
+  try {
+    // O termo lista o que foi feito e a clínica; se falhar, a conclusão segue sem essas linhas.
+    const [clinic, procs] = await Promise.all([
+      clinics.get().catch(() => null),
+      appointments.performed(props.appointment.id).catch(() => [] as PerformedProcedure[])
+    ])
+    clinicName.value = clinic?.trade_name ?? ''
+    performed.value = procs
+  } finally {
+    step.value = 'sign'
+  }
+}
+
+async function finish(signature: VisitSignature | null) {
+  error.value = null
   isSaving.value = true
   try {
     const correction = correctionFor(expected.value, rows.value)
-    const updated = await appointments.setStatus(props.appointment.id, 'completed', correction ?? undefined, nextMaintenance.value ?? undefined)
+    const updated = await appointments.setStatus(
+      props.appointment.id, 'completed', correction ?? undefined, nextMaintenance.value ?? undefined, signature ?? undefined
+    )
     toast.add({ title: STATUS_LABEL.completed, color: 'success' })
     close()
     emit('completed', updated)
     lowStock.refresh()
   } catch (err) {
     if (!(err instanceof ApiError)) throw err
-    error.value = err.message
+    error.value = err.fields['signature.image'] ?? err.message
   } finally {
     isSaving.value = false
   }
@@ -107,8 +136,18 @@ async function complete() {
 </script>
 
 <template>
+  <SignatureScreen
+    v-if="open && step === 'sign'"
+    :appointment="appointment"
+    :clinic-name="clinicName"
+    :procedures="performed"
+    :saving="isSaving"
+    :error="error"
+    @finish="finish"
+    @back="step = 'materials'; error = null"
+  />
   <UModal
-    :open="open"
+    :open="open && step === 'materials'"
     title="Concluir consulta"
     @update:open="emit('update:open', $event)"
   >
@@ -256,13 +295,12 @@ async function complete() {
             </UButton>
             <UButton
               color="primary"
-              icon="i-lucide-check-check"
-              :loading="isSaving"
+              icon="i-lucide-arrow-right"
               :disabled="isLoading"
               data-testid="complete-confirm"
-              @click="complete"
+              @click="proceed"
             >
-              Concluir consulta
+              Continuar
             </UButton>
           </div>
         </template>

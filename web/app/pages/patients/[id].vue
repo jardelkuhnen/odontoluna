@@ -205,6 +205,7 @@ function goBack() {
             :patient="patient"
             :archived="isArchived"
           />
+          <PatientAppointmentsCard :patient="patient" />
           <PatientNotesCard
             v-if="auth.hasRole(...NOTE_ROLES)"
             :patient-id="patient.id"

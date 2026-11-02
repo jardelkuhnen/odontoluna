@@ -271,8 +271,18 @@ export interface Appointment {
   /** Plano a que a consulta de manutenção pertence. */
   treatment_plan_id: string | null
   maintenance: boolean
+  /** A consulta tem termo de atendimento assinado vigente. */
+  signed: boolean
+  /** Termo vigente (abre o PDF por GET /documents/{id}/download); null sem assinatura. */
+  signature_document_id: string | null
   created_at: string
   updated_at: string
+}
+
+/** Assinatura do termo de atendimento enviada na conclusão: PNG em base64 (sem prefixo `data:`). */
+export interface VisitSignature {
+  guidance: string
+  image: string
 }
 
 /** Corpo de PUT /appointments/{id} (mover ou redimensionar). */
@@ -777,7 +787,7 @@ export interface ReceivedReport extends ReportTotals {
 
 // patient documents
 
-export type DocumentCategory = 'clinical' | 'administrative'
+export type DocumentCategory = 'clinical' | 'administrative' | 'visit_term'
 
 /** Documento do paciente (`/patients/{id}/documents`). */
 export interface PatientDocument {
@@ -792,6 +802,12 @@ export interface PatientDocument {
   /** Vazio no POST de envio; vem preenchido na lista e na confirmação. */
   uploaded_by_name: string
   created_at: string
+  /** Só no termo de atendimento (`visit_term`): a consulta, o horário dela e o hash SHA-256 do conteúdo. */
+  appointment_id: string | null
+  appointment_starts_at: string | null
+  content_sha256: string | null
+  /** Quando a consulta do termo foi reaberta; null no termo vigente. */
+  reopened_at: string | null
 }
 
 /** `data` do POST: o documento e a URL pré-assinada para enviar o arquivo com PUT. */

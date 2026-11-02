@@ -1,6 +1,7 @@
 package appointments
 
 import (
+	"encoding/base64"
 	"errors"
 	"net/url"
 	"testing"
@@ -140,4 +141,65 @@ func TestStatusRequestToFollowup(t *testing.T) {
 	assert.Equal(t, plan, got.PlanID)
 	assert.True(t, time.Date(2030, 4, 1, 12, 0, 0, 0, time.UTC).Equal(got.StartsAt))
 	assert.True(t, time.Date(2030, 4, 1, 12, 30, 0, 0, time.UTC).Equal(got.EndsAt))
+}
+
+func TestToSignature(t *testing.T) {
+	t.Parallel()
+	png := append([]byte{0x89, 'P', 'N', 'G', '\r', '\n', 0x1A, '\n'}, []byte("corpo")...)
+	enc := base64.StdEncoding.EncodeToString
+	big := append(append([]byte{}, pngMagic...), make([]byte, maxSignatureImage)...)
+	atLimit := big[:maxSignatureImage]
+
+	tests := []struct {
+		name string
+		sig  *signatureRequest
+		want *Signature
+		bad  bool
+	}{
+		{"sem assinatura", nil, nil, false},
+		{"png com orientações aparadas", &signatureRequest{Guidance: "  Evitar frio \n", Image: enc(png)}, &Signature{Guidance: "Evitar frio", Image: png}, false},
+		{"orientações vazias", &signatureRequest{Image: enc(png)}, &Signature{Image: png}, false},
+		{"no limite de tamanho", &signatureRequest{Image: enc(atLimit)}, &Signature{Image: atLimit}, false},
+		{"não é base64", &signatureRequest{Image: "@@@"}, nil, true},
+		{"vazia", &signatureRequest{Image: ""}, nil, true},
+		{"não é png", &signatureRequest{Image: enc([]byte("texto"))}, nil, true},
+		{"grande demais", &signatureRequest{Image: enc(big)}, nil, true},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			got, err := statusRequest{Signature: tt.sig}.toSignature()
+			if tt.bad {
+				var e *httpx.Error
+				require.ErrorAs(t, err, &e)
+				assert.Equal(t, "Assinatura inválida", e.Fields["signature.image"])
+				return
+			}
+			require.NoError(t, err)
+			assert.Equal(t, tt.want, got)
+		})
+	}
+}
+
+func TestSignatureError(t *testing.T) {
+	t.Parallel()
+	sig := &Signature{}
+	assert.NoError(t, signatureError(StatusCompleted, sig))
+	assert.NoError(t, signatureError(StatusCompleted, nil))
+	assert.NoError(t, signatureError(StatusCancelled, nil))
+	for _, to := range []Status{StatusCancelled, StatusConfirmed, StatusInTreatment, StatusNoShow} {
+		assert.Error(t, signatureError(to, sig), to)
+	}
+}
+
+func TestToResponseSigned(t *testing.T) {
+	t.Parallel()
+	doc := uuid.New()
+	signed := toResponse(Appointment{SignatureDocumentID: &doc})
+	assert.True(t, signed.Signed)
+	assert.Equal(t, &doc, signed.SignatureDocumentID)
+
+	unsigned := toResponse(Appointment{})
+	assert.False(t, unsigned.Signed)
+	assert.Nil(t, unsigned.SignatureDocumentID)
 }

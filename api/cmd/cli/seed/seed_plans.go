@@ -147,11 +147,11 @@ func seedPlans(ctx context.Context, pool *pgxpool.Pool, clinicID uuid.UUID, now 
 		// a baixa da ficha técnica sai ao registrar a sessão (a consulta concluída ainda não tem a linha).
 		path := statusPath(appointments.StatusCompleted)
 		for _, s := range path[:len(path)-1] {
-			if _, err := apptSvc.SetStatus(ctx, clinicID, dentist.ID, appt.ID, s, nil, nil, nil); err != nil {
+			if _, err := apptSvc.SetStatus(ctx, clinicID, dentist.ID, appt.ID, s, nil, nil, nil, nil); err != nil {
 				return fmt.Errorf("set %s on maintenance appointment: %w", s, err)
 			}
 		}
-		if _, err := apptSvc.SetStatus(ctx, clinicID, dentist.ID, appt.ID, appointments.StatusCompleted, nil, nil, nil); err != nil {
+		if _, err := apptSvc.SetStatus(ctx, clinicID, dentist.ID, appt.ID, appointments.StatusCompleted, nil, nil, nil, nil); err != nil {
 			return fmt.Errorf("complete maintenance appointment: %w", err)
 		}
 		if _, err := plansSvc.RegisterSession(ctx, clinicID, dentist.ID, plan.ID, maintenance, appt.ID, start); err != nil {

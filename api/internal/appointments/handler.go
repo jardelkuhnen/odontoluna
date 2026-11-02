@@ -123,8 +123,13 @@ func (h *Handler) SetStatus(w http.ResponseWriter, r *http.Request) {
 		httpx.WriteError(w, err)
 		return
 	}
+	sig, err := req.toSignature()
+	if err != nil {
+		httpx.WriteError(w, err)
+		return
+	}
 	ctx := r.Context()
-	a, err := h.svc.SetStatus(ctx, auth.ClinicID(ctx), auth.UserID(ctx), id, Status(req.Status), req.Reason, req.toUsages(), req.toFollowup())
+	a, err := h.svc.SetStatus(ctx, auth.ClinicID(ctx), auth.UserID(ctx), id, Status(req.Status), req.Reason, req.toUsages(), req.toFollowup(), sig)
 	if err != nil {
 		WriteError(w, err)
 		return

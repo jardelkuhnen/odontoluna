@@ -6,6 +6,7 @@ package documents
 import (
 	"bytes"
 	"path"
+	"slices"
 	"strings"
 	"time"
 	"unicode"
@@ -14,6 +15,7 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/jardelkuhnen/odontoluna/api/internal/platform/auth"
+	"github.com/jardelkuhnen/odontoluna/api/internal/platform/br"
 	"github.com/jardelkuhnen/odontoluna/api/internal/platform/httpx"
 	"github.com/jardelkuhnen/odontoluna/api/internal/platform/storage"
 )
@@ -22,6 +24,9 @@ import (
 const (
 	CategoryClinical       = "clinical"       // exames, raio-X, fotos
 	CategoryAdministrative = "administrative" // RG, carteirinha, termos
+	// CategoryVisitTerm é o termo de atendimento assinado ao concluir a
+	// consulta: gerado pela API, nunca enviado nem excluído pelo cliente.
+	CategoryVisitTerm = "visit_term"
 )
 
 // Estados do documento.
@@ -57,6 +62,8 @@ const (
 
 var (
 	ErrDocumentNotFound = httpx.NotFound("Documento não encontrado")
+	// ErrSignedImmutable: o termo assinado na consulta nunca é excluído.
+	ErrSignedImmutable = httpx.Conflict("O termo assinado não pode ser excluído")
 	// errNotUploaded: a confirmação chegou antes do arquivo.
 	errNotUploaded = httpx.Conflict("O arquivo ainda não foi enviado")
 	errInvalidFile = httpx.Unprocessable("invalid_file", "O arquivo não corresponde ao tipo ou ao tamanho informado")
@@ -77,23 +84,58 @@ type Document struct {
 	UploadedByName string
 	CreatedAt      time.Time
 	UpdatedAt      time.Time
+	// AppointmentID, ContentSHA256 e ReopenedAt só existem no termo assinado
+	// ao concluir a consulta (imutável). ReopenedAt marca o termo cuja
+	// consulta foi reaberta.
+	AppointmentID *uuid.UUID
+	// AppointmentStartsAt é o horário da consulta do termo; vem nas leituras.
+	AppointmentStartsAt *time.Time
+	ContentSHA256       string
+	ReopenedAt          *time.Time
 }
+
+// Signed diz se é o termo assinado de uma consulta.
+func (d Document) Signed() bool { return d.AppointmentID != nil }
 
 // objectKey é a chave do arquivo no bucket: nunca contém o nome original.
 func objectKey(clinicID, patientID, id uuid.UUID) string {
 	return clinicID.String() + "/" + patientID.String() + "/" + id.String()
 }
 
-// visibleCategories são as categorias que o papel enxerga e envia: admin e
-// dentista tudo; recepção só os administrativos (AGENTS.md §7).
+// visibleCategories são as categorias que o papel enxerga: admin e dentista
+// tudo; recepção os administrativos e os termos de atendimento (AGENTS.md §7).
 func visibleCategories(role auth.Role) []string {
 	switch role {
 	case auth.Admin, auth.Dentist:
-		return []string{CategoryClinical, CategoryAdministrative}
+		return []string{CategoryClinical, CategoryAdministrative, CategoryVisitTerm}
 	case auth.Reception:
-		return []string{CategoryAdministrative}
+		return []string{CategoryAdministrative, CategoryVisitTerm}
 	}
 	return nil
+}
+
+// listCategories são as categorias da listagem: as do papel, ou só a pedida
+// em ?category=. Categoria que o papel não enxerga dá lista vazia; valor que
+// não é categoria é 422.
+func listCategories(role auth.Role, category string) ([]string, error) {
+	visible := visibleCategories(role)
+	if category == "" {
+		return visible, nil
+	}
+	switch category {
+	case CategoryClinical, CategoryAdministrative, CategoryVisitTerm:
+	default:
+		return nil, httpx.ValidationError(map[string]string{"category": "Categoria inválida"})
+	}
+	if !slices.Contains(visible, category) {
+		return []string{}, nil
+	}
+	return []string{category}, nil
+}
+
+// signedTermName é o nome do termo: data e hora do atendimento no fuso da clínica.
+func signedTermName(at time.Time) string {
+	return "Termo de atendimento " + at.In(br.SaoPaulo).Format("02/01/2006 15:04")
 }
 
 func canAccess(role auth.Role, category string) bool {

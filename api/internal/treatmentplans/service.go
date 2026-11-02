@@ -508,7 +508,7 @@ func (s *Service) UndoSession(ctx context.Context, clinicID, userID, planID, ses
 // cobranças se ainda não foram pagas; com pagamento, é 409 (estorne o
 // pagamento antes), como ao desfazer a sessão. As sessões ficam como estão:
 // concluir de novo gera cobrança nova. Roda na transação da mudança de status.
-func (s *Service) AppointmentStatusChanged(ctx context.Context, q *db.Queries, clinicID uuid.UUID, appt appointments.Appointment, to appointments.Status, followup *appointments.Followup, now time.Time) error {
+func (s *Service) AppointmentStatusChanged(ctx context.Context, q *db.Queries, clinicID uuid.UUID, appt appointments.Appointment, to appointments.Status, followup *appointments.Followup, _ *appointments.Signature, now time.Time) error {
 	if followup != nil {
 		if err := s.scheduleFollowup(ctx, q, clinicID, appt, *followup, now); err != nil {
 			return err
