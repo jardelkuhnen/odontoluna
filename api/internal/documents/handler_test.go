@@ -29,15 +29,16 @@ import (
 var pdfBytes = append([]byte("%PDF-1.7\n"), bytes.Repeat([]byte("x"), 100)...)
 
 type document struct {
-	ID          string `json:"id"`
-	PatientID   string `json:"patient_id"`
-	Category    string `json:"category"`
-	Name        string `json:"name"`
-	ContentType string `json:"content_type"`
-	SizeBytes   int64  `json:"size_bytes"`
-	Status      string `json:"status"`
-	UploadURL   string `json:"upload_url"`
-	ExpiresAt   string `json:"expires_at"`
+	ID             string `json:"id"`
+	PatientID      string `json:"patient_id"`
+	Category       string `json:"category"`
+	Name           string `json:"name"`
+	ContentType    string `json:"content_type"`
+	SizeBytes      int64  `json:"size_bytes"`
+	Status         string `json:"status"`
+	UploadedByName string `json:"uploaded_by_name"`
+	UploadURL      string `json:"upload_url"`
+	ExpiresAt      string `json:"expires_at"`
 }
 
 type fixture struct {
@@ -180,7 +181,9 @@ func TestUploadConfirmDownloadFlow(t *testing.T) {
 	require.Equal(t, http.StatusOK, put(t, d.UploadURL, "application/pdf", pdfBytes))
 	w = f.do(admin, "POST", "/api/v1/documents/"+d.ID+"/confirm", "")
 	require.Equal(t, http.StatusOK, w.Code, w.Body.String())
-	assert.Equal(t, "available", decode[document](t, w).Status)
+	confirmed := decode[document](t, w)
+	assert.Equal(t, "available", confirmed.Status)
+	assert.Equal(t, f.env.A.Admin.Name, confirmed.UploadedByName)
 
 	// Confirmar de novo é idempotente.
 	assert.Equal(t, http.StatusOK, f.do(admin, "POST", "/api/v1/documents/"+d.ID+"/confirm", "").Code)
@@ -188,6 +191,7 @@ func TestUploadConfirmDownloadFlow(t *testing.T) {
 	docs := f.list(admin, f.patientA)
 	require.Len(t, docs, 1)
 	assert.Equal(t, d.ID, docs[0].ID)
+	assert.Equal(t, f.env.A.Admin.Name, docs[0].UploadedByName)
 	assert.Empty(t, docs[0].UploadURL)
 
 	// Download pela URL assinada.
@@ -208,15 +212,28 @@ func TestUploadConfirmDownloadFlow(t *testing.T) {
 	assert.Equal(t, pdfBytes, got)
 	assert.Contains(t, resp.Header.Get("Content-Disposition"), "attachment")
 
+	// disposition=inline assina para exibir; valor desconhecido é 422.
+	w = f.do(admin, "GET", "/api/v1/documents/"+d.ID+"/download?disposition=inline", "")
+	require.Equal(t, http.StatusOK, w.Code, w.Body.String())
+	inl := decode[struct {
+		URL string `json:"url"`
+	}](t, w)
+	respInline, err := http.Get(inl.URL)
+	require.NoError(t, err)
+	require.NoError(t, respInline.Body.Close())
+	assert.Contains(t, respInline.Header.Get("Content-Disposition"), "inline")
+	assert.Equal(t, http.StatusUnprocessableEntity,
+		f.do(admin, "GET", "/api/v1/documents/"+d.ID+"/download?disposition=bogus", "").Code)
+
 	// Sem a assinatura o arquivo não é público.
 	resp2, err := http.Get(strings.SplitN(dl.URL, "?", 2)[0])
 	require.NoError(t, err)
 	require.NoError(t, resp2.Body.Close())
 	assert.NotEqual(t, http.StatusOK, resp2.StatusCode)
 
-	// Cada download emitido fica no log.
+	// Cada URL emitida (anexo e inline) fica no log; a recusada não.
 	logs := f.accessLogs(d.ID)
-	require.Len(t, logs, 1)
+	require.Len(t, logs, 2)
 	assert.Equal(t, "download", logs[0].Action)
 	assert.Equal(t, f.env.A.Admin.ID, logs[0].UserID)
 }

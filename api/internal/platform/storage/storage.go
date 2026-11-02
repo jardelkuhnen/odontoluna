@@ -28,9 +28,9 @@ type Store interface {
 	// entram na assinatura: o envio com outro Content-Type ou Content-Length
 	// é recusado pelo storage.
 	PresignPut(ctx context.Context, key, contentType string, size int64, ttl time.Duration) (string, error)
-	// PresignGet devolve a URL de leitura; o navegador baixa o arquivo com
-	// filename como nome.
-	PresignGet(ctx context.Context, key, filename string, ttl time.Duration) (string, error)
+	// PresignGet devolve a URL de leitura. Com inline, o navegador exibe o
+	// arquivo; sem, baixa com filename como nome.
+	PresignGet(ctx context.Context, key, filename string, inline bool, ttl time.Duration) (string, error)
 	// Stat devolve o tamanho do objeto e seus primeiros n bytes (ou todos,
 	// se forem menos). Sem objeto: ErrObjectNotFound.
 	Stat(ctx context.Context, key string, n int) (Object, error)

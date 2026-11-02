@@ -72,8 +72,11 @@ type Document struct {
 	SizeBytes   int64
 	Status      string
 	UploadedBy  uuid.UUID
-	CreatedAt   time.Time
-	UpdatedAt   time.Time
+	// UploadedByName é o nome de quem enviou; vazio quando o Document vem
+	// de Create (envio ainda não confirmado).
+	UploadedByName string
+	CreatedAt      time.Time
+	UpdatedAt      time.Time
 }
 
 // objectKey é a chave do arquivo no bucket: nunca contém o nome original.
@@ -167,4 +170,16 @@ func cleanName(name string) (string, error) {
 		return "", httpx.ValidationError(map[string]string{"name": "Deve ter no máximo 200 caracteres"})
 	}
 	return name, nil
+}
+
+// parseDisposition lê ?disposition= do download: inline exibe no navegador,
+// attachment (o padrão) baixa. ok é falso para qualquer outro valor.
+func parseDisposition(v string) (inline, ok bool) {
+	switch v {
+	case "", "attachment":
+		return false, true
+	case "inline":
+		return true, true
+	}
+	return false, false
 }

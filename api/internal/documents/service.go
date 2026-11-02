@@ -107,14 +107,15 @@ func (s *Service) List(ctx context.Context, clinicID uuid.UUID, role auth.Role, 
 	return s.repo.List(ctx, clinicID, patientID, visibleCategories(role), p)
 }
 
-// Download emite a URL de leitura e registra o acesso no log. Documento de
-// categoria que o papel não vê é ErrDocumentNotFound.
-func (s *Service) Download(ctx context.Context, clinicID, userID uuid.UUID, role auth.Role, id uuid.UUID) (string, time.Time, error) {
+// Download emite a URL de leitura (inline para exibir no navegador, senão
+// para baixar) e registra o acesso no log. Documento de categoria que o papel
+// não vê é ErrDocumentNotFound.
+func (s *Service) Download(ctx context.Context, clinicID, userID uuid.UUID, role auth.Role, id uuid.UUID, inline bool) (string, time.Time, error) {
 	d, err := s.getAvailable(ctx, clinicID, role, id)
 	if err != nil {
 		return "", time.Time{}, err
 	}
-	url, err := s.store.PresignGet(ctx, objectKey(clinicID, d.PatientID, d.ID), d.Name, URLTTL)
+	url, err := s.store.PresignGet(ctx, objectKey(clinicID, d.PatientID, d.ID), d.Name, inline, URLTTL)
 	if err != nil {
 		return "", time.Time{}, err
 	}

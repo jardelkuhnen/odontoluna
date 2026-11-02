@@ -98,9 +98,11 @@ export function useDocuments() {
       await putToStorage(created.upload_url, file, contentType, onProgress)
       return (await post<ApiResponse<PatientDocument>>(`/documents/${created.id}/confirm`)).data
     },
-    /** URL assinada de curta duração para visualizar ou baixar. */
-    downloadUrl: async (id: string) =>
-      (await get<ApiResponse<DocumentDownload>>(`/documents/${id}/download`)).data.url,
+    /** URL assinada de curta duração: `inline` para exibir no navegador, `attachment` para baixar. */
+    downloadUrl: async (id: string, disposition: 'inline' | 'attachment' = 'attachment') =>
+      (await get<ApiResponse<DocumentDownload>>(`/documents/${id}/download`, {
+        query: { disposition }
+      })).data.url,
     remove: async (id: string) => {
       await del(`/documents/${id}`)
     }

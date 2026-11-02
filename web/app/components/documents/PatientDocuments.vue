@@ -65,27 +65,56 @@ async function onFilePicked(event: Event) {
 
 const busyId = ref<string | null>(null)
 
-async function open(doc: PatientDocument, download: boolean) {
+function notifyError(err: unknown, fallback: string) {
+  toast.add({
+    title: 'Erro',
+    description: err instanceof ApiError && err.status !== 0 && err.status < 500 && err.status !== 403
+      ? err.message
+      : err instanceof ApiError && err.status === 403
+        ? 'Você não tem acesso a este documento.'
+        : fallback,
+    color: 'error'
+  })
+}
+
+/** Abre o arquivo numa aba. A aba nasce antes do await para o Safari não bloqueá-la. */
+async function view(doc: PatientDocument) {
   busyId.value = doc.id
-  // A aba abre antes do await para o navegador não bloquear o pop-up.
-  const tab = download ? null : window.open('', '_blank')
+  const tab = window.open('', '_blank')
   try {
-    const url = await documents.downloadUrl(doc.id)
+    const url = await documents.downloadUrl(doc.id, 'inline')
     if (tab) {
       tab.opener = null
       tab.location.href = url
     } else {
-      const a = document.createElement('a')
-      a.href = url
-      a.download = doc.name
-      a.rel = 'noopener'
-      a.click()
+      window.location.href = url
     }
   } catch (err) {
     tab?.close()
-    if (err instanceof ApiError && err.status < 500 && err.status !== 403 && err.status !== 0) {
-      toast.add({ title: 'Erro', description: err.message, color: 'error' })
-    }
+    notifyError(err, 'Não foi possível abrir o documento. Tente novamente.')
+  } finally {
+    busyId.value = null
+  }
+}
+
+/**
+ * Baixa o arquivo com o nome original. `a.download` é ignorado em URL de outra
+ * origem, então o arquivo vem por fetch e o download parte de um blob local.
+ */
+async function download(doc: PatientDocument) {
+  busyId.value = doc.id
+  try {
+    const url = await documents.downloadUrl(doc.id)
+    const res = await fetch(url)
+    if (!res.ok) throw new Error(`storage ${res.status}`)
+    const blobUrl = URL.createObjectURL(await res.blob())
+    const a = document.createElement('a')
+    a.href = blobUrl
+    a.download = doc.name
+    a.click()
+    setTimeout(() => URL.revokeObjectURL(blobUrl), 10_000)
+  } catch (err) {
+    notifyError(err, 'Não foi possível baixar o documento. Tente novamente.')
   } finally {
     busyId.value = null
   }
@@ -110,16 +139,10 @@ async function confirmDelete() {
     if (items.value.length === 1 && page.value > 1) page.value -= 1
     else await refresh()
   } catch (err) {
-    if (err instanceof ApiError && err.status < 500 && err.status !== 403 && err.status !== 0) {
-      toast.add({ title: 'Erro', description: err.message, color: 'error' })
-    }
+    notifyError(err, 'Não foi possível excluir o documento. Tente novamente.')
   } finally {
     isDeleting.value = false
   }
-}
-
-function uploader(doc: PatientDocument) {
-  return doc.uploaded_by === auth.user.value?.id ? 'você' : 'outro membro da equipe'
 }
 </script>
 
@@ -203,7 +226,7 @@ function uploader(doc: PatientDocument) {
             </div>
             <div class="text-caption text-muted tabular-nums">
               {{ doc.content_type.split('/')[1]?.toUpperCase() }} · {{ formatFileSize(doc.size_bytes) }}
-              · enviado por {{ uploader(doc) }} em {{ formatDateTime(doc.created_at) }}
+              · enviado por {{ doc.uploaded_by_name }} em {{ formatDateTime(doc.created_at) }}
             </div>
           </div>
           <div class="flex items-center gap-2 shrink-0">
@@ -220,7 +243,7 @@ function uploader(doc: PatientDocument) {
               icon="i-lucide-eye"
               aria-label="Visualizar"
               :loading="busyId === doc.id"
-              @click="open(doc, false)"
+              @click="view(doc)"
             />
             <UButton
               variant="ghost"
@@ -229,7 +252,7 @@ function uploader(doc: PatientDocument) {
               icon="i-lucide-download"
               aria-label="Baixar"
               :disabled="busyId === doc.id"
-              @click="open(doc, true)"
+              @click="download(doc)"
             />
             <UButton
               v-if="canDelete"

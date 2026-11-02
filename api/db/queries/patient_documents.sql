@@ -5,8 +5,10 @@ values (@clinic_id, @patient_id, @category, @name, @content_type, @size_bytes, @
 returning *;
 
 -- name: GetPatientDocument :one
-select * from patient_documents
-where clinic_id = @clinic_id and id = @id and archived_at is null;
+select sqlc.embed(d), u.name as uploaded_by_name
+from patient_documents d
+join users u on u.id = d.uploaded_by and u.clinic_id = d.clinic_id
+where d.clinic_id = @clinic_id and d.id = @id and d.archived_at is null;
 
 -- name: MarkPatientDocumentAvailable :one
 update patient_documents set status = 'available', updated_at = now()
@@ -24,11 +26,13 @@ where clinic_id = @clinic_id and id = @id and status = 'available' and archived_
 
 -- name: ListPatientDocuments :many
 -- Só disponíveis. categories limita o que o papel do usuário pode ver.
-select * from patient_documents
-where clinic_id = @clinic_id and patient_id = @patient_id
-  and status = 'available' and archived_at is null
-  and category = any(@categories::text[])
-order by created_at desc, id
+select sqlc.embed(d), u.name as uploaded_by_name
+from patient_documents d
+join users u on u.id = d.uploaded_by and u.clinic_id = d.clinic_id
+where d.clinic_id = @clinic_id and d.patient_id = @patient_id
+  and d.status = 'available' and d.archived_at is null
+  and d.category = any(@categories::text[])
+order by d.created_at desc, d.id
 limit @page_limit offset @page_offset;
 
 -- name: CountPatientDocuments :one

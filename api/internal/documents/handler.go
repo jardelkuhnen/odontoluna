@@ -78,14 +78,20 @@ func (h *Handler) ListByPatient(w http.ResponseWriter, r *http.Request) {
 }
 
 // Download atende GET /documents/{id}/download: devolve a URL assinada, não
-// o arquivo.
+// o arquivo. `?disposition=inline` assina para exibir no navegador; o padrão
+// (`attachment`) assina para baixar.
 func (h *Handler) Download(w http.ResponseWriter, r *http.Request) {
 	id, ok := urlID(w, r, ErrDocumentNotFound)
 	if !ok {
 		return
 	}
+	inline, ok := parseDisposition(r.URL.Query().Get("disposition"))
+	if !ok {
+		httpx.WriteError(w, httpx.ValidationError(map[string]string{"disposition": "Use inline ou attachment"}))
+		return
+	}
 	ctx := r.Context()
-	url, expires, err := h.svc.Download(ctx, auth.ClinicID(ctx), auth.UserID(ctx), auth.UserRole(ctx), id)
+	url, expires, err := h.svc.Download(ctx, auth.ClinicID(ctx), auth.UserID(ctx), auth.UserRole(ctx), id, inline)
 	if err != nil {
 		httpx.WriteError(w, err)
 		return

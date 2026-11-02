@@ -28,7 +28,15 @@ describe('useDocuments', () => {
   it('downloadUrl devolve só a URL assinada', async () => {
     fetchMock.mockResolvedValue({ data: { url: 'https://s/x', expires_at: 'z' } })
     expect(await useDocuments().downloadUrl('d1')).toBe('https://s/x')
-    expect(last()).toMatchObject({ path: '/documents/d1/download', method: 'GET' })
+    expect(last()).toMatchObject({
+      path: '/documents/d1/download', method: 'GET', query: { disposition: 'attachment' }
+    })
+  })
+
+  it('downloadUrl pede a URL inline para visualizar', async () => {
+    fetchMock.mockResolvedValue({ data: { url: 'https://s/y', expires_at: 'z' } })
+    await useDocuments().downloadUrl('d1', 'inline')
+    expect(last().query).toEqual({ disposition: 'inline' })
   })
 
   it('remove chama DELETE', async () => {

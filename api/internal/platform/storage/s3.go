@@ -52,8 +52,12 @@ func (s *S3) PresignPut(ctx context.Context, key, contentType string, size int64
 	return req.URL, nil
 }
 
-func (s *S3) PresignGet(ctx context.Context, key, filename string, ttl time.Duration) (string, error) {
-	disposition := mime.FormatMediaType("attachment", map[string]string{"filename": filename})
+func (s *S3) PresignGet(ctx context.Context, key, filename string, inline bool, ttl time.Duration) (string, error) {
+	kind := "attachment"
+	if inline {
+		kind = "inline"
+	}
+	disposition := mime.FormatMediaType(kind, map[string]string{"filename": filename})
 	req, err := s.presign.PresignGetObject(ctx, &s3.GetObjectInput{
 		Bucket:                     &s.bucket,
 		Key:                        &key,

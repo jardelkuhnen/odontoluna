@@ -789,6 +789,8 @@ export interface PatientDocument {
   size_bytes: number
   status: 'pending' | 'available'
   uploaded_by: string
+  /** Vazio no POST de envio; vem preenchido na lista e na confirmação. */
+  uploaded_by_name: string
   created_at: string
 }
 

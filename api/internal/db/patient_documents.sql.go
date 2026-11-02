@@ -133,8 +133,10 @@ func (q *Queries) DeletePendingPatientDocument(ctx context.Context, arg DeletePe
 }
 
 const getPatientDocument = `-- name: GetPatientDocument :one
-select id, clinic_id, patient_id, category, name, content_type, size_bytes, status, uploaded_by, created_at, updated_at, archived_at from patient_documents
-where clinic_id = $1 and id = $2 and archived_at is null
+select d.id, d.clinic_id, d.patient_id, d.category, d.name, d.content_type, d.size_bytes, d.status, d.uploaded_by, d.created_at, d.updated_at, d.archived_at, u.name as uploaded_by_name
+from patient_documents d
+join users u on u.id = d.uploaded_by and u.clinic_id = d.clinic_id
+where d.clinic_id = $1 and d.id = $2 and d.archived_at is null
 `
 
 type GetPatientDocumentParams struct {
@@ -142,22 +144,28 @@ type GetPatientDocumentParams struct {
 	ID       uuid.UUID
 }
 
-func (q *Queries) GetPatientDocument(ctx context.Context, arg GetPatientDocumentParams) (PatientDocument, error) {
+type GetPatientDocumentRow struct {
+	PatientDocument PatientDocument
+	UploadedByName  string
+}
+
+func (q *Queries) GetPatientDocument(ctx context.Context, arg GetPatientDocumentParams) (GetPatientDocumentRow, error) {
 	row := q.db.QueryRow(ctx, getPatientDocument, arg.ClinicID, arg.ID)
-	var i PatientDocument
+	var i GetPatientDocumentRow
 	err := row.Scan(
-		&i.ID,
-		&i.ClinicID,
-		&i.PatientID,
-		&i.Category,
-		&i.Name,
-		&i.ContentType,
-		&i.SizeBytes,
-		&i.Status,
-		&i.UploadedBy,
-		&i.CreatedAt,
-		&i.UpdatedAt,
-		&i.ArchivedAt,
+		&i.PatientDocument.ID,
+		&i.PatientDocument.ClinicID,
+		&i.PatientDocument.PatientID,
+		&i.PatientDocument.Category,
+		&i.PatientDocument.Name,
+		&i.PatientDocument.ContentType,
+		&i.PatientDocument.SizeBytes,
+		&i.PatientDocument.Status,
+		&i.PatientDocument.UploadedBy,
+		&i.PatientDocument.CreatedAt,
+		&i.PatientDocument.UpdatedAt,
+		&i.PatientDocument.ArchivedAt,
+		&i.UploadedByName,
 	)
 	return i, err
 }
@@ -201,11 +209,13 @@ func (q *Queries) ListDocumentAccessLogs(ctx context.Context, arg ListDocumentAc
 }
 
 const listPatientDocuments = `-- name: ListPatientDocuments :many
-select id, clinic_id, patient_id, category, name, content_type, size_bytes, status, uploaded_by, created_at, updated_at, archived_at from patient_documents
-where clinic_id = $1 and patient_id = $2
-  and status = 'available' and archived_at is null
-  and category = any($3::text[])
-order by created_at desc, id
+select d.id, d.clinic_id, d.patient_id, d.category, d.name, d.content_type, d.size_bytes, d.status, d.uploaded_by, d.created_at, d.updated_at, d.archived_at, u.name as uploaded_by_name
+from patient_documents d
+join users u on u.id = d.uploaded_by and u.clinic_id = d.clinic_id
+where d.clinic_id = $1 and d.patient_id = $2
+  and d.status = 'available' and d.archived_at is null
+  and d.category = any($3::text[])
+order by d.created_at desc, d.id
 limit $5 offset $4
 `
 
@@ -217,8 +227,13 @@ type ListPatientDocumentsParams struct {
 	PageLimit  int32
 }
 
+type ListPatientDocumentsRow struct {
+	PatientDocument PatientDocument
+	UploadedByName  string
+}
+
 // Só disponíveis. categories limita o que o papel do usuário pode ver.
-func (q *Queries) ListPatientDocuments(ctx context.Context, arg ListPatientDocumentsParams) ([]PatientDocument, error) {
+func (q *Queries) ListPatientDocuments(ctx context.Context, arg ListPatientDocumentsParams) ([]ListPatientDocumentsRow, error) {
 	rows, err := q.db.Query(ctx, listPatientDocuments,
 		arg.ClinicID,
 		arg.PatientID,
@@ -230,22 +245,23 @@ func (q *Queries) ListPatientDocuments(ctx context.Context, arg ListPatientDocum
 		return nil, err
 	}
 	defer rows.Close()
-	var items []PatientDocument
+	var items []ListPatientDocumentsRow
 	for rows.Next() {
-		var i PatientDocument
+		var i ListPatientDocumentsRow
 		if err := rows.Scan(
-			&i.ID,
-			&i.ClinicID,
-			&i.PatientID,
-			&i.Category,
-			&i.Name,
-			&i.ContentType,
-			&i.SizeBytes,
-			&i.Status,
-			&i.UploadedBy,
-			&i.CreatedAt,
-			&i.UpdatedAt,
-			&i.ArchivedAt,
+			&i.PatientDocument.ID,
+			&i.PatientDocument.ClinicID,
+			&i.PatientDocument.PatientID,
+			&i.PatientDocument.Category,
+			&i.PatientDocument.Name,
+			&i.PatientDocument.ContentType,
+			&i.PatientDocument.SizeBytes,
+			&i.PatientDocument.Status,
+			&i.PatientDocument.UploadedBy,
+			&i.PatientDocument.CreatedAt,
+			&i.PatientDocument.UpdatedAt,
+			&i.PatientDocument.ArchivedAt,
+			&i.UploadedByName,
 		); err != nil {
 			return nil, err
 		}

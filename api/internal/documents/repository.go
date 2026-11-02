@@ -40,12 +40,21 @@ func (r *Repository) Create(ctx context.Context, clinicID uuid.UUID, n newDocume
 // Get devolve o documento não arquivado, pendente ou disponível.
 func (r *Repository) Get(ctx context.Context, clinicID, id uuid.UUID) (Document, error) {
 	row, err := r.q.GetPatientDocument(ctx, db.GetPatientDocumentParams{ClinicID: clinicID, ID: id})
-	return one(row, err)
+	switch {
+	case errors.Is(err, pgx.ErrNoRows):
+		return Document{}, ErrDocumentNotFound
+	case err != nil:
+		return Document{}, err
+	}
+	return withUploader(row.PatientDocument, row.UploadedByName), nil
 }
 
 func (r *Repository) MarkAvailable(ctx context.Context, clinicID, id uuid.UUID) (Document, error) {
 	row, err := r.q.MarkPatientDocumentAvailable(ctx, db.MarkPatientDocumentAvailableParams{ClinicID: clinicID, ID: id})
-	return one(row, err)
+	if _, err := one(row, err); err != nil {
+		return Document{}, err
+	}
+	return r.Get(ctx, clinicID, id)
 }
 
 func (r *Repository) DeletePending(ctx context.Context, clinicID, id uuid.UUID) error {
@@ -80,7 +89,7 @@ func (r *Repository) List(ctx context.Context, clinicID, patientID uuid.UUID, ca
 	}
 	out := make([]Document, len(rows))
 	for i, row := range rows {
-		out[i] = toModel(row)
+		out[i] = withUploader(row.PatientDocument, row.UploadedByName)
 	}
 	return out, total, nil
 }
@@ -99,6 +108,12 @@ func one(row db.PatientDocument, err error) (Document, error) {
 		return Document{}, err
 	}
 	return toModel(row), nil
+}
+
+func withUploader(d db.PatientDocument, uploaderName string) Document {
+	m := toModel(d)
+	m.UploadedByName = uploaderName
+	return m
 }
 
 func toModel(d db.PatientDocument) Document {
