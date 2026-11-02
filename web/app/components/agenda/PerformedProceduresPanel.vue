@@ -31,6 +31,9 @@ const dirty = ref(false)
 const search = ref('')
 const results = ref<Procedure[]>([])
 const isSearching = ref(false)
+const searchOpen = ref(false)
+const searchRoot = ref<HTMLElement | null>(null)
+const listRef = ref<HTMLElement | null>(null)
 
 const eligible = computed(() => ['checked_in', 'in_treatment', 'completed'].includes(props.appointment.status))
 const editable = computed(() => props.appointment.status !== 'completed')
@@ -56,32 +59,65 @@ async function load() {
 let timer: ReturnType<typeof setTimeout> | null = null
 let controller: AbortController | null = null
 
-watch(search, (q) => {
-  if (timer) clearTimeout(timer)
-  if (!q.trim()) {
+async function fetchCatalog(q: string) {
+  controller?.abort()
+  const current = new AbortController()
+  controller = current
+  isSearching.value = true
+  try {
+    results.value = (await procedures.list({ q, categoryId: '', page: 1 }, current.signal)).data
+  } catch (err) {
+    if (current.signal.aborted) return
     results.value = []
-    return
+    toast.add({
+      title: 'Não foi possível carregar o catálogo',
+      description: err instanceof ApiError ? err.message : undefined,
+      color: 'error'
+    })
+  } finally {
+    if (controller === current) isSearching.value = false
   }
-  timer = setTimeout(async () => {
-    controller?.abort()
-    const current = new AbortController()
-    controller = current
-    isSearching.value = true
-    try {
-      results.value = (await procedures.list({ q: q.trim(), categoryId: '', page: 1 }, current.signal)).data
-    } catch {
-      if (!current.signal.aborted) results.value = []
-    } finally {
-      if (controller === current) isSearching.value = false
-    }
-  }, 250)
+  // No celular o teclado cobre o fim do modal: traz a lista para a área visível.
+  await nextTick()
+  listRef.value?.scrollIntoView?.({ block: 'nearest' })
+}
+
+function openSearch() {
+  if (searchOpen.value) return
+  searchOpen.value = true
+  fetchCatalog(search.value.trim())
+}
+
+function closeSearch() {
+  searchOpen.value = false
+  if (timer) clearTimeout(timer)
+  controller?.abort()
+  isSearching.value = false
+  results.value = []
+}
+
+watch(search, (q) => {
+  if (!searchOpen.value) return
+  if (timer) clearTimeout(timer)
+  isSearching.value = true
+  timer = setTimeout(() => fetchCatalog(q.trim()), 250)
+})
+
+function onPointerDown(e: PointerEvent) {
+  if (searchOpen.value && !searchRoot.value?.contains(e.target as Node)) closeSearch()
+}
+onMounted(() => document.addEventListener('pointerdown', onPointerDown))
+onBeforeUnmount(() => {
+  document.removeEventListener('pointerdown', onPointerDown)
+  if (timer) clearTimeout(timer)
+  controller?.abort()
 })
 
 function add(p: Procedure) {
   manual.value.push({ procedure_id: p.id, name: p.name, quantity: '1' })
   dirty.value = true
   search.value = ''
-  results.value = []
+  closeSearch()
 }
 
 function remove(index: number) {
@@ -200,34 +236,53 @@ watch(() => [props.appointment.id, props.appointment.status] as const, () => {
       </ul>
 
       <template v-if="editable">
-        <UInput
-          v-model="search"
-          icon="i-lucide-search"
-          placeholder="Adicionar procedimento do catálogo"
-          autocomplete="off"
-          class="w-full"
-          data-testid="performed-search"
-        />
         <div
-          v-if="search.trim()"
-          class="max-h-48 overflow-y-auto -mx-1"
+          ref="searchRoot"
+          class="space-y-1"
         >
-          <p
-            v-if="!results.length && !isSearching"
-            class="text-body text-muted px-1 py-2"
+          <UInput
+            v-model="search"
+            icon="i-lucide-search"
+            placeholder="Adicionar procedimento do catálogo"
+            autocomplete="off"
+            class="w-full"
+            data-testid="performed-search"
+            @focus="openSearch"
+            @click="openSearch"
+            @keydown.esc="closeSearch"
+          />
+          <div
+            v-if="searchOpen"
+            ref="listRef"
+            class="max-h-48 overflow-y-auto -mx-1"
+            data-testid="performed-list"
           >
-            Nenhum procedimento encontrado.
-          </p>
-          <button
-            v-for="p in results"
-            :key="p.id"
-            type="button"
-            class="w-full text-left px-2 py-2 rounded-token-md text-ui text-default hover:bg-surface-muted"
-            data-testid="performed-option"
-            @click="add(p)"
-          >
-            {{ p.name }}
-          </button>
+            <p
+              v-if="isSearching"
+              class="text-body text-muted px-2 py-2"
+              data-testid="performed-loading"
+            >
+              Carregando…
+            </p>
+            <p
+              v-else-if="!results.length"
+              class="text-body text-muted px-2 py-2"
+            >
+              Nenhum procedimento encontrado.
+            </p>
+            <template v-else>
+              <button
+                v-for="p in results"
+                :key="p.id"
+                type="button"
+                class="w-full text-left px-2 py-2 rounded-token-md text-ui text-default hover:bg-surface-muted"
+                data-testid="performed-option"
+                @click="add(p)"
+              >
+                {{ p.name }}
+              </button>
+            </template>
+          </div>
         </div>
         <div
           v-if="dirty"
