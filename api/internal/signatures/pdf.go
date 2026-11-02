@@ -3,6 +3,7 @@ package signatures
 import (
 	"bytes"
 	"fmt"
+	"image/png"
 
 	"github.com/go-pdf/fpdf"
 
@@ -13,6 +14,34 @@ const (
 	timeLayout  = "02/01/2006 15:04"
 	declaration = "Declaro que recebi o atendimento descrito acima e as orientações registradas neste termo."
 )
+
+// signatureWidth é a largura da assinatura no PDF, em mm.
+const signatureWidth = 80.0
+
+// signatureHeight é a altura, em mm, da imagem de w×h pixels na largura fixa.
+func signatureHeight(w, h int) float64 {
+	return signatureWidth * float64(h) / float64(w)
+}
+
+// procedureLines são as linhas de "Procedimentos executados".
+func procedureLines(ps []Procedure) []string {
+	if len(ps) == 0 {
+		return []string{"Nenhum procedimento registrado."}
+	}
+	out := make([]string, len(ps))
+	for i, p := range ps {
+		out[i] = fmt.Sprintf("- %s (%s)", p.Name, formatQuantity(p.Quantity))
+	}
+	return out
+}
+
+// guidanceText é o texto de "Orientações ao paciente".
+func guidanceText(g string) string {
+	if g == "" {
+		return "Nenhuma orientação registrada."
+	}
+	return g
+}
 
 // RenderPDF monta o PDF do termo, com o hash do conteúdo no rodapé.
 func RenderPDF(t Term) ([]byte, error) {
@@ -50,34 +79,27 @@ func RenderPDF(t Term) ([]byte, error) {
 		t.StartsAt.In(br.SaoPaulo).Format(timeLayout), t.EndsAt.In(br.SaoPaulo).Format("15:04")))
 
 	heading("Procedimentos executados")
-	if len(t.Procedures) == 0 {
-		body("Nenhum procedimento registrado.")
-	}
-	for _, p := range t.Procedures {
-		body(fmt.Sprintf("- %s (%s)", p.Name, formatQuantity(p.Quantity)))
+	for _, line := range procedureLines(t.Procedures) {
+		body(line)
 	}
 
 	heading("Orientações ao paciente")
-	if t.Guidance == "" {
-		body("Nenhuma orientação registrada.")
-	} else {
-		body(t.Guidance)
-	}
+	body(guidanceText(t.Guidance))
 
 	pdf.Ln(6)
 	body(declaration)
 
 	heading("Assinatura do paciente ou responsável")
-	pdf.RegisterImageOptionsReader("signature", fpdf.ImageOptions{ImageType: "PNG"}, bytes.NewReader(t.Image))
-	if pdf.Ok() {
-		pdf.ImageOptions("signature", pdf.GetX(), pdf.GetY()+1, 80, 0, false, fpdf.ImageOptions{ImageType: "PNG"}, 0, "")
+	cfg, err := png.DecodeConfig(bytes.NewReader(t.Image))
+	if err != nil {
+		return nil, fmt.Errorf("signatures: signature image: %w", err)
 	}
-	// A imagem tem altura própria; avança conforme a proporção registrada.
-	if info := pdf.GetImageInfo("signature"); info != nil && info.Width() > 0 {
-		pdf.Ln(80*info.Height()/info.Width() + 4)
-	}
+	opts := fpdf.ImageOptions{ImageType: "PNG"}
+	pdf.RegisterImageOptionsReader("signature", opts, bytes.NewReader(t.Image))
+	pdf.ImageOptions("signature", pdf.GetX(), pdf.GetY()+1, signatureWidth, 0, false, opts, 0, "")
+	pdf.Ln(signatureHeight(cfg.Width, cfg.Height) + 4)
 	pdf.SetDrawColor(120, 120, 120)
-	pdf.Line(pdf.GetX(), pdf.GetY(), pdf.GetX()+80, pdf.GetY())
+	pdf.Line(pdf.GetX(), pdf.GetY(), pdf.GetX()+signatureWidth, pdf.GetY())
 
 	pdf.Ln(2)
 	pdf.SetFont("Helvetica", "", 9)

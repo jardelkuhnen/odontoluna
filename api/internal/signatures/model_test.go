@@ -110,3 +110,53 @@ func TestRenderPDF(t *testing.T) {
 	require.NoError(t, err)
 	assert.True(t, bytes.HasPrefix(out, []byte("%PDF-")))
 }
+
+func TestImageSizeOK(t *testing.T) {
+	t.Parallel()
+	tests := []struct {
+		w, h int
+		ok   bool
+	}{
+		{1, 1, true},
+		{maxImageSide, maxImageSide, true},
+		{maxImageSide, 1, true},
+		{1, maxImageSide, true},
+		{0, 10, false},
+		{10, 0, false},
+		{-1, 10, false},
+		{10, -1, false},
+		{maxImageSide + 1, 10, false},
+		{10, maxImageSide + 1, false},
+	}
+	for _, tt := range tests {
+		assert.Equal(t, tt.ok, imageSizeOK(tt.w, tt.h), "%dx%d", tt.w, tt.h)
+	}
+}
+
+func TestProcedureLines(t *testing.T) {
+	t.Parallel()
+	assert.Equal(t, []string{"Nenhum procedimento registrado."}, procedureLines(nil))
+	assert.Equal(t, []string{"- Limpeza (1)", "- Resina (1,5)"}, procedureLines([]Procedure{{"Limpeza", 1}, {"Resina", 1.5}}))
+}
+
+func TestGuidanceText(t *testing.T) {
+	t.Parallel()
+	assert.Equal(t, "Nenhuma orientação registrada.", guidanceText(""))
+	assert.Equal(t, "Evitar frio.", guidanceText("Evitar frio."))
+}
+
+func TestSignatureHeight(t *testing.T) {
+	t.Parallel()
+	assert.InDelta(t, 40, signatureHeight(200, 100), 1e-9)
+	assert.InDelta(t, 80, signatureHeight(40, 40), 1e-9)
+	assert.InDelta(t, 160, signatureHeight(40, 80), 1e-9)
+	assert.InDelta(t, 20, signatureHeight(400, 100), 1e-9)
+}
+
+func TestRenderPDFRejectsBrokenImage(t *testing.T) {
+	t.Parallel()
+	x := sampleTerm(t)
+	x.Image = []byte("nada")
+	_, err := RenderPDF(x)
+	require.Error(t, err)
+}

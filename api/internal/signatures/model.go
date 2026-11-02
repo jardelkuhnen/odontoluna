@@ -68,10 +68,15 @@ func (t Term) Hash() string {
 // validateImage confere que a assinatura é um PNG legível e de tamanho razoável.
 func validateImage(img []byte) error {
 	cfg, err := png.DecodeConfig(bytes.NewReader(img))
-	if err != nil || cfg.Width <= 0 || cfg.Height <= 0 || cfg.Width > maxImageSide || cfg.Height > maxImageSide {
+	if err != nil || !imageSizeOK(cfg.Width, cfg.Height) {
 		return errInvalidImage
 	}
 	return nil
+}
+
+// imageSizeOK: os dois lados entre 1 e maxImageSide pixels.
+func imageSizeOK(w, h int) bool {
+	return w >= 1 && h >= 1 && w <= maxImageSide && h <= maxImageSide
 }
 
 // formatQuantity escreve a quantidade em pt-BR: "2", "1,5".
