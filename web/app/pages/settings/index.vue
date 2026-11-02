@@ -30,6 +30,12 @@ const sections = [
     to: '/settings/procedures'
   },
   {
+    icon: 'i-lucide-package',
+    title: 'Estoque',
+    subtitle: 'Materiais, saldos e mínimos usados nos procedimentos.',
+    to: '/inventory'
+  },
+  {
     icon: 'i-lucide-clock',
     title: 'Horário de funcionamento',
     subtitle: 'Dias e faixas de horário em que a clínica atende.',
