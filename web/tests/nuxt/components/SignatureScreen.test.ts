@@ -37,6 +37,7 @@ const mount = (props: Record<string, unknown> = {}) => mountSuspended(SignatureS
 })
 
 const byId = (w: Awaited<ReturnType<typeof mount>>, id: string) => w.get(`[data-testid="${id}"]`)
+const consent = (w: Awaited<ReturnType<typeof mount>>) => byId(w, 'signature-consent').trigger('click')
 
 describe('SignatureScreen', () => {
   it('mostra o termo: clínica, paciente, dentista, horário e procedimentos', async () => {
@@ -62,6 +63,7 @@ describe('SignatureScreen', () => {
     expect(byId(w, 'signature-clear').attributes('disabled')).toBeDefined()
 
     await byId(w, 'pad-stub').trigger('click')
+    await consent(w)
     expect(byId(w, 'signature-confirm').attributes('disabled')).toBeUndefined()
     expect(byId(w, 'signature-clear').attributes('disabled')).toBeUndefined()
   })
@@ -70,8 +72,23 @@ describe('SignatureScreen', () => {
     const w = await mount()
     await byId(w, 'signature-guidance').setValue('  Evitar alimentos duros.  ')
     await byId(w, 'pad-stub').trigger('click')
+    await consent(w)
     await byId(w, 'signature-confirm').trigger('click')
-    expect(w.emitted('finish')).toEqual([[{ guidance: 'Evitar alimentos duros.', image: 'QUJD' }]])
+    expect(w.emitted('finish')).toEqual([[{ guidance: 'Evitar alimentos duros.', image: 'QUJD', consent: true }]])
+  })
+
+  it('mostra o texto do aceite e, sem marcá-lo, não deixa confirmar nem emite', async () => {
+    const w = await mount()
+    expect(w.text()).toContain('Li e concordo com o termo de atendimento.')
+    await byId(w, 'pad-stub').trigger('click')
+    expect(byId(w, 'signature-confirm').attributes('disabled')).toBeDefined()
+    await byId(w, 'signature-confirm').trigger('click')
+    expect(w.emitted('finish')).toBeUndefined()
+
+    await consent(w)
+    expect(byId(w, 'signature-confirm').attributes('disabled')).toBeUndefined()
+    await consent(w)
+    expect(byId(w, 'signature-confirm').attributes('disabled')).toBeDefined()
   })
 
   it('Concluir sem assinatura envia null, sem exigir nada', async () => {
@@ -83,6 +100,7 @@ describe('SignatureScreen', () => {
   it('Limpar apaga a assinatura e desabilita o Confirmar de novo', async () => {
     const w = await mount()
     await byId(w, 'pad-stub').trigger('click')
+    await consent(w)
     await byId(w, 'signature-clear').trigger('click')
     expect(byId(w, 'signature-confirm').attributes('disabled')).toBeDefined()
   })
@@ -90,6 +108,7 @@ describe('SignatureScreen', () => {
   it('orientações acima de 2000 caracteres bloqueiam o Confirmar', async () => {
     const w = await mount()
     await byId(w, 'pad-stub').trigger('click')
+    await consent(w)
     await byId(w, 'signature-guidance').setValue('a'.repeat(2001))
     expect(byId(w, 'signature-confirm').attributes('disabled')).toBeDefined()
     expect(w.text()).toContain('No máximo 2000 caracteres')

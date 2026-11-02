@@ -5,6 +5,7 @@
 package db
 
 import (
+	"net/netip"
 	"time"
 
 	"github.com/google/uuid"
@@ -193,6 +194,7 @@ type PatientDocument struct {
 	AppointmentID *uuid.UUID
 	ContentSha256 *string
 	ReopenedAt    *time.Time
+	WithoutAudit  bool
 }
 
 type Payment struct {
@@ -319,6 +321,27 @@ type Room struct {
 	ArchivedAt *time.Time
 	CreatedAt  time.Time
 	UpdatedAt  time.Time
+}
+
+type SignatureAudit struct {
+	ID              uuid.UUID
+	ClinicID        uuid.UUID
+	DocumentID      uuid.UUID
+	AppointmentID   uuid.UUID
+	SignedAt        time.Time
+	UserID          uuid.UUID
+	UserName        string
+	UserRole        string
+	SessionID       string
+	ClientIp        netip.Addr
+	ClientPort      *int32
+	UserAgent       string
+	SignatureSha256 string
+	TermVersion     string
+	ConsentText     string
+	ConsentAt       time.Time
+	PdfSha256       string
+	CreatedAt       time.Time
 }
 
 type StockMovement struct {

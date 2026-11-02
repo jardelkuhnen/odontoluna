@@ -27,6 +27,7 @@ import (
 	"github.com/jardelkuhnen/odontoluna/api/internal/quotes"
 	"github.com/jardelkuhnen/odontoluna/api/internal/reports"
 	"github.com/jardelkuhnen/odontoluna/api/internal/rooms"
+	"github.com/jardelkuhnen/odontoluna/api/internal/signatures"
 	"github.com/jardelkuhnen/odontoluna/api/internal/signup"
 	"github.com/jardelkuhnen/odontoluna/api/internal/treatmentplans"
 	"github.com/jardelkuhnen/odontoluna/api/internal/users"
@@ -56,6 +57,7 @@ type deps struct {
 	appointments *appointments.Handler
 	visitNotes   *visitnotes.Handler
 	documents    *documents.Handler
+	signatures   *signatures.Handler
 	odontogram   *odontogram.Handler
 	quotes       *quotes.Handler
 	payments     *payments.Handler
@@ -70,6 +72,7 @@ func routes(cfg config.Config, logger *slog.Logger, d deps) http.Handler {
 	r.Use(
 		logging.RequestIDMiddleware,
 		logging.AccessLog(logger),
+		httpx.ClientMiddleware(),
 		logging.Recover(logger), // dentro do AccessLog, que assim registra o 500
 		cors(allowedOrigins(cfg.AppURL, cfg.CORSOrigins)),
 		middleware.Timeout(requestTimeout),
@@ -109,6 +112,7 @@ func routes(cfg config.Config, logger *slog.Logger, d deps) http.Handler {
 			r.Get("/patients/{id}/appointments", d.appointments.ListByPatient)
 			r.Group(visitnotes.Routes(d.visitNotes))
 			r.Group(documents.Routes(d.documents))
+			r.Group(signatures.Routes(d.signatures))
 			r.Group(odontogram.Routes(d.odontogram))
 			r.Group(payments.Routes(d.payments))
 			// Materiais e a ficha técnica, que fica sob /procedures.

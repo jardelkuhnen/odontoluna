@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"fmt"
 	"image/png"
+	"net/netip"
 
 	"github.com/go-pdf/fpdf"
 
@@ -43,14 +44,72 @@ func guidanceText(g string) string {
 	return g
 }
 
-// RenderPDF monta o PDF do termo, com o hash do conteúdo no rodapé.
+// footerHeight é a altura reservada ao rodapé de auditoria, em mm.
+const footerHeight = 46.0
+
+// footerTop é onde o rodapé começa, em mm a partir do fim da página.
+const footerTop = -42.0
+
+// formatClient escreve a origem: "203.0.113.7:51234", "[2001:db8::1]:40000"
+// ou, sem porta informada pelo proxy, só o IP.
+func formatClient(ip netip.Addr, port int) string {
+	if port <= 0 {
+		return ip.String() + " (porta não informada)"
+	}
+	return netip.AddrPortFrom(ip, uint16(port)).String()
+}
+
+// footerLines são as linhas do rodapé de auditoria, repetido em todas as
+// páginas. page e pages são "3" e "5" (o total vem do alias do fpdf).
+func footerLines(t Term, page, pages string) []string {
+	a := t.Audit
+	return []string{
+		fmt.Sprintf("Página %s/%s · Documento %s · Consulta %s", page, pages, a.DocumentID, a.AppointmentID),
+		fmt.Sprintf("Assinado em %s (America/Sao_Paulo) · %s (UTC) · horário do servidor",
+			t.SignedAt.In(br.SaoPaulo).Format("02/01/2006 15:04:05"), t.SignedAt.UTC().Format("2006-01-02 15:04:05")),
+		fmt.Sprintf("Conduzido por %s (%s) · usuário %s · sessão %s", a.UserName, roleLabel(a.UserRole), a.UserID, a.SessionID),
+		fmt.Sprintf("Origem %s · %s", formatClient(a.ClientIP, a.ClientPort), SummarizeUserAgent(a.UserAgent)),
+		fmt.Sprintf("Aceite: \"%s\" em %s (America/Sao_Paulo) · modelo do termo %s",
+			ConsentText, a.ConsentAt.In(br.SaoPaulo).Format("02/01/2006 15:04:05"), TermVersion),
+		"SHA-256 do conteúdo: " + t.Hash(),
+		"SHA-256 da assinatura: " + t.ImageSHA256(),
+	}
+}
+
+func roleLabel(role string) string {
+	switch role {
+	case "admin":
+		return "administrador"
+	case "dentist":
+		return "dentista"
+	case "reception":
+		return "recepção"
+	}
+	return role
+}
+
+// RenderPDF monta o PDF do termo, com o rodapé de auditoria em todas as
+// páginas. O hash do PDF final não entra nele (mudaria o arquivo); fica em
+// signature_audits.
 func RenderPDF(t Term) ([]byte, error) {
 	pdf := fpdf.New("P", "mm", "A4", "")
 	pdf.SetMargins(20, 20, 20)
-	pdf.SetAutoPageBreak(true, 20)
+	pdf.SetAutoPageBreak(true, footerHeight)
+	pdf.AliasNbPages("{nb}")
 	pdf.SetCreationDate(t.SignedAt)
 	pdf.SetTitle("Termo de atendimento", true)
 	tr := pdf.UnicodeTranslatorFromDescriptor("")
+	pdf.SetFooterFunc(func() {
+		pdf.SetY(footerTop)
+		pdf.SetDrawColor(180, 180, 180)
+		pdf.Line(20, pdf.GetY(), 190, pdf.GetY())
+		pdf.SetFont("Helvetica", "", 7)
+		pdf.SetTextColor(90, 90, 90)
+		for _, l := range footerLines(t, fmt.Sprint(pdf.PageNo()), "{nb}") {
+			pdf.MultiCell(0, 3.4, tr(l), "", "L", false)
+		}
+		pdf.SetTextColor(0, 0, 0)
+	})
 	pdf.AddPage()
 
 	heading := func(s string) {
@@ -100,12 +159,6 @@ func RenderPDF(t Term) ([]byte, error) {
 	pdf.Ln(signatureHeight(cfg.Width, cfg.Height) + 4)
 	pdf.SetDrawColor(120, 120, 120)
 	pdf.Line(pdf.GetX(), pdf.GetY(), pdf.GetX()+signatureWidth, pdf.GetY())
-
-	pdf.Ln(2)
-	pdf.SetFont("Helvetica", "", 9)
-	pdf.MultiCell(0, 4.5, tr(fmt.Sprintf(
-		"Assinado em %s (America/Sao_Paulo). Coletado por %s.\nHash SHA-256 do conteúdo: %s",
-		t.SignedAt.In(br.SaoPaulo).Format("02/01/2006 15:04:05"), t.CollectedBy, t.Hash())), "", "L", false)
 
 	var out bytes.Buffer
 	if err := pdf.Output(&out); err != nil {

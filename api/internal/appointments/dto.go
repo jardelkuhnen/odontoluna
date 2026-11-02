@@ -55,6 +55,8 @@ type statusRequest struct {
 type signatureRequest struct {
 	Guidance string `json:"guidance" validate:"max=2000"`
 	Image    string `json:"image" validate:"required"`
+	// Consent é o "li e concordo" marcado na tela; sem ele não há assinatura.
+	Consent bool `json:"consent"`
 }
 
 // toSignature devolve nil quando o corpo não trouxe assinatura. A imagem
@@ -62,6 +64,9 @@ type signatureRequest struct {
 func (r statusRequest) toSignature() (*Signature, error) {
 	if r.Signature == nil {
 		return nil, nil
+	}
+	if !r.Signature.Consent {
+		return nil, httpx.ValidationError(map[string]string{"signature.consent": "Confirme que leu e concorda com o termo"})
 	}
 	img, err := base64.StdEncoding.DecodeString(r.Signature.Image)
 	if err != nil || len(img) == 0 || len(img) > maxSignatureImage || !bytes.HasPrefix(img, pngMagic) {

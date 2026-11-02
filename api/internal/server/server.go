@@ -64,7 +64,8 @@ func New(cfg config.Config, logger *slog.Logger, pool *pgxpool.Pool, sender mail
 	// Em consulta avulsa, concluir cobra os procedimentos registrados e reabrir cancela a cobrança.
 	appointmentsSvc.OnStatus(chargesSvc.AppointmentStatusChanged)
 	// Por último: o PDF vai ao storage, então nenhum hook depois dele pode falhar a transação.
-	appointmentsSvc.OnStatus(signatures.NewService(documentsSvc, appointmentsSvc, clinicsSvc, usersSvc).AppointmentStatusChanged)
+	signaturesSvc := signatures.NewService(documentsSvc, appointmentsSvc, clinicsSvc, usersSvc, signatures.NewRepository(q))
+	appointmentsSvc.OnStatus(signaturesSvc.AppointmentStatusChanged)
 	paymentsSvc := payments.NewService(pool, payments.NewRepository(q), quotesSvc, patientsSvc, chargesSvc)
 	reportsSvc := reports.NewService(reports.NewRepository(q))
 	signupSvc := signup.NewService(pool, signup.NewRepository(q), usersSvc, proceduresSvc, sender, cfg.AppURL)
@@ -83,6 +84,7 @@ func New(cfg config.Config, logger *slog.Logger, pool *pgxpool.Pool, sender mail
 		appointments: appointments.NewHandler(appointmentsSvc),
 		visitNotes:   visitnotes.NewHandler(visitNotesSvc),
 		documents:    documents.NewHandler(documentsSvc),
+		signatures:   signatures.NewHandler(signaturesSvc),
 		odontogram:   odontogram.NewHandler(odontogramSvc),
 		quotes:       quotes.NewHandler(quotesSvc),
 		payments:     payments.NewHandler(paymentsSvc),

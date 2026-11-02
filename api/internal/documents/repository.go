@@ -51,14 +51,14 @@ func (r *Repository) Get(ctx context.Context, clinicID, id uuid.UUID) (Document,
 }
 
 type newSigned struct {
-	PatientID, AppointmentID, UploadedBy uuid.UUID
-	Name, ContentSHA256                  string
-	SizeBytes                            int64
+	ID, PatientID, AppointmentID, UploadedBy uuid.UUID
+	Name, ContentSHA256                      string
+	SizeBytes                                int64
 }
 
 func (r *Repository) CreateSigned(ctx context.Context, clinicID uuid.UUID, n newSigned) (Document, error) {
 	row, err := r.q.CreateSignedPatientDocument(ctx, db.CreateSignedPatientDocumentParams{
-		ClinicID: clinicID, PatientID: n.PatientID, Name: n.Name, SizeBytes: n.SizeBytes,
+		ID: n.ID, ClinicID: clinicID, PatientID: n.PatientID, Name: n.Name, SizeBytes: n.SizeBytes,
 		UploadedBy: n.UploadedBy, AppointmentID: &n.AppointmentID, ContentSha256: &n.ContentSHA256,
 	})
 	if err != nil {

@@ -57,9 +57,9 @@ order by created_at, id;
 -- name: CreateSignedPatientDocument :one
 -- Termo assinado na conclusão da consulta: nasce disponível (o arquivo é
 -- gerado e gravado pela API, não enviado pelo cliente).
-insert into patient_documents (clinic_id, patient_id, category, name, content_type, size_bytes, status,
+insert into patient_documents (id, clinic_id, patient_id, category, name, content_type, size_bytes, status,
                                uploaded_by, appointment_id, content_sha256)
-values (@clinic_id, @patient_id, 'visit_term', @name, 'application/pdf', @size_bytes, 'available',
+values (@id, @clinic_id, @patient_id, 'visit_term', @name, 'application/pdf', @size_bytes, 'available',
         @uploaded_by, @appointment_id, @content_sha256)
 returning *;
 

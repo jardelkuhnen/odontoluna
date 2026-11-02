@@ -29,7 +29,34 @@ func TestJWTRoundTrip(t *testing.T) {
 	got, err := j.Parse(token, now.Add(AccessTTL-time.Second))
 
 	require.NoError(t, err)
+	assert.NotEmpty(t, got.SessionID)
+	got.SessionID = ""
 	assert.Equal(t, claims, got)
+}
+
+func TestJWTSessionIDIsUniquePerToken(t *testing.T) {
+	t.Parallel()
+	j := NewJWT(secret)
+	a, err := j.Issue(claims, now)
+	require.NoError(t, err)
+	b, err := j.Issue(claims, now)
+	require.NoError(t, err)
+
+	ca, err := j.Parse(a, now)
+	require.NoError(t, err)
+	cb, err := j.Parse(b, now)
+	require.NoError(t, err)
+
+	assert.NotEqual(t, ca.SessionID, cb.SessionID)
+	assert.Equal(t, ca.SessionID, mustJTI(t, a))
+}
+
+func mustJTI(t *testing.T, token string) string {
+	t.Helper()
+	var got jwt.RegisteredClaims
+	_, _, err := jwt.NewParser().ParseUnverified(token, &got)
+	require.NoError(t, err)
+	return got.ID
 }
 
 func TestJWTPayload(t *testing.T) {

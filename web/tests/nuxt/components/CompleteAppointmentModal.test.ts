@@ -101,10 +101,11 @@ describe('CompleteAppointmentModal — assinatura do termo', () => {
     guidance.value = 'Evitar frio'
     guidance.dispatchEvent(new Event('input'))
     await click('pad-stub')
+    await click('signature-consent')
     await click('signature-confirm')
 
     expect(statusCall()![1]!.body).toEqual({
-      status: 'completed', signature: { guidance: 'Evitar frio', image: 'QUJD' }
+      status: 'completed', signature: { guidance: 'Evitar frio', image: 'QUJD', consent: true }
     })
     expect(w.emitted('completed')).toHaveLength(1)
   })

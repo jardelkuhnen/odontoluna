@@ -129,6 +129,9 @@ func (h *Handler) SetStatus(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	ctx := r.Context()
+	if sig != nil {
+		sig.CollectedByRole, sig.SessionID, sig.Client = string(auth.UserRole(ctx)), auth.SessionID(ctx), httpx.ClientFrom(ctx)
+	}
 	a, err := h.svc.SetStatus(ctx, auth.ClinicID(ctx), auth.UserID(ctx), id, Status(req.Status), req.Reason, req.toUsages(), req.toFollowup(), sig)
 	if err != nil {
 		WriteError(w, err)

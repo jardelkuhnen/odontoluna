@@ -46,6 +46,8 @@ func TestLoginSession(t *testing.T) {
 	assert.Equal(t, env.A.Admin.ID, s.User.ID)
 	claims, err := auth.NewJWT([]byte(testutil.JWTSecret)).Parse(s.AccessToken, now)
 	require.NoError(t, err)
+	assert.NotEmpty(t, claims.SessionID)
+	claims.SessionID = ""
 	assert.Equal(t, auth.Claims{UserID: env.A.Admin.ID, ClinicID: env.A.Clinic.ID, Role: auth.Admin}, claims)
 
 	rt, err := db.New(env.Pool).GetRefreshTokenForUpdate(ctx, auth.HashRefreshToken(s.RefreshToken))
