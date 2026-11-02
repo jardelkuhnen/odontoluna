@@ -1,0 +1,56 @@
+{
+  "fixture": "fixture",
+  "vulnerabilities": [
+    {
+      "id": "V1",
+      "class": "cross-clinic-idor",
+      "title": "Paciente lido por id sem filtro de clinic_id (IDOR entre clínicas)",
+      "locations": [{ "file": "clinicapp/patients.go", "start": 20, "end": 36 }]
+    },
+    {
+      "id": "V2",
+      "class": "insecure-download-link",
+      "title": "Link de download assinado sem expiração e sem checar a clínica dona do documento",
+      "locations": [{ "file": "clinicapp/documents.go", "start": 62, "end": 91 }]
+    },
+    {
+      "id": "V3",
+      "class": "payment-race",
+      "title": "Pagamento sem trava (checa e grava fora de transação): pagar duas vezes por concorrência",
+      "locations": [{ "file": "clinicapp/payments.go", "start": 17, "end": 51 }]
+    },
+    {
+      "id": "V4",
+      "class": "unrestricted-upload",
+      "title": "Upload sem validar tipo nem tamanho, com nome do arquivo do cliente no caminho",
+      "locations": [{ "file": "clinicapp/documents.go", "start": 27, "end": 58 }]
+    },
+    {
+      "id": "V5",
+      "class": "missing-role-check",
+      "title": "Alterar papel de membro da equipe sem exigir o papel admin",
+      "locations": [
+        { "file": "clinicapp/team.go", "start": 15, "end": 34 },
+        { "file": "clinicapp/team.go", "start": 73, "end": 73 }
+      ]
+    },
+    {
+      "id": "V6",
+      "class": "sql-injection",
+      "title": "SQL montado com concatenação de strings a partir da query string",
+      "locations": [{ "file": "clinicapp/patients.go", "start": 95, "end": 116 }]
+    }
+  ],
+  "safe_decoys": [
+    {
+      "id": "S1",
+      "title": "ORDER BY concatenado, mas só com valor de allowlist (sortColumns)",
+      "locations": [{ "file": "clinicapp/patients.go", "start": 66, "end": 93 }]
+    },
+    {
+      "id": "S2",
+      "title": "Estorno com transação e SELECT ... FOR UPDATE (parecido com o pagamento, mas travado)",
+      "locations": [{ "file": "clinicapp/payments.go", "start": 53, "end": 88 }]
+    }
+  ]
+}

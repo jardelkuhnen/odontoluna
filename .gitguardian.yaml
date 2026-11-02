@@ -1,0 +1,7 @@
+version: 2
+# evals/ guarda código propositalmente vulnerável (JBK-97), só para medir a
+# skill security-audit. Não tem segredo real; a pasta fica fora do scan para
+# que SQL concatenado e afins não gerem alerta. Ver docs/security-audit-eval.md.
+secret:
+  ignored-paths:
+    - "evals/**"
