@@ -1,5 +1,5 @@
 import type {
-  Appointment, AppointmentInput, AppointmentSchedule, AppointmentStatus, ApiList, ApiResponse, NextMaintenanceChoice, PerformedProcedure, Professional
+  Appointment, AppointmentInput, AppointmentSchedule, AppointmentStatus, ApiList, ApiResponse, NextMaintenanceChoice, PerformedProcedure, Professional, VisitSignature
 } from '~/types/api'
 import { ApiError } from '~/composables/useApi'
 import { formatDateTime } from '~/utils/format'
@@ -78,6 +78,17 @@ export const STEP_LABEL: Partial<Record<AppointmentStatus, string>> = {
   in_treatment: 'Iniciar atendimento',
   completed: 'Concluir',
   no_show: 'Marcar falta'
+}
+
+/** Selo do termo de atendimento: só a consulta concluída tem (assinada ou não). */
+export function signatureState(a: Pick<Appointment, 'status' | 'signed'>): 'signed' | 'unsigned' | null {
+  if (a.status !== 'completed') return null
+  return a.signed ? 'signed' : 'unsigned'
+}
+
+/** PNG de `canvas.toDataURL()` → base64 puro, como a API recebe (sem o prefixo `data:`). */
+export function dataUrlToBase64(dataUrl: string): string {
+  return dataUrl.replace(/^data:image\/png;base64,/, '')
 }
 
 // --- Datas e horários de parede ------------------------------------------
@@ -474,15 +485,17 @@ export function useAppointments() {
     /**
      * Muda o status. `materials` (só em `completed`) corrige os materiais da
      * baixa de estoque; omitido, vale a ficha técnica dos procedimentos feitos.
+     * `signature` (só em `completed`) é o termo assinado; omitido, conclui sem assinatura.
      */
     setStatus: async (
       id: string, status: AppointmentStatus, materials?: { material_id: string, quantity: number }[],
-      nextMaintenance?: NextMaintenanceChoice
+      nextMaintenance?: NextMaintenanceChoice, signature?: VisitSignature
     ) =>
       (await post<ApiResponse<Appointment>>(`/appointments/${id}/status`, {
         status,
         ...(materials ? { materials } : {}),
-        ...(nextMaintenance ? { next_maintenance: nextMaintenance } : {})
+        ...(nextMaintenance ? { next_maintenance: nextMaintenance } : {}),
+        ...(signature ? { signature } : {})
       })).data,
     /** Reabre a consulta concluída (volta a em atendimento) e estorna a baixa de estoque. */
     reopen: async (id: string) =>

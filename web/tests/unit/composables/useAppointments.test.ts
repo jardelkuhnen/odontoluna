@@ -5,7 +5,7 @@ import {
   formToSchedule, fromWallClock, gridHours, isDateOnly, isFinalStatus, minutesToTime, movedStart,
   newAppointmentForm, overlapLayout, parseAgendaQuery, rescheduled, resizedEnd, scheduleConflict,
   shiftAgenda, snapToSlot, startOfWeek, timeToMinutes, toBlock, toWallClock, DEFAULT_DURATION,
-  DENTIST_COLORS, NEUTRAL_COLOR, nextSteps, STEP_LABEL, type AppointmentForm
+  DENTIST_COLORS, NEUTRAL_COLOR, nextSteps, STEP_LABEL, signatureState, dataUrlToBase64, type AppointmentForm
 } from '~/composables/useAppointments'
 import { ApiError } from '~/composables/useApi'
 import type { Appointment, AppointmentStatus } from '~/types/api'
@@ -407,5 +407,30 @@ describe('nextSteps', () => {
       expect(isFinalStatus(s)).toBe(false)
       expect(nextSteps(s).length).toBeGreaterThan(0)
     }
+  })
+})
+
+describe('signatureState', () => {
+  it.each([
+    ['completed', true, 'signed'],
+    ['completed', false, 'unsigned'],
+    ['in_treatment', false, null],
+    ['in_treatment', true, null],
+    ['cancelled', false, null],
+    ['no_show', false, null],
+    ['scheduled', false, null]
+  ] as const)('%s, signed=%s → %s', (status, signed, expected) => {
+    expect(signatureState({ status, signed })).toBe(expected)
+  })
+})
+
+describe('dataUrlToBase64', () => {
+  it('tira só o prefixo data: do PNG', () => {
+    expect(dataUrlToBase64('data:image/png;base64,iVBORw0KGgo=')).toBe('iVBORw0KGgo=')
+  })
+
+  it('não mexe no que não tem o prefixo', () => {
+    expect(dataUrlToBase64('iVBORw0KGgo=')).toBe('iVBORw0KGgo=')
+    expect(dataUrlToBase64('data:image/jpeg;base64,abc')).toBe('data:image/jpeg;base64,abc')
   })
 })
