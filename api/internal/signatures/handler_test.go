@@ -59,14 +59,8 @@ type clinic struct {
 
 func newClinics(t *testing.T) (a, b *clinic) {
 	t.Helper()
-	return newClinicsWithProxyHops(t, 0)
-}
-
-func newClinicsWithProxyHops(t *testing.T, hops int) (a, b *clinic) {
-	t.Helper()
 	env := testutil.TwoClinics(t)
 	cfg := testutil.ConfigWithStorage(t)
-	cfg.TrustedProxyHops = hops
 	h := server.New(cfg, logging.New(io.Discard), env.Pool, &mail.FakeSender{})
 	setup := func(tn testutil.Tenant) *clinic {
 		c := &clinic{t: t, h: h, pool: env.Pool, tenant: tn}

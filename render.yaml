@@ -19,8 +19,6 @@ services:
         sync: false
       - key: JWT_SECRET
         generateValue: true
-      - key: TRUSTED_PROXY_HOPS # proxies entre o cliente e a API (IP da auditoria da assinatura)
-        sync: false
       - key: APP_URL # origem da web na Vercel, sem barra final
         sync: false
       - key: CORS_ORIGINS # origens extras (previews da Vercel), opcional

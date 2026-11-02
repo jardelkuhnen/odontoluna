@@ -100,16 +100,31 @@ func TestSignatureAuditRecordsOriginAndPDFHash(t *testing.T) {
 	assert.Equal(t, hex.EncodeToString(sum[:]), got.PDFSHA256, "hash do PDF final guardado no banco")
 }
 
-func TestSignatureAuditIgnoresForgedForwardedFor(t *testing.T) {
+func TestSignatureAuditClientIPFromCloudflare(t *testing.T) {
 	t.Parallel()
-	a, _ := newClinicsWithProxyHops(t, 1)
+	a, _ := newClinics(t)
 	appt := a.inTreatment()
 
-	a.complete(a.tenant.Admin.Token, appt, map[string]string{"X-Forwarded-For": "6.6.6.6, 198.51.100.9"})
+	a.complete(a.tenant.Admin.Token, appt, map[string]string{
+		"X-Forwarded-For": "6.6.6.6, 7.7.7.7", // forjado: nunca é lido
+		"True-Client-IP":  "198.51.100.9",
+	})
 
 	got := a.audit(a.documents(a.tenant.Admin.Token, "")[0].ID)
-	assert.Equal(t, "198.51.100.9", got.ClientIP, "vale o IP que o proxy confiável acrescentou")
-	assert.Nil(t, got.ClientPort, "o proxy não informou a porta")
+	assert.Equal(t, "198.51.100.9", got.ClientIP)
+	assert.Nil(t, got.ClientPort, "atrás do proxy a porta de origem fica vazia")
+}
+
+func TestSignatureAuditIgnoresForgedForwardedFor(t *testing.T) {
+	t.Parallel()
+	a, _ := newClinics(t)
+	appt := a.inTreatment()
+
+	a.complete(a.tenant.Admin.Token, appt, map[string]string{"X-Forwarded-For": "6.6.6.6"})
+
+	got := a.audit(a.documents(a.tenant.Admin.Token, "")[0].ID)
+	assert.NotEqual(t, "6.6.6.6", got.ClientIP, "vale o socket")
+	assert.NotNil(t, got.ClientPort, "do socket vem a porta")
 }
 
 func TestSignatureAuditRequiresConsent(t *testing.T) {

@@ -72,7 +72,7 @@ func routes(cfg config.Config, logger *slog.Logger, d deps) http.Handler {
 	r.Use(
 		logging.RequestIDMiddleware,
 		logging.AccessLog(logger),
-		httpx.ClientMiddleware(cfg.TrustedProxyHops),
+		httpx.ClientMiddleware(),
 		logging.Recover(logger), // dentro do AccessLog, que assim registra o 500
 		cors(allowedOrigins(cfg.AppURL, cfg.CORSOrigins)),
 		middleware.Timeout(requestTimeout),

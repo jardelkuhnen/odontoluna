@@ -14,32 +14,29 @@ func TestClientAddr(t *testing.T) {
 	tests := []struct {
 		name   string
 		remote string
-		xff    []string
-		hops   int
+		tci    string
+		cf     string
 		ip     string
 		port   int
 	}{
-		{"sem proxy usa RemoteAddr", "203.0.113.7:51234", nil, 0, "203.0.113.7", 51234},
-		{"sem proxy ignora X-Forwarded-For forjado", "203.0.113.7:51234", []string{"1.1.1.1"}, 0, "203.0.113.7", 51234},
-		{"um proxy usa o último da cadeia", "10.0.0.1:80", []string{"198.51.100.9"}, 1, "198.51.100.9", 0},
-		{"um proxy ignora o que o cliente forjou antes", "10.0.0.1:80", []string{"6.6.6.6, 198.51.100.9"}, 1, "198.51.100.9", 0},
-		{"vários cabeçalhos viram uma cadeia", "10.0.0.1:80", []string{"6.6.6.6", "198.51.100.9"}, 1, "198.51.100.9", 0},
-		{"dois proxies pegam o penúltimo", "10.0.0.1:80", []string{"198.51.100.9, 172.16.0.5"}, 2, "198.51.100.9", 0},
-		{"porta escrita pelo proxy", "10.0.0.1:80", []string{"198.51.100.9:40000"}, 1, "198.51.100.9", 40000},
-		{"IPv6 com porta", "10.0.0.1:80", []string{"[2001:db8::1]:40000"}, 1, "2001:db8::1", 40000},
-		{"IPv6 com zona perde a zona", "10.0.0.1:80", []string{"fe80::1%eth0"}, 1, "fe80::1", 0},
-		{"IPv6 com zona e porta", "10.0.0.1:80", []string{"[fe80::1%eth0]:99"}, 1, "fe80::1", 99},
-		{"IPv6 sem porta", "10.0.0.1:80", []string{"2001:db8::1"}, 1, "2001:db8::1", 0},
-		{"IPv4 mapeado em IPv6 vira IPv4", "[::ffff:203.0.113.7]:9", nil, 0, "203.0.113.7", 9},
-		{"cadeia mais curta que os proxies", "10.0.0.1:80", []string{"198.51.100.9"}, 2, "", 0},
-		{"sem cabeçalho com proxy", "10.0.0.1:80", nil, 1, "", 0},
-		{"entrada inválida", "10.0.0.1:80", []string{"lixo"}, 1, "", 0},
-		{"RemoteAddr inválido", "unix", nil, 0, "", 0},
+		{"True-Client-IP vence", "10.0.0.1:80", "198.51.100.9", "198.51.100.10", "198.51.100.9", 0},
+		{"CF-Connecting-IP quando falta True-Client-IP", "10.0.0.1:80", "", "198.51.100.10", "198.51.100.10", 0},
+		{"True-Client-IP inválido cai para CF-Connecting-IP", "10.0.0.1:80", "lixo", "198.51.100.10", "198.51.100.10", 0},
+		{"ambos inválidos caem para o socket", "203.0.113.7:51234", "lixo", "x", "203.0.113.7", 51234},
+		{"sem cabeçalhos usa o socket com porta", "203.0.113.7:51234", "", "", "203.0.113.7", 51234},
+		{"espaços ao redor são aceitos", "10.0.0.1:80", " 198.51.100.9 ", "", "198.51.100.9", 0},
+		{"IPv6 do cabeçalho", "10.0.0.1:80", "2001:db8::1", "", "2001:db8::1", 0},
+		{"IPv6 com zona perde a zona", "10.0.0.1:80", "fe80::1%eth0", "", "fe80::1", 0},
+		{"IPv4 mapeado em IPv6 vira IPv4", "10.0.0.1:80", "::ffff:203.0.113.7", "", "203.0.113.7", 0},
+		{"IPv4 mapeado no socket vira IPv4", "[::ffff:203.0.113.7]:9", "", "", "203.0.113.7", 9},
+		{"lista no cabeçalho não é IP", "10.0.0.1:80", "6.6.6.6, 198.51.100.9", "", "10.0.0.1", 80},
+		{"IP com porta no cabeçalho não é IP", "10.0.0.1:80", "198.51.100.9:4000", "", "10.0.0.1", 80},
+		{"RemoteAddr inválido sem cabeçalhos", "unix", "", "", "", 0},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
-			got := ClientAddr(tt.remote, tt.xff, tt.hops)
+			got := ClientAddr(tt.remote, tt.tci, tt.cf)
 			if tt.ip == "" {
 				assert.False(t, got.IP.IsValid())
 				return
@@ -52,18 +49,35 @@ func TestClientAddr(t *testing.T) {
 
 func TestClientMiddleware(t *testing.T) {
 	t.Parallel()
-	var got ClientInfo
-	h := ClientMiddleware(1)(http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) {
-		got = ClientFrom(r.Context())
-	}))
-	req := httptest.NewRequest(http.MethodGet, "/", nil)
-	req.Header.Set("X-Forwarded-For", "198.51.100.9")
-	req.Header.Set("User-Agent", "Mozilla/5.0 teste")
+	tests := []struct {
+		name    string
+		headers map[string]string
+		ip      string
+	}{
+		{"True-Client-IP", map[string]string{"True-Client-IP": "198.51.100.9"}, "198.51.100.9"},
+		{"CF-Connecting-IP", map[string]string{"CF-Connecting-IP": "198.51.100.10"}, "198.51.100.10"},
+		{"X-Forwarded-For forjado é ignorado", map[string]string{"X-Forwarded-For": "6.6.6.6"}, "192.0.2.1"},
+		{"X-Forwarded-For não vence o Cloudflare", map[string]string{"X-Forwarded-For": "6.6.6.6, 7.7.7.7", "True-Client-IP": "198.51.100.9"}, "198.51.100.9"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			var got ClientInfo
+			h := ClientMiddleware()(http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) {
+				got = ClientFrom(r.Context())
+			}))
+			req := httptest.NewRequest(http.MethodGet, "/", nil) // RemoteAddr 192.0.2.1:1234
+			req.Header.Set("User-Agent", "Mozilla/5.0 teste")
+			for k, v := range tt.headers {
+				req.Header.Set(k, v)
+			}
 
-	h.ServeHTTP(httptest.NewRecorder(), req)
+			h.ServeHTTP(httptest.NewRecorder(), req)
 
-	assert.Equal(t, netip.MustParseAddr("198.51.100.9"), got.IP)
-	assert.Equal(t, "Mozilla/5.0 teste", got.UserAgent)
+			assert.Equal(t, netip.MustParseAddr(tt.ip), got.IP)
+			assert.Equal(t, "Mozilla/5.0 teste", got.UserAgent)
+		})
+	}
 }
 
 func TestClientFromWithoutMiddleware(t *testing.T) {

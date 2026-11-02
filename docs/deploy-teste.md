@@ -190,6 +190,22 @@ então não há `Allow-Credentials`.
 |----------|-------|
 | `REMOTE_DATABASE_URL` | URL do session pooler (passo 1) |
 
+## IP do cliente na auditoria da assinatura (JBK-98)
+
+A trilha de auditoria do termo de atendimento grava o IP de quem assinou. Não
+há variável para configurar: a API fica atrás do Cloudflare, que preenche
+`True-Client-IP` e `CF-Connecting-IP` com o IP real e sobrescreve o que o
+cliente enviar. A ordem é `True-Client-IP`, depois `CF-Connecting-IP`, depois o
+IP do socket (dev e local, sem proxy). Cada valor é validado com `net/netip`;
+inválido é ignorado. `X-Forwarded-For` nunca é lido, porque o cliente o forja.
+
+Os cabeçalhos do Cloudflare não trazem a porta de origem. Atrás do proxy
+`client_port` fica nulo e o rodapé do PDF mostra só o IP; a porta só é gravada
+quando o IP vem do socket (dev e local).
+
+Premissa: o tráfego só chega à API pelo Cloudflare. Quem alcançar o serviço do
+Render direto, sem passar por ele, pode enviar esses cabeçalhos e forjar o IP.
+
 ## Custos esperados
 
 Valores de referência de 2026-10; confira as páginas de preço antes de criar.

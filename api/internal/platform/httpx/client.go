@@ -2,10 +2,8 @@ package httpx
 
 import (
 	"context"
-	"net"
 	"net/http"
 	"net/netip"
-	"strconv"
 	"strings"
 )
 
@@ -32,56 +30,39 @@ func ClientFrom(ctx context.Context) ClientInfo {
 	return c
 }
 
-// ClientMiddleware coloca a origem da requisição no contexto. proxyHops é o
-// número de proxies confiáveis na frente da API (0: ninguém; 1: o Render).
-func ClientMiddleware(proxyHops int) func(http.Handler) http.Handler {
+// ClientMiddleware coloca a origem da requisição no contexto.
+func ClientMiddleware() func(http.Handler) http.Handler {
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			c := ClientAddr(r.RemoteAddr, r.Header.Values("X-Forwarded-For"), proxyHops)
+			c := ClientAddr(r.RemoteAddr, r.Header.Get("True-Client-IP"), r.Header.Get("CF-Connecting-IP"))
 			c.UserAgent = r.UserAgent()
 			next.ServeHTTP(w, r.WithContext(WithClient(r.Context(), c)))
 		})
 	}
 }
 
-// ClientAddr descobre o IP e a porta de origem. Sem proxy confiável
-// (proxyHops <= 0), vale o RemoteAddr e X-Forwarded-For é ignorado: o
-// cliente o forja à vontade. Com proxyHops = n, cada proxy confiável
-// acrescenta ao fim de X-Forwarded-For o endereço de quem falou com ele; o
-// cliente real é o n-ésimo da direita para a esquerda, e o que vem antes é
-// forjável. Cadeia mais curta que n, ou entrada inválida: sem IP (inválido).
-// A porta só existe quando o proxy a escreve na entrada ("ip:porta"); senão 0.
-func ClientAddr(remoteAddr string, xff []string, proxyHops int) ClientInfo {
-	if proxyHops <= 0 {
-		return parseHostPort(remoteAddr)
-	}
-	var chain []string
-	for _, h := range xff {
-		for _, e := range strings.Split(h, ",") {
-			if e = strings.TrimSpace(e); e != "" {
-				chain = append(chain, e)
-			}
+// ClientAddr descobre o IP e a porta de origem. Em produção a API fica atrás
+// do Cloudflare, que preenche True-Client-IP e CF-Connecting-IP com o IP real
+// e sobrescreve o que o cliente enviar; vale o primeiro que for um IP válido
+// (net/netip), nesta ordem: True-Client-IP, CF-Connecting-IP, socket (dev e
+// local, sem proxy). X-Forwarded-For nunca é lido: o cliente o forja. Os
+// cabeçalhos não trazem a porta de origem; ela só existe quando o IP vem do
+// socket, senão fica 0 (desconhecida).
+func ClientAddr(remoteAddr, trueClientIP, cfConnectingIP string) ClientInfo {
+	for _, h := range []string{trueClientIP, cfConnectingIP} {
+		if ip, err := netip.ParseAddr(strings.TrimSpace(h)); err == nil {
+			return ClientInfo{IP: ip.WithZone("").Unmap()}
 		}
 	}
-	if len(chain) < proxyHops {
-		return ClientInfo{}
-	}
-	return parseHostPort(chain[len(chain)-proxyHops])
+	return parseHostPort(remoteAddr)
 }
 
-// parseHostPort lê (sem zona IPv6, que o tipo inet não aceita) "ip", "ip:porta", "[v6]:porta" ou "v6".
+// parseHostPort lê o RemoteAddr ("ip:porta" ou "[v6]:porta"), sem zona IPv6,
+// que o tipo inet não aceita.
 func parseHostPort(s string) ClientInfo {
-	if ap, err := netip.ParseAddrPort(s); err == nil {
-		return ClientInfo{IP: ap.Addr().WithZone("").Unmap(), Port: int(ap.Port())}
-	}
-	host, port, err := net.SplitHostPort(s)
-	if err != nil {
-		host, port = s, ""
-	}
-	ip, err := netip.ParseAddr(host)
+	ap, err := netip.ParseAddrPort(s)
 	if err != nil {
 		return ClientInfo{}
 	}
-	p, _ := strconv.Atoi(port)
-	return ClientInfo{IP: ip.WithZone("").Unmap(), Port: p}
+	return ClientInfo{IP: ap.Addr().WithZone("").Unmap(), Port: int(ap.Port())}
 }
