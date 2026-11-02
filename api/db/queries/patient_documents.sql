@@ -5,9 +5,10 @@ values (@clinic_id, @patient_id, @category, @name, @content_type, @size_bytes, @
 returning *;
 
 -- name: GetPatientDocument :one
-select sqlc.embed(d), u.name as uploaded_by_name
+select sqlc.embed(d), u.name as uploaded_by_name, ap.starts_at as appointment_starts_at
 from patient_documents d
 join users u on u.id = d.uploaded_by and u.clinic_id = d.clinic_id
+left join appointments ap on ap.id = d.appointment_id and ap.clinic_id = d.clinic_id
 where d.clinic_id = @clinic_id and d.id = @id and d.archived_at is null;
 
 -- name: MarkPatientDocumentAvailable :one
@@ -21,14 +22,17 @@ delete from patient_documents
 where clinic_id = @clinic_id and id = @id and status = 'pending';
 
 -- name: ArchivePatientDocument :execrows
+-- Termo assinado (appointment_id) é imutável: nunca é arquivado.
 update patient_documents set archived_at = now(), updated_at = now()
-where clinic_id = @clinic_id and id = @id and status = 'available' and archived_at is null;
+where clinic_id = @clinic_id and id = @id and status = 'available' and archived_at is null
+  and appointment_id is null;
 
 -- name: ListPatientDocuments :many
 -- Só disponíveis. categories limita o que o papel do usuário pode ver.
-select sqlc.embed(d), u.name as uploaded_by_name
+select sqlc.embed(d), u.name as uploaded_by_name, ap.starts_at as appointment_starts_at
 from patient_documents d
 join users u on u.id = d.uploaded_by and u.clinic_id = d.clinic_id
+left join appointments ap on ap.id = d.appointment_id and ap.clinic_id = d.clinic_id
 where d.clinic_id = @clinic_id and d.patient_id = @patient_id
   and d.status = 'available' and d.archived_at is null
   and d.category = any(@categories::text[])
@@ -49,3 +53,17 @@ values (@clinic_id, @document_id, @user_id, @action);
 select * from document_access_logs
 where clinic_id = @clinic_id and document_id = @document_id
 order by created_at, id;
+
+-- name: CreateSignedPatientDocument :one
+-- Termo assinado na conclusão da consulta: nasce disponível (o arquivo é
+-- gerado e gravado pela API, não enviado pelo cliente).
+insert into patient_documents (clinic_id, patient_id, category, name, content_type, size_bytes, status,
+                               uploaded_by, appointment_id, content_sha256)
+values (@clinic_id, @patient_id, 'visit_term', @name, 'application/pdf', @size_bytes, 'available',
+        @uploaded_by, @appointment_id, @content_sha256)
+returning *;
+
+-- name: MarkAppointmentDocumentsReopened :exec
+-- Consulta reaberta: o termo vigente vira histórico.
+update patient_documents set reopened_at = now(), updated_at = now()
+where clinic_id = @clinic_id and appointment_id = @appointment_id and reopened_at is null;

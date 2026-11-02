@@ -145,8 +145,10 @@ func (s *Service) CancelMaintenance(ctx context.Context, q *db.Queries, clinicID
 // procedimentos feitos; materials preenchido (mesmo vazio) a substitui, e só
 // é aceito na conclusão. Consulta cancelada ou com falta não dá baixa.
 // followup (só na conclusão) agenda a próxima manutenção do plano na mesma
-// transação: se falhar, a conclusão inteira volta.
-func (s *Service) SetStatus(ctx context.Context, clinicID, userID, id uuid.UUID, to Status, reason *string, materials []inventory.Usage, followup *Followup) (Appointment, error) {
+// transação: se falhar, a conclusão inteira volta. sig (só na conclusão) é o
+// termo assinado, gerado e guardado na mesma transação; nil conclui sem
+// assinatura.
+func (s *Service) SetStatus(ctx context.Context, clinicID, userID, id uuid.UUID, to Status, reason *string, materials []inventory.Usage, followup *Followup, sig *Signature) (Appointment, error) {
 	reason, err := cancellationReason(to, reason)
 	if err != nil {
 		return Appointment{}, err
@@ -157,6 +159,9 @@ func (s *Service) SetStatus(ctx context.Context, clinicID, userID, id uuid.UUID,
 	if err := followupError(to, followup); err != nil {
 		return Appointment{}, err
 	}
+	if err := signatureError(to, sig); err != nil {
+		return Appointment{}, err
+	}
 	cur, err := s.repo.Get(ctx, clinicID, id)
 	if err != nil {
 		return Appointment{}, err
@@ -164,7 +169,10 @@ func (s *Service) SetStatus(ctx context.Context, clinicID, userID, id uuid.UUID,
 	if !cur.Status.CanTransitionTo(to) {
 		return Appointment{}, ErrInvalidTransition
 	}
-	if err := s.applyStatus(ctx, clinicID, userID, cur, to, reason, materials, followup); err != nil {
+	if sig != nil {
+		sig.CollectedBy = userID
+	}
+	if err := s.applyStatus(ctx, clinicID, userID, cur, to, reason, materials, followup, sig); err != nil {
 		return Appointment{}, err
 	}
 	return s.repo.Get(ctx, clinicID, id)
@@ -173,7 +181,7 @@ func (s *Service) SetStatus(ctx context.Context, clinicID, userID, id uuid.UUID,
 // StatusHook é chamado, na transação da mudança de status, depois de gravar o
 // novo status. Quem registra o hook (internal/server) leva a mudança a outros
 // domínios sem que appointments os importe.
-type StatusHook func(ctx context.Context, q *db.Queries, clinicID uuid.UUID, appt Appointment, to Status, followup *Followup, now time.Time) error
+type StatusHook func(ctx context.Context, q *db.Queries, clinicID uuid.UUID, appt Appointment, to Status, followup *Followup, sig *Signature, now time.Time) error
 
 // OnStatus registra um StatusHook; chamado na montagem do servidor. Os hooks
 // rodam na ordem do registro.
@@ -182,7 +190,7 @@ func (s *Service) OnStatus(h StatusHook) { s.statusHooks = append(s.statusHooks,
 // applyStatus grava o novo status. Concluir dá a baixa de estoque e reabrir
 // (de concluída) a estorna; com hook registrado, ele roda também. Tudo na
 // mesma transação.
-func (s *Service) applyStatus(ctx context.Context, clinicID, userID uuid.UUID, cur Appointment, to Status, reason *string, materials []inventory.Usage, followup *Followup) error {
+func (s *Service) applyStatus(ctx context.Context, clinicID, userID uuid.UUID, cur Appointment, to Status, reason *string, materials []inventory.Usage, followup *Followup, sig *Signature) error {
 	if len(s.statusHooks) == 0 && to != StatusCompleted && cur.Status != StatusCompleted {
 		return s.repo.SetStatus(ctx, clinicID, cur.ID, cur.Status, to, reason)
 	}
@@ -201,7 +209,7 @@ func (s *Service) applyStatus(ctx context.Context, clinicID, userID uuid.UUID, c
 			}
 		}
 		for _, hook := range s.statusHooks {
-			if err := hook(ctx, q, clinicID, cur, to, followup, s.now()); err != nil {
+			if err := hook(ctx, q, clinicID, cur, to, followup, sig, s.now()); err != nil {
 				return err
 			}
 		}
@@ -221,7 +229,7 @@ func (s *Service) Reopen(ctx context.Context, clinicID, userID, id uuid.UUID) (A
 	if cur.Status != StatusCompleted {
 		return Appointment{}, ErrNotCompleted
 	}
-	if err := s.applyStatus(ctx, clinicID, userID, cur, StatusInTreatment, nil, nil, nil); err != nil {
+	if err := s.applyStatus(ctx, clinicID, userID, cur, StatusInTreatment, nil, nil, nil, nil); err != nil {
 		return Appointment{}, err
 	}
 	return s.repo.Get(ctx, clinicID, id)

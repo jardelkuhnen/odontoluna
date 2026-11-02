@@ -7,6 +7,7 @@ package db
 
 import (
 	"context"
+	"time"
 
 	"github.com/google/uuid"
 )
@@ -14,6 +15,7 @@ import (
 const archivePatientDocument = `-- name: ArchivePatientDocument :execrows
 update patient_documents set archived_at = now(), updated_at = now()
 where clinic_id = $1 and id = $2 and status = 'available' and archived_at is null
+  and appointment_id is null
 `
 
 type ArchivePatientDocumentParams struct {
@@ -21,6 +23,7 @@ type ArchivePatientDocumentParams struct {
 	ID       uuid.UUID
 }
 
+// Termo assinado (appointment_id) é imutável: nunca é arquivado.
 func (q *Queries) ArchivePatientDocument(ctx context.Context, arg ArchivePatientDocumentParams) (int64, error) {
 	result, err := q.db.Exec(ctx, archivePatientDocument, arg.ClinicID, arg.ID)
 	if err != nil {
@@ -74,7 +77,7 @@ func (q *Queries) CreateDocumentAccessLog(ctx context.Context, arg CreateDocumen
 const createPatientDocument = `-- name: CreatePatientDocument :one
 insert into patient_documents (clinic_id, patient_id, category, name, content_type, size_bytes, uploaded_by)
 values ($1, $2, $3, $4, $5, $6, $7)
-returning id, clinic_id, patient_id, category, name, content_type, size_bytes, status, uploaded_by, created_at, updated_at, archived_at
+returning id, clinic_id, patient_id, category, name, content_type, size_bytes, status, uploaded_by, created_at, updated_at, archived_at, appointment_id, content_sha256, reopened_at
 `
 
 type CreatePatientDocumentParams struct {
@@ -112,6 +115,60 @@ func (q *Queries) CreatePatientDocument(ctx context.Context, arg CreatePatientDo
 		&i.CreatedAt,
 		&i.UpdatedAt,
 		&i.ArchivedAt,
+		&i.AppointmentID,
+		&i.ContentSha256,
+		&i.ReopenedAt,
+	)
+	return i, err
+}
+
+const createSignedPatientDocument = `-- name: CreateSignedPatientDocument :one
+insert into patient_documents (clinic_id, patient_id, category, name, content_type, size_bytes, status,
+                               uploaded_by, appointment_id, content_sha256)
+values ($1, $2, 'visit_term', $3, 'application/pdf', $4, 'available',
+        $5, $6, $7)
+returning id, clinic_id, patient_id, category, name, content_type, size_bytes, status, uploaded_by, created_at, updated_at, archived_at, appointment_id, content_sha256, reopened_at
+`
+
+type CreateSignedPatientDocumentParams struct {
+	ClinicID      uuid.UUID
+	PatientID     uuid.UUID
+	Name          string
+	SizeBytes     int64
+	UploadedBy    uuid.UUID
+	AppointmentID *uuid.UUID
+	ContentSha256 *string
+}
+
+// Termo assinado na conclusão da consulta: nasce disponível (o arquivo é
+// gerado e gravado pela API, não enviado pelo cliente).
+func (q *Queries) CreateSignedPatientDocument(ctx context.Context, arg CreateSignedPatientDocumentParams) (PatientDocument, error) {
+	row := q.db.QueryRow(ctx, createSignedPatientDocument,
+		arg.ClinicID,
+		arg.PatientID,
+		arg.Name,
+		arg.SizeBytes,
+		arg.UploadedBy,
+		arg.AppointmentID,
+		arg.ContentSha256,
+	)
+	var i PatientDocument
+	err := row.Scan(
+		&i.ID,
+		&i.ClinicID,
+		&i.PatientID,
+		&i.Category,
+		&i.Name,
+		&i.ContentType,
+		&i.SizeBytes,
+		&i.Status,
+		&i.UploadedBy,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+		&i.ArchivedAt,
+		&i.AppointmentID,
+		&i.ContentSha256,
+		&i.ReopenedAt,
 	)
 	return i, err
 }
@@ -133,9 +190,10 @@ func (q *Queries) DeletePendingPatientDocument(ctx context.Context, arg DeletePe
 }
 
 const getPatientDocument = `-- name: GetPatientDocument :one
-select d.id, d.clinic_id, d.patient_id, d.category, d.name, d.content_type, d.size_bytes, d.status, d.uploaded_by, d.created_at, d.updated_at, d.archived_at, u.name as uploaded_by_name
+select d.id, d.clinic_id, d.patient_id, d.category, d.name, d.content_type, d.size_bytes, d.status, d.uploaded_by, d.created_at, d.updated_at, d.archived_at, d.appointment_id, d.content_sha256, d.reopened_at, u.name as uploaded_by_name, ap.starts_at as appointment_starts_at
 from patient_documents d
 join users u on u.id = d.uploaded_by and u.clinic_id = d.clinic_id
+left join appointments ap on ap.id = d.appointment_id and ap.clinic_id = d.clinic_id
 where d.clinic_id = $1 and d.id = $2 and d.archived_at is null
 `
 
@@ -145,8 +203,9 @@ type GetPatientDocumentParams struct {
 }
 
 type GetPatientDocumentRow struct {
-	PatientDocument PatientDocument
-	UploadedByName  string
+	PatientDocument     PatientDocument
+	UploadedByName      string
+	AppointmentStartsAt *time.Time
 }
 
 func (q *Queries) GetPatientDocument(ctx context.Context, arg GetPatientDocumentParams) (GetPatientDocumentRow, error) {
@@ -165,7 +224,11 @@ func (q *Queries) GetPatientDocument(ctx context.Context, arg GetPatientDocument
 		&i.PatientDocument.CreatedAt,
 		&i.PatientDocument.UpdatedAt,
 		&i.PatientDocument.ArchivedAt,
+		&i.PatientDocument.AppointmentID,
+		&i.PatientDocument.ContentSha256,
+		&i.PatientDocument.ReopenedAt,
 		&i.UploadedByName,
+		&i.AppointmentStartsAt,
 	)
 	return i, err
 }
@@ -209,9 +272,10 @@ func (q *Queries) ListDocumentAccessLogs(ctx context.Context, arg ListDocumentAc
 }
 
 const listPatientDocuments = `-- name: ListPatientDocuments :many
-select d.id, d.clinic_id, d.patient_id, d.category, d.name, d.content_type, d.size_bytes, d.status, d.uploaded_by, d.created_at, d.updated_at, d.archived_at, u.name as uploaded_by_name
+select d.id, d.clinic_id, d.patient_id, d.category, d.name, d.content_type, d.size_bytes, d.status, d.uploaded_by, d.created_at, d.updated_at, d.archived_at, d.appointment_id, d.content_sha256, d.reopened_at, u.name as uploaded_by_name, ap.starts_at as appointment_starts_at
 from patient_documents d
 join users u on u.id = d.uploaded_by and u.clinic_id = d.clinic_id
+left join appointments ap on ap.id = d.appointment_id and ap.clinic_id = d.clinic_id
 where d.clinic_id = $1 and d.patient_id = $2
   and d.status = 'available' and d.archived_at is null
   and d.category = any($3::text[])
@@ -228,8 +292,9 @@ type ListPatientDocumentsParams struct {
 }
 
 type ListPatientDocumentsRow struct {
-	PatientDocument PatientDocument
-	UploadedByName  string
+	PatientDocument     PatientDocument
+	UploadedByName      string
+	AppointmentStartsAt *time.Time
 }
 
 // Só disponíveis. categories limita o que o papel do usuário pode ver.
@@ -261,7 +326,11 @@ func (q *Queries) ListPatientDocuments(ctx context.Context, arg ListPatientDocum
 			&i.PatientDocument.CreatedAt,
 			&i.PatientDocument.UpdatedAt,
 			&i.PatientDocument.ArchivedAt,
+			&i.PatientDocument.AppointmentID,
+			&i.PatientDocument.ContentSha256,
+			&i.PatientDocument.ReopenedAt,
 			&i.UploadedByName,
+			&i.AppointmentStartsAt,
 		); err != nil {
 			return nil, err
 		}
@@ -273,10 +342,26 @@ func (q *Queries) ListPatientDocuments(ctx context.Context, arg ListPatientDocum
 	return items, nil
 }
 
+const markAppointmentDocumentsReopened = `-- name: MarkAppointmentDocumentsReopened :exec
+update patient_documents set reopened_at = now(), updated_at = now()
+where clinic_id = $1 and appointment_id = $2 and reopened_at is null
+`
+
+type MarkAppointmentDocumentsReopenedParams struct {
+	ClinicID      uuid.UUID
+	AppointmentID *uuid.UUID
+}
+
+// Consulta reaberta: o termo vigente vira histórico.
+func (q *Queries) MarkAppointmentDocumentsReopened(ctx context.Context, arg MarkAppointmentDocumentsReopenedParams) error {
+	_, err := q.db.Exec(ctx, markAppointmentDocumentsReopened, arg.ClinicID, arg.AppointmentID)
+	return err
+}
+
 const markPatientDocumentAvailable = `-- name: MarkPatientDocumentAvailable :one
 update patient_documents set status = 'available', updated_at = now()
 where clinic_id = $1 and id = $2 and status = 'pending' and archived_at is null
-returning id, clinic_id, patient_id, category, name, content_type, size_bytes, status, uploaded_by, created_at, updated_at, archived_at
+returning id, clinic_id, patient_id, category, name, content_type, size_bytes, status, uploaded_by, created_at, updated_at, archived_at, appointment_id, content_sha256, reopened_at
 `
 
 type MarkPatientDocumentAvailableParams struct {
@@ -300,6 +385,9 @@ func (q *Queries) MarkPatientDocumentAvailable(ctx context.Context, arg MarkPati
 		&i.CreatedAt,
 		&i.UpdatedAt,
 		&i.ArchivedAt,
+		&i.AppointmentID,
+		&i.ContentSha256,
+		&i.ReopenedAt,
 	)
 	return i, err
 }

@@ -64,7 +64,7 @@ func (s *Service) Create(ctx context.Context, q *db.Queries, clinicID uuid.UUID,
 // AppointmentStatusChanged é o appointments.StatusHook das cobranças de
 // procedimento avulso. Ao concluir a consulta, cobra o que foi registrado
 // nela; ao reabri-la, cancela a cobrança ainda não paga (com pagamento, 409).
-func (s *Service) AppointmentStatusChanged(ctx context.Context, q *db.Queries, clinicID uuid.UUID, appt appointments.Appointment, to appointments.Status, _ *appointments.Followup, now time.Time) error {
+func (s *Service) AppointmentStatusChanged(ctx context.Context, q *db.Queries, clinicID uuid.UUID, appt appointments.Appointment, to appointments.Status, _ *appointments.Followup, _ *appointments.Signature, now time.Time) error {
 	switch {
 	case to == appointments.StatusCompleted:
 		return s.ChargeAppointment(ctx, q, clinicID, appt.PatientID, appt.ID, now)

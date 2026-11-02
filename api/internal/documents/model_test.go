@@ -4,6 +4,7 @@ import (
 	"errors"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/assert"
@@ -194,4 +195,52 @@ func TestParseDisposition(t *testing.T) {
 		assert.Equal(t, tt.inline, inline, tt.in)
 		assert.Equal(t, tt.ok, ok, tt.in)
 	}
+}
+
+func TestListCategories(t *testing.T) {
+	t.Parallel()
+	tests := []struct {
+		name     string
+		role     auth.Role
+		category string
+		want     []string
+		invalid  bool
+	}{
+		{"admin sem filtro", auth.Admin, "", []string{CategoryClinical, CategoryAdministrative, CategoryVisitTerm}, false},
+		{"dentista sem filtro", auth.Dentist, "", []string{CategoryClinical, CategoryAdministrative, CategoryVisitTerm}, false},
+		{"recepção sem filtro", auth.Reception, "", []string{CategoryAdministrative, CategoryVisitTerm}, false},
+		{"admin filtra termo", auth.Admin, CategoryVisitTerm, []string{CategoryVisitTerm}, false},
+		{"recepção filtra termo", auth.Reception, CategoryVisitTerm, []string{CategoryVisitTerm}, false},
+		{"recepção filtra clínico", auth.Reception, CategoryClinical, []string{}, false},
+		{"categoria inexistente", auth.Admin, "xyz", nil, true},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			got, err := listCategories(tt.role, tt.category)
+			if tt.invalid {
+				var e *httpx.Error
+				require.ErrorAs(t, err, &e)
+				assert.Equal(t, "Categoria inválida", e.Fields["category"])
+				return
+			}
+			require.NoError(t, err)
+			assert.Equal(t, tt.want, got)
+			assert.NotNil(t, got, "lista vazia, não nil: o SQL filtra por any(array)")
+		})
+	}
+}
+
+func TestSignedTermName(t *testing.T) {
+	t.Parallel()
+	// 17:05 UTC = 14:05 em São Paulo; 02:30 UTC do dia 2 = 23:30 do dia 1.
+	assert.Equal(t, "Termo de atendimento 01/11/2026 14:05", signedTermName(time.Date(2026, 11, 1, 17, 5, 0, 0, time.UTC)))
+	assert.Equal(t, "Termo de atendimento 01/11/2026 23:30", signedTermName(time.Date(2026, 11, 2, 2, 30, 0, 0, time.UTC)))
+}
+
+func TestDocumentSigned(t *testing.T) {
+	t.Parallel()
+	id := uuid.New()
+	assert.False(t, Document{}.Signed())
+	assert.True(t, Document{AppointmentID: &id}.Signed())
 }

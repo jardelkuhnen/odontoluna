@@ -164,7 +164,8 @@ func toModel(a db.AppointmentDetail) Appointment {
 		Status: Status(a.Status), StatusChangedAt: a.StatusChangedAt,
 		CancellationReason: a.CancellationReason,
 		TreatmentPlanID:    a.TreatmentPlanID, Maintenance: a.Maintenance,
-		PatientName: a.PatientName, DentistName: a.DentistName, RoomName: a.RoomName,
+		SignatureDocumentID: a.SignatureDocumentID,
+		PatientName:         a.PatientName, DentistName: a.DentistName, RoomName: a.RoomName,
 		CreatedAt: a.CreatedAt, UpdatedAt: a.UpdatedAt,
 	}
 }

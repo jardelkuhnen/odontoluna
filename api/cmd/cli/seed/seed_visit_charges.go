@@ -231,7 +231,7 @@ func seedStandaloneCharges(ctx context.Context, pool *pgxpool.Pool, clinicID uui
 	}
 	path := statusPath(appointments.StatusCompleted)
 	for _, s := range path[:len(path)-1] {
-		if _, err := apptSvc.SetStatus(ctx, clinicID, dentist.ID, appt.ID, s, nil, nil, nil); err != nil {
+		if _, err := apptSvc.SetStatus(ctx, clinicID, dentist.ID, appt.ID, s, nil, nil, nil, nil); err != nil {
 			return fmt.Errorf("set %s on standalone appointment: %w", s, err)
 		}
 	}
@@ -239,7 +239,7 @@ func seedStandaloneCharges(ctx context.Context, pool *pgxpool.Pool, clinicID uui
 	if _, err := apptSvc.ReplaceProcedures(ctx, clinicID, dentist.ID, appt.ID, entries); err != nil {
 		return fmt.Errorf("record standalone procedures: %w", err)
 	}
-	if _, err := apptSvc.SetStatus(ctx, clinicID, dentist.ID, appt.ID, appointments.StatusCompleted, nil, nil, nil); err != nil {
+	if _, err := apptSvc.SetStatus(ctx, clinicID, dentist.ID, appt.ID, appointments.StatusCompleted, nil, nil, nil, nil); err != nil {
 		return fmt.Errorf("complete standalone appointment: %w", err)
 	}
 	return nil

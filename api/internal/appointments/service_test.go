@@ -45,7 +45,7 @@ func TestStaleStatusIsRejected(t *testing.T) {
 	require.NoError(t, err)
 
 	// Outra requisição confirmou a consulta depois da leitura (scheduled).
-	_, err = svc.SetStatus(ctx, clinicID, env.A.Dentist.ID, a.ID, appointments.StatusConfirmed, nil, nil, nil)
+	_, err = svc.SetStatus(ctx, clinicID, env.A.Dentist.ID, a.ID, appointments.StatusConfirmed, nil, nil, nil, nil)
 	require.NoError(t, err)
 
 	err = repo.SetStatus(ctx, clinicID, a.ID, appointments.StatusScheduled, appointments.StatusCancelled, nil)

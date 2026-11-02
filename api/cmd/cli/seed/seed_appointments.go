@@ -204,7 +204,7 @@ func seedAppointments(ctx context.Context, q *db.Queries, clinicID uuid.UUID, no
 			if s == appointments.StatusCancelled {
 				why = &a.cancelled
 			}
-			if _, err := apptSvc.SetStatus(ctx, clinicID, dentist.ID, appt.ID, s, why, nil, nil); err != nil {
+			if _, err := apptSvc.SetStatus(ctx, clinicID, dentist.ID, appt.ID, s, why, nil, nil, nil); err != nil {
 				return fmt.Errorf("set %s on appointment %q: %w", s, a.reason, err)
 			}
 		}

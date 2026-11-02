@@ -30,24 +30,25 @@ type Appointment struct {
 }
 
 type AppointmentDetail struct {
-	ID                 uuid.UUID
-	ClinicID           uuid.UUID
-	PatientID          uuid.UUID
-	DentistID          uuid.UUID
-	RoomID             uuid.UUID
-	StartsAt           time.Time
-	EndsAt             time.Time
-	Status             string
-	StatusChangedAt    time.Time
-	Reason             *string
-	CancellationReason *string
-	CreatedAt          time.Time
-	UpdatedAt          time.Time
-	TreatmentPlanID    *uuid.UUID
-	Maintenance        bool
-	PatientName        string
-	DentistName        string
-	RoomName           string
+	ID                  uuid.UUID
+	ClinicID            uuid.UUID
+	PatientID           uuid.UUID
+	DentistID           uuid.UUID
+	RoomID              uuid.UUID
+	StartsAt            time.Time
+	EndsAt              time.Time
+	Status              string
+	StatusChangedAt     time.Time
+	Reason              *string
+	CancellationReason  *string
+	CreatedAt           time.Time
+	UpdatedAt           time.Time
+	TreatmentPlanID     *uuid.UUID
+	Maintenance         bool
+	PatientName         string
+	DentistName         string
+	RoomName            string
+	SignatureDocumentID *uuid.UUID
 }
 
 type AppointmentProcedure struct {
@@ -177,18 +178,21 @@ type Patient struct {
 }
 
 type PatientDocument struct {
-	ID          uuid.UUID
-	ClinicID    uuid.UUID
-	PatientID   uuid.UUID
-	Category    string
-	Name        string
-	ContentType string
-	SizeBytes   int64
-	Status      string
-	UploadedBy  uuid.UUID
-	CreatedAt   time.Time
-	UpdatedAt   time.Time
-	ArchivedAt  *time.Time
+	ID            uuid.UUID
+	ClinicID      uuid.UUID
+	PatientID     uuid.UUID
+	Category      string
+	Name          string
+	ContentType   string
+	SizeBytes     int64
+	Status        string
+	UploadedBy    uuid.UUID
+	CreatedAt     time.Time
+	UpdatedAt     time.Time
+	ArchivedAt    *time.Time
+	AppointmentID *uuid.UUID
+	ContentSha256 *string
+	ReopenedAt    *time.Time
 }
 
 type Payment struct {

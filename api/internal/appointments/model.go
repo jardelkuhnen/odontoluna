@@ -62,11 +62,14 @@ type Appointment struct {
 	// TreatmentPlanID e Maintenance marcam a próxima manutenção de um plano.
 	TreatmentPlanID *uuid.UUID
 	Maintenance     bool
-	PatientName     string
-	DentistName     string
-	RoomName        string
-	CreatedAt       time.Time
-	UpdatedAt       time.Time
+	// SignatureDocumentID é o termo assinado vigente da consulta; nil quando
+	// ela não tem assinatura (ou o termo é de uma consulta reaberta).
+	SignatureDocumentID *uuid.UUID
+	PatientName         string
+	DentistName         string
+	RoomName            string
+	CreatedAt           time.Time
+	UpdatedAt           time.Time
 }
 
 // Schedule são os campos que a consulta muda ao ser movida ou redimensionada.
@@ -83,6 +86,27 @@ type Schedule struct {
 type Followup struct {
 	PlanID           uuid.UUID
 	StartsAt, EndsAt time.Time
+}
+
+// Signature é o termo de atendimento assinado na conclusão da consulta:
+// as orientações ao paciente, a imagem PNG da assinatura e quem coletou.
+// Ausente na conclusão sem assinatura.
+type Signature struct {
+	Guidance    string
+	Image       []byte
+	CollectedBy uuid.UUID
+}
+
+// maxSignatureImage é o maior PNG de assinatura aceito.
+const maxSignatureImage = 512 << 10
+
+// signatureError: o termo assinado só existe na conclusão; em outra mudança
+// de status é erro de validação, em vez de ser descartado.
+func signatureError(to Status, sig *Signature) error {
+	if sig != nil && to != StatusCompleted {
+		return httpx.ValidationError(map[string]string{"signature": "Só é aceito na conclusão"})
+	}
+	return nil
 }
 
 // followupError: a próxima manutenção só existe na conclusão; em outra
