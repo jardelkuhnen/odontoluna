@@ -10,7 +10,13 @@ GREMLINS_VERSION      := v0.6.0
 # Base do teste de mutação; a CI passa origin/<base do PR>.
 MUTATION_BASE ?= main
 
-.PHONY: run build test test-unit mutation lint migrate migration sqlc seed tools migrate-remote seed-remote docker-build
+# Benchmarks (docs/benchmarks.md): tempo por rodada e repetições. Poucas
+# repetições curtas mantêm a CI rápida; benchstat precisa de COUNT >= 5.
+BENCH_TIME  ?= 300ms
+BENCH_COUNT ?= 6
+BENCH       ?= .
+
+.PHONY: run build test test-unit bench mutation lint migrate migration sqlc seed tools migrate-remote seed-remote docker-build
 
 run:
 	go run ./cmd/api
@@ -26,6 +32,12 @@ test:
 # Só unidade, sem banco: base do teste de mutação.
 test-unit:
 	go test ./...
+
+# Benchmarks da API contra Postgres real (precisa de Docker). O dataset de
+# ~55 mil consultas é semeado uma vez por execução. Para comparar com a
+# main: make bench > novo.txt, e benchstat base.txt novo.txt.
+bench:
+	go test -tags integration -run '^$$' -bench '$(BENCH)' -benchtime $(BENCH_TIME) -count $(BENCH_COUNT) ./internal/bench/
 
 # Mutação no código alterado desde MUTATION_BASE (limites em .gremlins.yaml).
 # O gremlins compara caminhos relativos ao módulo; diff.relative faz o git

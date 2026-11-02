@@ -60,6 +60,68 @@ jobs:
           make mutation MUTATION_BASE=origin/${{ github.base_ref }}
         working-directory: api
 
+  # Benchmarks da API (docs/benchmarks.md). No PR roda os benchmarks do PR e
+  # os da base com o mesmo código de benchmark e compara com benchstat; na
+  # main só publica os números. Regressão é aviso, nunca falha: runner
+  # compartilhado é ruidoso.
+  bench:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: api/go.mod
+          cache-dependency-path: api/go.sum
+      - name: Instalar benchstat
+        run: go install golang.org/x/perf/cmd/benchstat@v0.0.0-20261009192801-be2c69fb417e
+      - name: Benchmarks do PR
+        shell: bash # com pipefail: falha do make não some atrás do tee
+        run: make bench | tee "$RUNNER_TEMP/new.txt"
+        working-directory: api
+      - name: Benchmarks da base
+        id: base
+        if: github.event_name == 'pull_request'
+        continue-on-error: true
+        shell: bash
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: |
+          # Checkout da base com o código de benchmark do PR por cima: a base
+          # pode nem ter os benchmarks (primeiro PR) ou ter outra versão.
+          git worktree add "$RUNNER_TEMP/base" "$BASE_SHA"
+          rm -rf "$RUNNER_TEMP/base/api/internal/bench" "$RUNNER_TEMP/base/api/internal/platform/testutil"
+          cp -R api/internal/bench "$RUNNER_TEMP/base/api/internal/bench"
+          cp -R api/internal/platform/testutil "$RUNNER_TEMP/base/api/internal/platform/testutil"
+          cd "$RUNNER_TEMP/base/api"
+          # Makefile do PR: a base pode não ter o alvo bench.
+          make -f "$GITHUB_WORKSPACE/api/Makefile" bench | tee "$RUNNER_TEMP/base.txt"
+      - name: Resumo
+        run: |
+          {
+            echo "## Benchmarks da API"
+            echo
+            if [ "${{ github.event_name }}" = "pull_request" ] && [ "${{ steps.base.outcome }}" = "success" ]; then
+              echo "PR (${GITHUB_SHA::7}) contra a base (${{ github.event.pull_request.base.sha }}). Aviso para tempo por operação mais de 20% pior, com p < 0,05."
+              echo
+              scripts/bench-compare.sh "$RUNNER_TEMP/base.txt" "$RUNNER_TEMP/new.txt"
+            else
+              if [ "${{ github.event_name }}" = "pull_request" ]; then
+                echo "> A base não compilou ou falhou com o código de benchmark do PR; sem comparação."
+              fi
+              echo
+              echo '```'
+              benchstat "$RUNNER_TEMP/new.txt"
+              echo '```'
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: bench
+          path: ${{ runner.temp }}/*.txt
+
   web:
     runs-on: ubuntu-latest
     steps:
