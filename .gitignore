@@ -30,3 +30,6 @@ web/test-results/
 
 # Saídas da skill harness-eval
 .harness-eval/
+
+# Saídas da skill security-audit (se alguém escolher uma pasta dentro do repo)
+security-audit-output/

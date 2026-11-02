@@ -534,6 +534,20 @@ confirmação a cada passo. Comandos detalhados na skill `orca-linear`
    comentar o bloqueio na issue e parar. O hook `Stop` lembra o agente quando
    a branch tem trabalho sem PR aberto.
 
+### Auditoria de segurança (skill `security-audit`)
+
+Skill da Cloudflare (MIT) em `.claude/skills/security-audit/`, origem em
+`skills-lock.json`. Dois modos:
+
+- **Modo guia:** use em revisão de PR que mexa em autenticação e papéis (§7),
+  isolamento por `clinic_id` (§6), uploads/documentos do paciente, pagamentos
+  e estornos. Carregar a skill como referência; não cria arquivos.
+- **Auditoria completa:** só sob pedido explícito. A saída (relatório e
+  ledger) vai **fora do repositório** (ex.: `/tmp`); se alguém escolher uma
+  pasta dentro dele, use `security-audit-output/`, que está no `.gitignore`.
+  Achados reais viram issue no Linear; nunca commitar relatório com detalhes
+  de exploração.
+
 ---
 
 ## 15. Glossário (UI pt-BR → código)
