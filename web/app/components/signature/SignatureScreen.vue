@@ -3,8 +3,9 @@
  * Tela cheia de assinatura do termo de atendimento, aberta sempre que a
  * consulta é concluída: o termo em cima (clínica, paciente, dentista, data e
  * horário, procedimentos executados e as orientações ao paciente, que a
- * equipe preenche aqui), o campo de assinatura com o dedo e os botões
- * Limpar, Confirmar assinatura e Concluir sem assinatura (sem exigir motivo).
+ * equipe preenche aqui), a caixa "li e concordo" (obrigatória para assinar), o
+ * campo de assinatura com o dedo e os botões Limpar, Confirmar assinatura e
+ * Concluir sem assinatura (sem exigir motivo).
  * Quem usa a tela conclui a consulta no `finish`; erro da API volta como `error`.
  *
  * A tela fica no `body`, fora do modal da consulta que a abriu. Esse modal
@@ -28,10 +29,13 @@ const emit = defineEmits<{
 }>()
 
 const GUIDANCE_MAX = 2000
+/** Texto do aceite; a API guarda o mesmo texto na auditoria (signatures.ConsentText). */
+const CONSENT_TEXT = 'Li e concordo com o termo de atendimento.'
 
 const pad = ref<{ clear: () => void, toPng: () => string | null } | null>(null)
 const empty = ref(true)
 const guidance = ref('')
+const consent = ref(false)
 
 const guidanceError = computed(() =>
   guidance.value.length > GUIDANCE_MAX ? `No máximo ${GUIDANCE_MAX} caracteres` : null
@@ -42,8 +46,8 @@ const when = computed(() =>
 
 function confirm() {
   const png = pad.value?.toPng()
-  if (!png || guidanceError.value) return
-  emit('finish', { guidance: guidance.value.trim(), image: dataUrlToBase64(png) })
+  if (!png || guidanceError.value || !consent.value) return
+  emit('finish', { guidance: guidance.value.trim(), image: dataUrlToBase64(png), consent: true })
 }
 </script>
 
@@ -165,6 +169,13 @@ function confirm() {
           <p class="text-caption text-muted">
             Declaro que recebi o atendimento descrito acima e as orientações registradas neste termo.
           </p>
+
+          <UCheckbox
+            v-model="consent"
+            :label="CONSENT_TEXT"
+            :disabled="saving"
+            data-testid="signature-consent"
+          />
         </section>
 
         <section class="space-y-2">
@@ -202,7 +213,7 @@ function confirm() {
               color="primary"
               icon="i-lucide-pen-line"
               :loading="saving"
-              :disabled="empty || !!guidanceError"
+              :disabled="empty || !!guidanceError || !consent"
               data-testid="signature-confirm"
               @click="confirm"
             >

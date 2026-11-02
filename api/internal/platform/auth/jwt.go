@@ -35,6 +35,7 @@ func (j *JWT) Issue(c Claims, now time.Time) (string, error) {
 		ClinicID: c.ClinicID.String(),
 		Role:     c.Role,
 		RegisteredClaims: jwt.RegisteredClaims{
+			ID:        uuid.NewString(),
 			Subject:   c.UserID.String(),
 			IssuedAt:  jwt.NewNumericDate(now),
 			ExpiresAt: jwt.NewNumericDate(now.Add(AccessTTL)),
@@ -65,7 +66,7 @@ func (j *JWT) Parse(token string, now time.Time) (Claims, error) {
 	if !jc.Role.Valid() {
 		return Claims{}, errInvalidToken
 	}
-	return Claims{UserID: userID, ClinicID: clinicID, Role: jc.Role}, nil
+	return Claims{UserID: userID, ClinicID: clinicID, Role: jc.Role, SessionID: jc.ID}, nil
 }
 
 // Valid diz se o papel é um dos três fixos.

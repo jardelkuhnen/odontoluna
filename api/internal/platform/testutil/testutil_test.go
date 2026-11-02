@@ -88,6 +88,8 @@ func TestTwoClinics(t *testing.T) {
 
 			claims, err := auth.NewJWT([]byte(testutil.JWTSecret)).Parse(u.Token, time.Now())
 			require.NoError(t, err)
+			assert.NotEmpty(t, claims.SessionID)
+			claims.SessionID = ""
 			assert.Equal(t, auth.Claims{UserID: u.ID, ClinicID: tenant.Clinic.ID, Role: role}, claims)
 		}
 		assert.NotNil(t, tenant.Dentist.Cro, "dentista tem CRO")

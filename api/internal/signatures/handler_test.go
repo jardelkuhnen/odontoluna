@@ -18,6 +18,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -49,6 +50,7 @@ type appointment struct {
 type clinic struct {
 	t       *testing.T
 	h       http.Handler
+	pool    *pgxpool.Pool
 	tenant  testutil.Tenant
 	patient string
 	room    string
@@ -57,10 +59,17 @@ type clinic struct {
 
 func newClinics(t *testing.T) (a, b *clinic) {
 	t.Helper()
+	return newClinicsWithProxyHops(t, 0)
+}
+
+func newClinicsWithProxyHops(t *testing.T, hops int) (a, b *clinic) {
+	t.Helper()
 	env := testutil.TwoClinics(t)
-	h := server.New(testutil.ConfigWithStorage(t), logging.New(io.Discard), env.Pool, &mail.FakeSender{})
+	cfg := testutil.ConfigWithStorage(t)
+	cfg.TrustedProxyHops = hops
+	h := server.New(cfg, logging.New(io.Discard), env.Pool, &mail.FakeSender{})
 	setup := func(tn testutil.Tenant) *clinic {
-		c := &clinic{t: t, h: h, tenant: tn}
+		c := &clinic{t: t, h: h, pool: env.Pool, tenant: tn}
 		c.patient = c.id(tn.Admin.Token, "POST", "/api/v1/patients", `{"full_name":"Maria da Silva"}`)
 		c.room = c.id(tn.Admin.Token, "POST", "/api/v1/rooms", `{"name":"Sala 1","color":"#3366ff"}`)
 		return c
@@ -124,7 +133,7 @@ func pngBase64(t *testing.T) string {
 }
 
 func (c *clinic) completeBody(t *testing.T) string {
-	return fmt.Sprintf(`{"status":"completed","signature":{"guidance":"Evitar alimentos duros por 24h.","image":%q}}`, pngBase64(t))
+	return fmt.Sprintf(`{"status":"completed","signature":{"consent":true,"guidance":"Evitar alimentos duros por 24h.","image":%q}}`, pngBase64(t))
 }
 
 func (c *clinic) appointment(id string) appointment {
@@ -207,16 +216,16 @@ func TestInvalidSignatureRollsBackCompletion(t *testing.T) {
 	appt := a.inTreatment()
 	path := "/api/v1/appointments/" + appt + "/status"
 
-	notBase64 := `{"status":"completed","signature":{"guidance":"","image":"@@@"}}`
+	notBase64 := `{"status":"completed","signature":{"consent":true,"guidance":"","image":"@@@"}}`
 	a.must(admin, "POST", path, notBase64, http.StatusUnprocessableEntity)
-	notPNG := fmt.Sprintf(`{"status":"completed","signature":{"guidance":"","image":%q}}`, base64.StdEncoding.EncodeToString([]byte("nada")))
+	notPNG := fmt.Sprintf(`{"status":"completed","signature":{"consent":true,"guidance":"","image":%q}}`, base64.StdEncoding.EncodeToString([]byte("nada")))
 	a.must(admin, "POST", path, notPNG, http.StatusUnprocessableEntity)
 	// PNG só no começo: passa o prefixo, mas não decodifica.
 	truncated := append([]byte{0x89, 'P', 'N', 'G', '\r', '\n', 0x1A, '\n'}, []byte("lixo")...)
-	a.must(admin, "POST", path, fmt.Sprintf(`{"status":"completed","signature":{"guidance":"","image":%q}}`, base64.StdEncoding.EncodeToString(truncated)), http.StatusUnprocessableEntity)
+	a.must(admin, "POST", path, fmt.Sprintf(`{"status":"completed","signature":{"consent":true,"guidance":"","image":%q}}`, base64.StdEncoding.EncodeToString(truncated)), http.StatusUnprocessableEntity)
 	// Assinatura só vale na conclusão.
 	a.must(admin, "POST", "/api/v1/appointments/"+a.inTreatment()+"/status",
-		fmt.Sprintf(`{"status":"cancelled","signature":{"guidance":"","image":%q}}`, pngBase64(t)), http.StatusUnprocessableEntity)
+		fmt.Sprintf(`{"status":"cancelled","signature":{"consent":true,"guidance":"","image":%q}}`, pngBase64(t)), http.StatusUnprocessableEntity)
 
 	assert.Equal(t, "in_treatment", a.appointment(appt).Status, "a conclusão volta junto")
 	assert.Empty(t, a.documents(admin, ""))

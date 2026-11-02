@@ -157,13 +157,14 @@ func TestToSignature(t *testing.T) {
 		bad  bool
 	}{
 		{"sem assinatura", nil, nil, false},
-		{"png com orientações aparadas", &signatureRequest{Guidance: "  Evitar frio \n", Image: enc(png)}, &Signature{Guidance: "Evitar frio", Image: png}, false},
-		{"orientações vazias", &signatureRequest{Image: enc(png)}, &Signature{Image: png}, false},
-		{"no limite de tamanho", &signatureRequest{Image: enc(atLimit)}, &Signature{Image: atLimit}, false},
-		{"não é base64", &signatureRequest{Image: "@@@"}, nil, true},
-		{"vazia", &signatureRequest{Image: ""}, nil, true},
-		{"não é png", &signatureRequest{Image: enc([]byte("texto"))}, nil, true},
-		{"grande demais", &signatureRequest{Image: enc(big)}, nil, true},
+		{"png com orientações aparadas", &signatureRequest{Consent: true, Guidance: "  Evitar frio \n", Image: enc(png)}, &Signature{Guidance: "Evitar frio", Image: png}, false},
+		{"orientações vazias", &signatureRequest{Consent: true, Image: enc(png)}, &Signature{Image: png}, false},
+		{"no limite de tamanho", &signatureRequest{Consent: true, Image: enc(atLimit)}, &Signature{Image: atLimit}, false},
+		{"não é base64", &signatureRequest{Consent: true, Image: "@@@"}, nil, true},
+		{"vazia", &signatureRequest{Consent: true, Image: ""}, nil, true},
+		{"não é png", &signatureRequest{Consent: true, Image: enc([]byte("texto"))}, nil, true},
+		{"sem consentimento", &signatureRequest{Image: enc(png)}, nil, true},
+		{"grande demais", &signatureRequest{Consent: true, Image: enc(big)}, nil, true},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -172,6 +173,10 @@ func TestToSignature(t *testing.T) {
 			if tt.bad {
 				var e *httpx.Error
 				require.ErrorAs(t, err, &e)
+				if tt.name == "sem consentimento" {
+					assert.NotEmpty(t, e.Fields["signature.consent"])
+					return
+				}
 				assert.Equal(t, "Assinatura inválida", e.Fields["signature.image"])
 				return
 			}

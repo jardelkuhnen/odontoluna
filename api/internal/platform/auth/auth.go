@@ -22,6 +22,9 @@ type Claims struct {
 	UserID   uuid.UUID
 	ClinicID uuid.UUID
 	Role     Role
+	// SessionID é o jti do access token: identifica o login usado na
+	// requisição (trilha de auditoria). Vazio em token emitido antes do jti.
+	SessionID string
 }
 
 type ctxKey struct{}
@@ -37,6 +40,9 @@ func WithClaims(ctx context.Context, c Claims) context.Context {
 func ClinicID(ctx context.Context) uuid.UUID { return mustClaims(ctx).ClinicID }
 func UserID(ctx context.Context) uuid.UUID   { return mustClaims(ctx).UserID }
 func UserRole(ctx context.Context) Role      { return mustClaims(ctx).Role }
+
+// SessionID devolve o jti do access token da requisição.
+func SessionID(ctx context.Context) string { return mustClaims(ctx).SessionID }
 
 func mustClaims(ctx context.Context) Claims {
 	c, ok := ctx.Value(ctxKey{}).(Claims)

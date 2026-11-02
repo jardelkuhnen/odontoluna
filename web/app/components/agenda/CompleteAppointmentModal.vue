@@ -128,7 +128,7 @@ async function finish(signature: VisitSignature | null) {
     lowStock.refresh()
   } catch (err) {
     if (!(err instanceof ApiError)) throw err
-    error.value = err.fields['signature.image'] ?? err.message
+    error.value = err.fields['signature.image'] ?? err.fields['signature.consent'] ?? err.message
   } finally {
     isSaving.value = false
   }

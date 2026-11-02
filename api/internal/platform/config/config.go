@@ -24,6 +24,11 @@ type Config struct {
 	// (ex.: domínios de preview da Vercel).
 	CORSOrigins []string `env:"CORS_ORIGINS" envSeparator:","`
 	JWTSecret   string   `env:"JWT_SECRET,required,notEmpty"`
+	// TrustedProxyHops é quantos proxies confiáveis ficam entre o cliente e a
+	// API (Render: 1). Com 0, o IP do cliente é o do socket e o
+	// X-Forwarded-For é ignorado (ele é forjável). Alimenta a trilha de
+	// auditoria da assinatura.
+	TrustedProxyHops int `env:"TRUSTED_PROXY_HOPS" envDefault:"0"`
 
 	// SMTP de saída dos e-mails; o padrão é o mailpit local. Sem usuário,
 	// envia sem autenticação.

@@ -95,6 +95,11 @@ type Signature struct {
 	Guidance    string
 	Image       []byte
 	CollectedBy uuid.UUID
+	// Origem da assinatura, preenchida pelo handler a partir do token e da
+	// requisição, para a trilha de auditoria (internal/signatures).
+	CollectedByRole string
+	SessionID       string
+	Client          httpx.ClientInfo
 }
 
 // maxSignatureImage é o maior PNG de assinatura aceito.

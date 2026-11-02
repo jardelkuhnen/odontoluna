@@ -77,7 +77,7 @@ func (q *Queries) CreateDocumentAccessLog(ctx context.Context, arg CreateDocumen
 const createPatientDocument = `-- name: CreatePatientDocument :one
 insert into patient_documents (clinic_id, patient_id, category, name, content_type, size_bytes, uploaded_by)
 values ($1, $2, $3, $4, $5, $6, $7)
-returning id, clinic_id, patient_id, category, name, content_type, size_bytes, status, uploaded_by, created_at, updated_at, archived_at, appointment_id, content_sha256, reopened_at
+returning id, clinic_id, patient_id, category, name, content_type, size_bytes, status, uploaded_by, created_at, updated_at, archived_at, appointment_id, content_sha256, reopened_at, without_audit
 `
 
 type CreatePatientDocumentParams struct {
@@ -118,19 +118,21 @@ func (q *Queries) CreatePatientDocument(ctx context.Context, arg CreatePatientDo
 		&i.AppointmentID,
 		&i.ContentSha256,
 		&i.ReopenedAt,
+		&i.WithoutAudit,
 	)
 	return i, err
 }
 
 const createSignedPatientDocument = `-- name: CreateSignedPatientDocument :one
-insert into patient_documents (clinic_id, patient_id, category, name, content_type, size_bytes, status,
+insert into patient_documents (id, clinic_id, patient_id, category, name, content_type, size_bytes, status,
                                uploaded_by, appointment_id, content_sha256)
-values ($1, $2, 'visit_term', $3, 'application/pdf', $4, 'available',
-        $5, $6, $7)
-returning id, clinic_id, patient_id, category, name, content_type, size_bytes, status, uploaded_by, created_at, updated_at, archived_at, appointment_id, content_sha256, reopened_at
+values ($1, $2, $3, 'visit_term', $4, 'application/pdf', $5, 'available',
+        $6, $7, $8)
+returning id, clinic_id, patient_id, category, name, content_type, size_bytes, status, uploaded_by, created_at, updated_at, archived_at, appointment_id, content_sha256, reopened_at, without_audit
 `
 
 type CreateSignedPatientDocumentParams struct {
+	ID            uuid.UUID
 	ClinicID      uuid.UUID
 	PatientID     uuid.UUID
 	Name          string
@@ -144,6 +146,7 @@ type CreateSignedPatientDocumentParams struct {
 // gerado e gravado pela API, não enviado pelo cliente).
 func (q *Queries) CreateSignedPatientDocument(ctx context.Context, arg CreateSignedPatientDocumentParams) (PatientDocument, error) {
 	row := q.db.QueryRow(ctx, createSignedPatientDocument,
+		arg.ID,
 		arg.ClinicID,
 		arg.PatientID,
 		arg.Name,
@@ -169,6 +172,7 @@ func (q *Queries) CreateSignedPatientDocument(ctx context.Context, arg CreateSig
 		&i.AppointmentID,
 		&i.ContentSha256,
 		&i.ReopenedAt,
+		&i.WithoutAudit,
 	)
 	return i, err
 }
@@ -190,7 +194,7 @@ func (q *Queries) DeletePendingPatientDocument(ctx context.Context, arg DeletePe
 }
 
 const getPatientDocument = `-- name: GetPatientDocument :one
-select d.id, d.clinic_id, d.patient_id, d.category, d.name, d.content_type, d.size_bytes, d.status, d.uploaded_by, d.created_at, d.updated_at, d.archived_at, d.appointment_id, d.content_sha256, d.reopened_at, u.name as uploaded_by_name, ap.starts_at as appointment_starts_at
+select d.id, d.clinic_id, d.patient_id, d.category, d.name, d.content_type, d.size_bytes, d.status, d.uploaded_by, d.created_at, d.updated_at, d.archived_at, d.appointment_id, d.content_sha256, d.reopened_at, d.without_audit, u.name as uploaded_by_name, ap.starts_at as appointment_starts_at
 from patient_documents d
 join users u on u.id = d.uploaded_by and u.clinic_id = d.clinic_id
 left join appointments ap on ap.id = d.appointment_id and ap.clinic_id = d.clinic_id
@@ -227,6 +231,7 @@ func (q *Queries) GetPatientDocument(ctx context.Context, arg GetPatientDocument
 		&i.PatientDocument.AppointmentID,
 		&i.PatientDocument.ContentSha256,
 		&i.PatientDocument.ReopenedAt,
+		&i.PatientDocument.WithoutAudit,
 		&i.UploadedByName,
 		&i.AppointmentStartsAt,
 	)
@@ -272,7 +277,7 @@ func (q *Queries) ListDocumentAccessLogs(ctx context.Context, arg ListDocumentAc
 }
 
 const listPatientDocuments = `-- name: ListPatientDocuments :many
-select d.id, d.clinic_id, d.patient_id, d.category, d.name, d.content_type, d.size_bytes, d.status, d.uploaded_by, d.created_at, d.updated_at, d.archived_at, d.appointment_id, d.content_sha256, d.reopened_at, u.name as uploaded_by_name, ap.starts_at as appointment_starts_at
+select d.id, d.clinic_id, d.patient_id, d.category, d.name, d.content_type, d.size_bytes, d.status, d.uploaded_by, d.created_at, d.updated_at, d.archived_at, d.appointment_id, d.content_sha256, d.reopened_at, d.without_audit, u.name as uploaded_by_name, ap.starts_at as appointment_starts_at
 from patient_documents d
 join users u on u.id = d.uploaded_by and u.clinic_id = d.clinic_id
 left join appointments ap on ap.id = d.appointment_id and ap.clinic_id = d.clinic_id
@@ -329,6 +334,7 @@ func (q *Queries) ListPatientDocuments(ctx context.Context, arg ListPatientDocum
 			&i.PatientDocument.AppointmentID,
 			&i.PatientDocument.ContentSha256,
 			&i.PatientDocument.ReopenedAt,
+			&i.PatientDocument.WithoutAudit,
 			&i.UploadedByName,
 			&i.AppointmentStartsAt,
 		); err != nil {
@@ -361,7 +367,7 @@ func (q *Queries) MarkAppointmentDocumentsReopened(ctx context.Context, arg Mark
 const markPatientDocumentAvailable = `-- name: MarkPatientDocumentAvailable :one
 update patient_documents set status = 'available', updated_at = now()
 where clinic_id = $1 and id = $2 and status = 'pending' and archived_at is null
-returning id, clinic_id, patient_id, category, name, content_type, size_bytes, status, uploaded_by, created_at, updated_at, archived_at, appointment_id, content_sha256, reopened_at
+returning id, clinic_id, patient_id, category, name, content_type, size_bytes, status, uploaded_by, created_at, updated_at, archived_at, appointment_id, content_sha256, reopened_at, without_audit
 `
 
 type MarkPatientDocumentAvailableParams struct {
@@ -388,6 +394,7 @@ func (q *Queries) MarkPatientDocumentAvailable(ctx context.Context, arg MarkPati
 		&i.AppointmentID,
 		&i.ContentSha256,
 		&i.ReopenedAt,
+		&i.WithoutAudit,
 	)
 	return i, err
 }

@@ -283,6 +283,8 @@ export interface Appointment {
 export interface VisitSignature {
   guidance: string
   image: string
+  /** "Li e concordo" marcado na tela; a API recusa a assinatura sem ele. */
+  consent: true
 }
 
 /** Corpo de PUT /appointments/{id} (mover ou redimensionar). */

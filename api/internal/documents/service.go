@@ -178,10 +178,12 @@ func (s *Service) getAvailable(ctx context.Context, clinicID uuid.UUID, role aut
 
 // SignedTerm é o termo de atendimento já gerado, a gravar como documento.
 type SignedTerm struct {
-	PatientID, AppointmentID, CollectedBy uuid.UUID
-	ContentSHA256                         string
-	SignedAt                              time.Time
-	PDF                                   []byte
+	// ID é o do documento, escolhido antes por quem gera o PDF (o rodapé do
+	// PDF traz o ID do documento).
+	ID, PatientID, AppointmentID, CollectedBy uuid.UUID
+	ContentSHA256                             string
+	SignedAt                                  time.Time
+	PDF                                       []byte
 }
 
 // CreateSigned grava, na transação de q, o termo assinado da consulta como
@@ -190,7 +192,7 @@ type SignedTerm struct {
 // se a transação falha depois, sobra só um objeto sem registro.
 func (s *Service) CreateSigned(ctx context.Context, q *db.Queries, clinicID uuid.UUID, t SignedTerm) (Document, error) {
 	d, err := NewRepository(q).CreateSigned(ctx, clinicID, newSigned{
-		PatientID: t.PatientID, AppointmentID: t.AppointmentID, UploadedBy: t.CollectedBy,
+		ID: t.ID, PatientID: t.PatientID, AppointmentID: t.AppointmentID, UploadedBy: t.CollectedBy,
 		Name: signedTermName(t.SignedAt), ContentSHA256: t.ContentSHA256, SizeBytes: int64(len(t.PDF)),
 	})
 	if err != nil {
