@@ -729,8 +729,13 @@ func (f *fixture) get(id uuid.UUID) appointments.Appointment {
 
 func (f *fixture) orch(p ai.Provider, opts ...Option) *Orchestrator {
 	f.t.Helper()
+	return f.orchFrom(fixed(p), opts...)
+}
+
+func (f *fixture) orchFrom(src ProviderSource, opts ...Option) *Orchestrator {
+	f.t.Helper()
 	opts = append([]Option{WithLogger(slog.New(slog.NewTextHandler(io.Discard, nil)))}, opts...)
-	o, err := New(p, f.svc, NewRepository(f.pool), opts...)
+	o, err := New(src, f.svc, NewRepository(f.pool), opts...)
 	require.NoError(f.t, err)
 	return o
 }

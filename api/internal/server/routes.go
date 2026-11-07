@@ -11,6 +11,7 @@ import (
 	"github.com/go-chi/chi/v5/middleware"
 
 	"github.com/jardelkuhnen/odontoluna/api/internal/appointments"
+	"github.com/jardelkuhnen/odontoluna/api/internal/assistantsettings"
 	"github.com/jardelkuhnen/odontoluna/api/internal/authhttp"
 	"github.com/jardelkuhnen/odontoluna/api/internal/clinichours"
 	"github.com/jardelkuhnen/odontoluna/api/internal/clinics"
@@ -51,6 +52,7 @@ type deps struct {
 	clinics      *clinics.Handler
 	hours        *clinichours.Handler
 	selfSchedule *selfschedule.Handler
+	assistant    *assistantsettings.Handler
 	users        *users.Handler
 	patients     *patients.Handler
 	rooms        *rooms.Handler
@@ -100,6 +102,7 @@ func routes(cfg config.Config, logger *slog.Logger, d deps) http.Handler {
 			// Rota estática: o chi a prefere ao "/clinic/*" do Mount acima.
 			r.Mount("/clinic/hours", clinichours.Routes(d.hours))
 			r.Mount("/clinic/self-service", selfschedule.Routes(d.selfSchedule))
+			r.Mount("/clinic/assistant", assistantsettings.Routes(d.assistant))
 			r.Mount("/users", users.Routes(d.users))
 			r.Get("/professionals", d.users.Professionals)
 			r.Mount("/patients", patients.Routes(d.patients))

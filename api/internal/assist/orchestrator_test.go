@@ -25,16 +25,16 @@ func TestNewRequiresBothSides(t *testing.T) {
 	svc := selfschedule.NewService(nil, nil, nil, nil, nil, nil, nil)
 	_, err := New(nil, svc, NewRepository(nil))
 	assert.Error(t, err)
-	_, err = New(scripted{}, nil, NewRepository(nil))
+	_, err = New(fixed(scripted{}), nil, NewRepository(nil))
 	assert.Error(t, err)
 
-	_, err = New(scripted{fn: func(ai.Request) (*ai.Response, error) {
+	_, err = New(fixed(scripted{fn: func(ai.Request) (*ai.Response, error) {
 		return &ai.Response{Text: "x", StopReason: ai.StopEndTurn}, nil
-	}}, svc, nil)
+	}}), svc, nil)
 	assert.Error(t, err)
-	o, err := New(scripted{fn: func(ai.Request) (*ai.Response, error) {
+	o, err := New(fixed(scripted{fn: func(ai.Request) (*ai.Response, error) {
 		return &ai.Response{Text: "x", StopReason: ai.StopEndTurn}, nil
-	}}, svc, NewRepository(nil), WithClock(nil), WithLogger(nil))
+	}}), svc, NewRepository(nil), WithClock(nil), WithLogger(nil))
 	require.NoError(t, err)
 	assert.False(t, o.now().IsZero())
 	o.logger.Info("sem conversa")
@@ -554,7 +554,13 @@ func (p ctxProvider) Generate(ctx context.Context, req ai.Request) (*ai.Response
 func newOrch(t *testing.T, p ai.Provider, opts ...Option) *Orchestrator {
 	t.Helper()
 	opts = append([]Option{WithLogger(slog.New(slog.NewTextHandler(io.Discard, nil)))}, opts...)
-	o, err := New(p, selfschedule.NewService(nil, nil, nil, nil, nil, nil, nil), NewRepository(nil), opts...)
+	o, err := New(fixed(p), selfschedule.NewService(nil, nil, nil, nil, nil, nil, nil), NewRepository(nil), opts...)
 	require.NoError(t, err)
 	return o
+}
+
+// fixed usa o mesmo provedor para toda clínica: os testes de lógica não
+// dependem da escolha por clínica.
+func fixed(p ai.Provider) ProviderSource {
+	return func(context.Context, uuid.UUID) (ai.Provider, error) { return p, nil }
 }

@@ -40,6 +40,12 @@ const sections = [
     title: 'Horário de funcionamento',
     subtitle: 'Dias e faixas de horário em que a clínica atende.',
     to: '/settings/hours'
+  },
+  {
+    icon: 'i-lucide-message-circle',
+    title: 'Atendimento automático',
+    subtitle: 'Prazo para cancelar ou remarcar e provedor de IA desta clínica.',
+    to: '/settings/attendance'
   }
 ]
 </script>
@@ -48,7 +54,7 @@ const sections = [
   <div>
     <PageHeader
       title="Configurações"
-      subtitle="Ajustes da clínica, da equipe, das salas e do horário."
+      subtitle="Ajustes da clínica, da equipe, das salas, do horário e do atendimento automático."
     />
     <div class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
       <SettingsSection

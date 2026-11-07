@@ -131,3 +131,27 @@ func TestListenAddr(t *testing.T) {
 		})
 	}
 }
+
+func TestLoadAIKeysAreOptional(t *testing.T) {
+	setRequired(t)
+	t.Setenv("AI_CLAUDE_API_KEY", "")
+	t.Setenv("AI_GEMINI_API_KEY", "")
+
+	cfg, err := Load()
+
+	require.NoError(t, err)
+	assert.Empty(t, cfg.AIClaudeAPIKey)
+	assert.Empty(t, cfg.AIGeminiAPIKey)
+}
+
+func TestLoadAIKeysFromEnv(t *testing.T) {
+	setRequired(t)
+	t.Setenv("AI_CLAUDE_API_KEY", "claude-key")
+	t.Setenv("AI_GEMINI_API_KEY", "gemini-key")
+
+	cfg, err := Load()
+
+	require.NoError(t, err)
+	assert.Equal(t, "claude-key", cfg.AIClaudeAPIKey)
+	assert.Equal(t, "gemini-key", cfg.AIGeminiAPIKey)
+}

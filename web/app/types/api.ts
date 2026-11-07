@@ -145,6 +145,32 @@ export interface ClinicProfile {
 /** Corpo de PUT /clinic: substitui todos os campos editáveis. */
 export type ClinicInput = Omit<ClinicProfile, 'id' | 'created_at' | 'updated_at'>
 
+/** `data` de GET/PUT /clinic/self-service. Minutos de antecedência (0 a 10080). */
+export interface SelfServiceSettings {
+  change_notice_minutes: number
+}
+
+/**
+ * O que o servidor faz com a escolha: `simulator` (sem chave, sem rede),
+ * `missing_credentials` (provedor sem chave no servidor: a conversa iria à
+ * recepção) ou `credentials_present` (chave no servidor; nada é chamado
+ * enquanto o canal não for ativado).
+ */
+export type AssistantIntegrationState = 'simulator' | 'missing_credentials' | 'credentials_present'
+
+export interface AssistantIntegration {
+  state: AssistantIntegrationState
+  /** Falso enquanto não existir transporte de WhatsApp. */
+  channel_active: boolean
+}
+
+/** `data` de GET/PUT /clinic/assistant. Sem chave de API. */
+export interface AssistantSettings {
+  provider: 'simulator' | 'claude' | 'gemini'
+  model: string
+  integration: AssistantIntegration
+}
+
 // users
 
 /** `data` de GET/POST/PUT /users (equipe, só admin). */

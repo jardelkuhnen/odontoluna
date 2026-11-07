@@ -1,12 +1,20 @@
 // Package assist orquestra a conversa entre o provedor de IA (internal/ai) e
 // as ações de agenda (internal/selfschedule).
 //
-// Esta entrega é só o simulador offline, com dados fictícios. Não há
-// transporte de WhatsApp, webhook, credencial, chamada de rede a um modelo
-// nem ativação do canal. O futuro transporte — quando o canal oficial for
-// validado — deve chamar Handle com o destino já autenticado e enviar ao
+// Não há transporte de WhatsApp, webhook nem ativação do canal, e nenhum
+// teste chama um modelo pago. O futuro transporte — quando o canal oficial
+// for validado — deve chamar Handle com o destino já autenticado e enviar ao
 // paciente apenas Reply.Text. Ele não interpreta o texto do modelo como
-// confirmação e não escolhe clínica nem paciente.
+// confirmação e não escolhe clínica nem paciente. Esta entrega não
+// instancia o orquestrador em internal/server: falta o transporte que o
+// chame.
+//
+// Provedor. O provedor e o modelo vêm da escolha gravada da clínica
+// (assistantsettings), resolvida no servidor com o clinic_id do destino
+// validado a cada mensagem que chega ao modelo (ClinicProviders). Simulação
+// usa o simulador. Claude e Gemini só abrem com chave no ambiente do
+// servidor; sem chave a conversa é encaminhada à recepção, sem rede e sem
+// cair no simulador (docs/adr/0009).
 //
 // Identidade. Clínica e paciente vêm de selfschedule.Resolve (destino do
 // canal e telefone de quem escreveu). O modelo não recebe esses IDs e não
