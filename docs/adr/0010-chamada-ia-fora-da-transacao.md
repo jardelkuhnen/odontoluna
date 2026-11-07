@@ -1,6 +1,6 @@
 # ADR 0010 — Chamada à IA fora da transação: reserva curta com token e prazo
 
-**Status:** proposta (07/11/2026), aguardando aprovação · **Contexto:** [JBK-108](https://linear.app/jbksystems/issue/JBK-108), em cima da sessão persistente ([ADR 0008](0008-sessao-de-conversa.md)), da agenda ([ADR 0006](0006-autoatendimento-agenda.md)) e do provedor por clínica ([ADR 0009](0009-provedor-por-clinica.md))
+**Status:** aceita (07/11/2026), implementada na JBK-108 · **Contexto:** [JBK-108](https://linear.app/jbksystems/issue/JBK-108), em cima da sessão persistente ([ADR 0008](0008-sessao-de-conversa.md)), da agenda ([ADR 0006](0006-autoatendimento-agenda.md)) e do provedor por clínica ([ADR 0009](0009-provedor-por-clinica.md))
 
 ## Problema
 
@@ -41,8 +41,9 @@ sessão**: um token aleatório e um prazo, gravados em instruções curtas e
    sem trava. A sessão é uma cópia em memória; o dono da reserva é o único
    autorizado a gravá-la.
 3. **Revalidar nos pontos de decisão.**
-   - *Antes de executar qualquer ação:* depois de cada `Generate`, e antes de
-     `Confirm`, o dono faz **Renew** (`UPDATE … WHERE token = <meu>`; zero
+   - *Antes de executar qualquer ação:* depois de cada resposta do modelo que
+     traz chamadas de função (antes de executá-las), e antes de `Confirm`, o
+     dono faz **Renew** (`UPDATE … WHERE token = <meu>`; zero
      linhas = reserva perdida) e, depois de `Generate`, chama `Resolve` de novo
      exigindo o mesmo `clinic_id` e o mesmo `patient_id`. Reserva perdida ou
      identidade diferente: nenhuma chamada do modelo é executada, nada é
@@ -128,6 +129,7 @@ sequenceDiagram
   else conversa com o modelo
     O->>P: Generate (bloqueio aqui NÃO prende banco)
     P-->>O: texto ou chamadas de função
+    Note over O,DB: só se vieram chamadas: revalida antes de executá-las
     O->>DB: Renew (token é meu?)
     O->>S: Resolve de novo (mesma clínica e paciente?)
     O->>S: Propose* / consultas (revalidam agenda)
@@ -303,17 +305,18 @@ Testes determinísticos, offline, com `ai.Simulator`/provedor falso que bloqueia
 em canal e relógio injetado. Os de integração usam Postgres real
 (`testutil.NewDB`, um banco por teste).
 
-| Critério da JBK-108 | Prova |
+| Critério da JBK-108 | Prova (`api/internal/assist`) |
 |---------------------|-------|
-| 1. Sem transação nem trava durante a espera | `Generate` bloqueado num pool com `MaxConns = 1`: a mensagem de **outra** conversa (e outra operação no pool) completa, o que só é possível se a conexão voltou e foi reutilizada. Mesmo instante: `pg_stat_activity` do banco do teste sem backend `idle in transaction` ou com `xact_start`, e `select … for update nowait` e um `UPDATE` na linha da sessão bloqueada passam |
-| 2. Revalidação e resultado obsoleto | Relógio avançado vence a reserva, outra mensagem assume, o `Generate` antigo é liberado: `Renew` falha, nenhuma ação, sessão do novo dono intacta, `ErrSessionConflict`. Mesmo teste com `Confirm`. Troca de paciente/telefone durante o `Generate` (re-`Resolve`) vira encaminhamento sem ação. Agenda: horário tomado no meio vira "não está mais livre" |
-| 3. Isolamento, concorrência, repetição, uso único | `testutil.TwoClinics`: mesma conversa em duas clínicas não se bloqueia nem vê a reserva da outra; rajada concorrente na mesma conversa serializa; reentrega idêntica em voo recebe a resposta gravada com 1 chamada ao modelo; `Confirm` concorrente e repetido executa uma vez |
-| 4. Timeout, falha, cancelamento, reinício | `Generate` que excede `MaxDuration`, que falha e que é cancelado: reserva liberada e resposta gravada. "Worker" que reserva e some: depois do TTL a próxima mensagem funciona; antes, `ErrSessionBusy`. Crash entre `Claim` e Commit: aceite seguinte dá "já foi usada", agenda com uma consulta só |
-| 5. Pool e conversas independentes | Os testes acima; outra conversa conclui com `Generate` da primeira ainda preso |
+| 1. Sem transação nem trava durante a espera | `TestGenerateBlockedHoldsNoTransactionLockOrConnection`: `Generate` bloqueado num pool com `MaxConns = 1`. `pool.Stat().AcquiredConns() == 0`; `pg_stat_activity` (outra conexão) sem backend com `xact_start` nem `idle in transaction`; `select … for update nowait` na linha da sessão passa; duas outras conversas (mesma clínica e outra clínica) concluem pela mesma e única conexão (`NewConnsCount() == 1`) |
+| 2. Revalidação e resultado obsoleto | `TestStaleWorkerNeitherActsNorOverwritesNewerState` (relógio vence a reserva, outra mensagem assume, o `Generate` antigo volta: `ErrSessionConflict`, zero ação, estado novo intacto); `TestIdentityChangedDuringGenerateDoesNotAct`; `TestRepositoryFencesReplacedOwner`; unidade: `TestConfirmDoesNotActWithoutReservation`, `TestConverseStopsBeforeActingWhenReservationLost`, `TestConverseIdentityChangedHandsOff`. Agenda: as suítes de `selfschedule` e `TestConfirmationSpoofExpiryReplayAndNotice` seguem verdes |
+| 3. Isolamento, concorrência, repetição, uso único | `TestReservationIsolationBetweenClinics` e `TestReservationTokenIsScopedToClinic` (`testutil.TwoClinics`); `TestSameConversationSerializesAndInFlightRedeliveryReplays` (4 entregas idênticas em voo: 2 chamadas ao modelo, 1 proposta, mesma resposta); `TestDifferentMessagesOfSameConversationAreOrderedByReservation`; `TestConcurrentConfirmIsSingleUse` (existente) |
+| 4. Timeout, falha, cancelamento, reinício | `TestTimeoutFailureCancelAndPanicReleaseReservation` (quatro casos); `TestCrashedWorkerReservationExpires`; `TestBusyConversationTimesOutWithoutEffect`; `TestWorkerDeathAfterConfirmationNeverReappliesOperation`; `TestExpiredButUnreplacedOwnerCanStillCommit`; `TestDeleteExpiredSkipsActiveReservation` |
+| 5. Offline e conversas independentes | Todos usam `ai.Simulator`/dublês e relógio injetado, sem rede; as conversas independentes concluem com o `Generate` da primeira preso (critério 1) |
 | 6. Contratos preservados | Suítes existentes de `assist` e `selfschedule` sem alteração de asserção; `Limits`, `Reply`/`Outcome` e `Confirm` intactos |
 
-Testes de unidade (funções puras, sem banco): `leaseTTL`, espera crescente da
-reserva, comparação de identidade. Mutação ≥ 80% no diff.
+Testes de unidade (funções puras, sem banco): `leaseTTL`, `reserveBackoff`,
+`sameIdentity` e o comportamento de `confirm`/`converse` com as revalidações.
+Mutação ≥ 80% no diff.
 
 ## Fora desta decisão
 
