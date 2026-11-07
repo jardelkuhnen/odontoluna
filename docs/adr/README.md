@@ -13,7 +13,11 @@ Registro em `docs/adr/`. O número é sequencial.
 | [0007](0007-sdks-claude-gemini.md) | SDKs oficiais do Claude e do Gemini |
 | [0008](0008-sessao-de-conversa.md) | Ciclo de vida da sessão de conversa |
 | [0009](0009-provedor-por-clinica.md) | Provedor e modelo de IA por clínica no orquestrador |
+| [0010](0010-chamada-ia-fora-da-transacao.md) | Chamada à IA fora da transação: reserva curta com token e prazo |
 
 O [0007](0007-sdks-claude-gemini.md) registra as dependências de IA já
 na `main`. A orquestração da conversa foi a JBK-104. O ciclo de vida
 persistente da sessão está no [0008](0008-sessao-de-conversa.md).
+
+O [0010](0010-chamada-ia-fora-da-transacao.md) substitui a trava de linha
+durante a mensagem (ADR 0008, "Concorrência") por uma reserva curta.
