@@ -203,6 +203,16 @@ describe('integrationStatus', () => {
     expect(active.description).not.toContain('não está ativo')
   })
 
+  it('cada estado tem cor e ícone próprios', () => {
+    const look = (state: AssistantSettings['integration']['state']) => {
+      const { color, icon } = integrationStatus(settings('claude', 'm', state))
+      return { color, icon }
+    }
+    expect(look('simulator')).toEqual({ color: 'info', icon: 'i-lucide-flask-conical' })
+    expect(look('credentials_present')).toEqual({ color: 'warning', icon: 'i-lucide-plug-zap' })
+    expect(look('missing_credentials')).toEqual({ color: 'warning', icon: 'i-lucide-key-round' })
+  })
+
   it('nunca menciona a chave em si', () => {
     for (const state of ['simulator', 'missing_credentials', 'credentials_present'] as const) {
       const status = integrationStatus(settings('claude', 'claude-sonnet-4-5', state))
