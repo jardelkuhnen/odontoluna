@@ -1,0 +1,17 @@
+# Decisões de arquitetura
+
+Registro em `docs/adr/`. O número é sequencial.
+
+| ADR | Assunto |
+|-----|---------|
+| [0001](0001-guardrails-agentes.md) | Guardrails para agentes |
+| [0002](0002-testes-de-mutacao.md) | Testes de unidade e de mutação |
+| [0003](0003-nuxt-4.md) | Nuxt 4 e Nuxt UI 4 |
+| [0004](0004-ambiente-de-teste.md) | Ambiente de teste na web |
+| [0005](0005-plano-orcamento.md) | Plano de tratamento e orçamento na mesma transação |
+| [0006](0006-autoatendimento-agenda.md) | Base do autoatendimento de agenda |
+| [0007](0007-sdks-claude-gemini.md) | SDKs oficiais do Claude e do Gemini |
+
+O [0007](0007-sdks-claude-gemini.md) registra as dependências de IA já
+na `main`. A orquestração da conversa fica na JBK-104 e não é decidida
+aí.
