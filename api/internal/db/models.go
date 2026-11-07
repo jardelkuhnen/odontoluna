@@ -64,6 +64,37 @@ type AppointmentProcedure struct {
 	QuoteItemID   *uuid.UUID
 }
 
+type AssistSession struct {
+	ID                    uuid.UUID
+	ClinicID              uuid.UUID
+	Channel               string
+	Destination           string
+	Phone                 string
+	AwaitingName          bool
+	NameHint              string
+	PendingConfirmationID *uuid.UUID
+	PendingExpiresAt      *time.Time
+	PendingOperation      *string
+	PendingStartsAt       *time.Time
+	PendingAppointmentID  *uuid.UUID
+	PendingSummary        string
+	LastMessageSha256     string
+	LastReply             string
+	LastOutcome           string
+	CreatedAt             time.Time
+	UpdatedAt             time.Time
+	ExpiresAt             time.Time
+	Version               int64
+}
+
+type AssistSessionCall struct {
+	SessionID uuid.UUID
+	ClinicID  uuid.UUID
+	CallID    string
+	IsError   bool
+	Position  int32
+}
+
 type ChannelDestination struct {
 	ID          uuid.UUID
 	ClinicID    uuid.UUID

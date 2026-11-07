@@ -53,7 +53,7 @@ type Orchestrator struct {
 	limits   Limits
 	clock    func() time.Time
 	logger   *slog.Logger
-	sessions store
+	repo     *Repository
 }
 
 // Option configura o orquestrador.
@@ -75,14 +75,16 @@ func WithLogger(l *slog.Logger) Option {
 	return func(o *Orchestrator) { o.logger = l }
 }
 
-// New recusa provedor ou agenda ausente: sem os dois não há o que orquestrar.
-func New(provider ai.Provider, schedule *selfschedule.Service, opts ...Option) (*Orchestrator, error) {
-	if provider == nil || schedule == nil {
-		return nil, errors.New("assist: provider and schedule are required")
+// New recusa provedor, agenda ou repositório ausente: sem os três não há
+// como orquestrar nem como guardar a sessão.
+func New(provider ai.Provider, schedule *selfschedule.Service, repo *Repository, opts ...Option) (*Orchestrator, error) {
+	if provider == nil || schedule == nil || repo == nil {
+		return nil, errors.New("assist: provider, schedule and repository are required")
 	}
 	o := &Orchestrator{
 		provider: provider,
 		schedule: schedule,
+		repo:     repo,
 		limits:   Limits{}.withDefaults(),
 		clock:    time.Now,
 		logger:   slog.Default(),
@@ -121,14 +123,44 @@ func (o *Orchestrator) Handle(ctx context.Context, turn Turn) (Reply, error) {
 		return Reply{Text: msgTooLong, Outcome: OutcomeReply}, nil
 	}
 
-	key := sessionKey(turn.Channel, turn.Destination, turn.SenderPhone)
-	sess := o.sessions.get(key)
-	sess.mu.Lock()
-	defer sess.mu.Unlock()
-
 	ctx, cancel := context.WithTimeout(ctx, o.limits.MaxDuration)
 	defer cancel()
 
+	clinicID, err := o.schedule.DestinationClinic(ctx, turn.Channel, turn.Destination)
+	if err != nil {
+		return Reply{}, err
+	}
+	var reply Reply
+	err = o.repo.WithLocked(ctx, SessionKey{
+		ClinicID: clinicID, Channel: turn.Channel, Destination: turn.Destination,
+		Phone: storedPhone(turn.SenderPhone),
+	}, o.now(), func(sess *session) error {
+		var callErr error
+		reply, callErr = o.handleLocked(ctx, sess, turn)
+		if callErr != nil {
+			return callErr
+		}
+		sess.lastFingerprint = messageFingerprint(turn.Text)
+		sess.lastReply = reply.Text
+		sess.lastOutcome = reply.Outcome
+		return nil
+	})
+	return reply, err
+}
+
+// DeleteExpired apaga sessões vencidas. Não lê conversa. O relógio é o
+// do orquestrador.
+func (o *Orchestrator) DeleteExpired(ctx context.Context) error {
+	if o.repo == nil {
+		return errors.New("assist: repository is required")
+	}
+	return o.repo.DeleteExpired(ctx, o.now())
+}
+
+func (o *Orchestrator) handleLocked(ctx context.Context, sess *session, turn Turn) (Reply, error) {
+	if reply, ok := shouldReplay(sess.awaitingName, sess.lastFingerprint, sess.lastReply, sess.lastOutcome, turn.Text); ok {
+		return reply, nil
+	}
 	hint := sess.nameHint
 	if sess.awaitingName {
 		hint = turn.Text
@@ -136,7 +168,7 @@ func (o *Orchestrator) Handle(ctx context.Context, turn Turn) (Reply, error) {
 	res, err := o.schedule.Resolve(ctx, turn.Channel, turn.Destination, turn.SenderPhone, hint)
 	if err != nil {
 		if errors.Is(err, selfschedule.ErrUnknownDestination) {
-			o.sessions.delete(key)
+			sess.resetIdentity()
 		}
 		return Reply{}, err
 	}
@@ -153,7 +185,7 @@ func (o *Orchestrator) Handle(ctx context.Context, turn Turn) (Reply, error) {
 	case selfschedule.Identified:
 		if sess.awaitingName {
 			sess.awaitingName = false
-			sess.nameHint = turn.Text
+			sess.nameHint = capRunes(turn.Text, maxNameHintRunes)
 			return Reply{Text: msgIdentified, Outcome: OutcomeReply}, nil
 		}
 	default:
@@ -293,10 +325,19 @@ func (o *Orchestrator) executeCalls(
 			}
 			continue
 		}
-		if stop || *actions >= o.limits.MaxActions {
+		if !callIDAllowed(call.ID) {
+			results = append(results, toolErr(call.ID, "invalid_arguments", "Argumentos inválidos"))
+			*failures++
+			stop = true
+			continue
+		}
+		if stop || *actions >= o.limits.MaxActions || !canRememberCall(len(sess.results)) {
 			res := toolErr(call.ID, "limit", "Limite de ações da conversa")
-			remember(sess, call.ID, res)
+			if canRememberCall(len(sess.results)) {
+				remember(sess, call.ID, res)
+			}
 			results = append(results, res)
+			*failures++
 			stop = true
 			continue
 		}

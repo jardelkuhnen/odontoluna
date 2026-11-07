@@ -11,7 +11,8 @@ Registro em `docs/adr/`. O número é sequencial.
 | [0005](0005-plano-orcamento.md) | Plano de tratamento e orçamento na mesma transação |
 | [0006](0006-autoatendimento-agenda.md) | Base do autoatendimento de agenda |
 | [0007](0007-sdks-claude-gemini.md) | SDKs oficiais do Claude e do Gemini |
+| [0008](0008-sessao-de-conversa.md) | Ciclo de vida da sessão de conversa |
 
 O [0007](0007-sdks-claude-gemini.md) registra as dependências de IA já
-na `main`. A orquestração da conversa fica na JBK-104 e não é decidida
-aí.
+na `main`. A orquestração da conversa foi a JBK-104. O ciclo de vida
+persistente da sessão está no [0008](0008-sessao-de-conversa.md).

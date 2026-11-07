@@ -4,8 +4,10 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"fmt"
 	"io"
 	"log/slog"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -21,14 +23,18 @@ import (
 func TestNewRequiresBothSides(t *testing.T) {
 	t.Parallel()
 	svc := selfschedule.NewService(nil, nil, nil, nil, nil, nil, nil)
-	_, err := New(nil, svc)
+	_, err := New(nil, svc, NewRepository(nil))
 	assert.Error(t, err)
-	_, err = New(scripted{}, nil)
+	_, err = New(scripted{}, nil, NewRepository(nil))
 	assert.Error(t, err)
 
+	_, err = New(scripted{fn: func(ai.Request) (*ai.Response, error) {
+		return &ai.Response{Text: "x", StopReason: ai.StopEndTurn}, nil
+	}}, svc, nil)
+	assert.Error(t, err)
 	o, err := New(scripted{fn: func(ai.Request) (*ai.Response, error) {
 		return &ai.Response{Text: "x", StopReason: ai.StopEndTurn}, nil
-	}}, svc, WithClock(nil), WithLogger(nil))
+	}}, svc, NewRepository(nil), WithClock(nil), WithLogger(nil))
 	require.NoError(t, err)
 	assert.False(t, o.now().IsZero())
 	o.logger.Info("sem conversa")
@@ -471,6 +477,44 @@ func TestFinishKeepsUnrelatedProposal(t *testing.T) {
 	assert.Equal(t, "Próxima consulta com Dra. Ficção.", read.Text)
 }
 
+func TestRememberedCallBudgetDoesNotExecute(t *testing.T) {
+	t.Parallel()
+	o := newOrch(t, scripted{fn: func(ai.Request) (*ai.Response, error) {
+		return &ai.Response{StopReason: ai.StopToolUse, ToolCalls: []ai.ToolCall{
+			{ID: "new-call", Name: "confirm", Arguments: []byte(`{}`)},
+		}}, nil
+	}}, WithLimits(Limits{MaxActions: 40, MaxFailures: 40, MaxIterations: 1}))
+	sess := &session{results: map[string]ai.ToolResult{}}
+	for i := range maxRememberedCalls {
+		sess.results[fmt.Sprintf("old-%02d", i)] = toolOK(fmt.Sprintf("old-%02d", i), `{"status":"already_handled"}`)
+	}
+	reply := o.converse(context.Background(), sess, selfschedule.Identity{}, "oi")
+	assert.Equal(t, msgUnsafe, reply.Text)
+	assert.Len(t, sess.results, maxRememberedCalls)
+	_, ran := sess.results["new-call"]
+	assert.False(t, ran)
+	last := sess.messages[len(sess.messages)-1]
+	require.NotEmpty(t, last.ToolResults)
+	assert.Contains(t, last.ToolResults[0].Content, "Limite de ações")
+	assert.NotContains(t, last.ToolResults[0].Content, "not_allowed")
+
+	longID := strings.Repeat("z", maxCallIDBytes+1)
+	o = newOrch(t, scripted{fn: func(ai.Request) (*ai.Response, error) {
+		return &ai.Response{StopReason: ai.StopToolUse, ToolCalls: []ai.ToolCall{
+			{ID: longID, Name: "confirm", Arguments: []byte(`{}`)},
+		}}, nil
+	}}, WithLimits(Limits{MaxActions: 5, MaxFailures: 5, MaxIterations: 1}))
+	fresh := &session{}
+	o.converse(context.Background(), fresh, selfschedule.Identity{}, "oi")
+	_, kept := fresh.results[longID]
+	assert.False(t, kept)
+	require.NotEmpty(t, fresh.messages)
+	toolMsg := fresh.messages[len(fresh.messages)-1]
+	require.NotEmpty(t, toolMsg.ToolResults)
+	assert.Contains(t, toolMsg.ToolResults[0].Content, "invalid_arguments")
+	assert.NotContains(t, toolMsg.ToolResults[0].Content, "not_allowed")
+}
+
 func TestToolResultCorrelatesCallID(t *testing.T) {
 	t.Parallel()
 	var got []ai.ToolResult
@@ -510,7 +554,7 @@ func (p ctxProvider) Generate(ctx context.Context, req ai.Request) (*ai.Response
 func newOrch(t *testing.T, p ai.Provider, opts ...Option) *Orchestrator {
 	t.Helper()
 	opts = append([]Option{WithLogger(slog.New(slog.NewTextHandler(io.Discard, nil)))}, opts...)
-	o, err := New(p, selfschedule.NewService(nil, nil, nil, nil, nil, nil, nil), opts...)
+	o, err := New(p, selfschedule.NewService(nil, nil, nil, nil, nil, nil, nil), NewRepository(nil), opts...)
 	require.NoError(t, err)
 	return o
 }

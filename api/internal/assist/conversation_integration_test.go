@@ -241,10 +241,29 @@ func TestSharedPhoneDisambiguationAndHandoff(t *testing.T) {
 	assert.NotContains(t, next.Text, "MOTIVO_DO_JOAO_JBK104")
 	f.noSecrets(next.Text, sim)
 
+	keptSim := f.script(func(_ ai.Request, last ai.Message) *ai.Response {
+		if last.Role == ai.RoleTool {
+			return endTurn()
+		}
+		return toolCall("next-restart", toolNextAppointment, `{}`)
+	})
+	again := f.say(f.orch(keptSim), f.a.destination, shared, "consulta outra vez")
+	assert.Contains(t, again.Text, mariaAt.In(br.SaoPaulo).Format("15:04"))
+	assert.NotContains(t, again.Text, joaoAt.In(br.SaoPaulo).Format("15:04"))
+	assert.NotContains(t, again.Text, "NOTA_DA_ANA_JBK104")
+
+	// Outro texto não troca a ficha já escolhida.
+	stuck := f.say(f.orch(f.silent()), f.a.destination, shared, "Ana Fora")
+	assert.NotContains(t, stuck.Text, "NOTA_DA_ANA_JBK104")
+	assert.NotEqual(t, msgHandoff, stuck.Text)
+
+	// Sessão vencida esquece o nome. A próxima mensagem pede de novo e o
+	// nome que não fecha encaminha.
+	tag, err := f.pool.Exec(f.ctx, `update assist_sessions set expires_at = now() - interval '1 second' where phone = $1`, storedPhone(shared))
+	require.NoError(t, err)
+	require.Equal(t, int64(1), tag.RowsAffected())
 	mismatch := f.orch(f.script(func(ai.Request, ai.Message) *ai.Response { return endTurn() }))
 	bad := f.say(mismatch, f.a.destination, shared, "Ana Fora")
-	// Sessão nova: o orquestrador anterior já guardou o nome da Maria.
-	// Este número, num orquestrador novo, volta a pedir o nome e depois erra.
 	assert.Equal(t, msgNeedName, bad.Text)
 	bad = f.say(mismatch, f.a.destination, shared, "Ana Fora")
 	assert.Equal(t, msgHandoff, bad.Text)
@@ -260,7 +279,7 @@ func TestSharedPhoneDisambiguationAndHandoff(t *testing.T) {
 	assert.Equal(t, selfschedule.ReasonUnknownPhone, unknown.Reason)
 	assert.Equal(t, selfschedule.ReasonInvalidPhone, invalid.Reason)
 
-	_, err := f.orch(f.silent()).Handle(f.ctx, Turn{Channel: channelName, Destination: "destino-inexistente", SenderPhone: f.phone(), Text: "oi"})
+	_, err = f.orch(f.silent()).Handle(f.ctx, Turn{Channel: channelName, Destination: "destino-inexistente", SenderPhone: f.phone(), Text: "oi"})
 	assert.ErrorIs(t, err, selfschedule.ErrUnknownDestination)
 }
 
@@ -409,7 +428,7 @@ func TestConfirmationSpoofExpiryReplayAndNotice(t *testing.T) {
 		prov := scripted{fn: sequenced(toolCall("p1", toolProposeSchedule, fmt.Sprintf(`{"starts_at":%q}`, slot)), endTurn())}
 		o := f.orch(prov, WithClock(func() time.Time { return time.Now().Add(shift) }))
 		require.Contains(t, f.say(o, f.a.destination, who.phone, "agenda").Text, "uso único")
-		shift = time.Hour
+		shift = 15 * time.Minute
 		got := f.say(o, f.a.destination, who.phone, "sim")
 		assert.Equal(t, msgExpired, got.Text)
 		assert.Equal(t, 0, f.activeAppointments(who.id))
@@ -711,7 +730,7 @@ func (f *fixture) get(id uuid.UUID) appointments.Appointment {
 func (f *fixture) orch(p ai.Provider, opts ...Option) *Orchestrator {
 	f.t.Helper()
 	opts = append([]Option{WithLogger(slog.New(slog.NewTextHandler(io.Discard, nil)))}, opts...)
-	o, err := New(p, f.svc, opts...)
+	o, err := New(p, f.svc, NewRepository(f.pool), opts...)
 	require.NoError(f.t, err)
 	return o
 }

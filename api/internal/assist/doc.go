@@ -25,7 +25,10 @@
 // falhas. Chamada repetida (mesmo ID) não executa de novo; argumentos
 // inválidos ou função fora da lista não alteram a agenda.
 //
-// A sessão fica em memória. Sem o transporte não há onde persistir o
-// histórico nem o ProviderState entre processos; os dois são opacos e
-// reenviados intactos enquanto a sessão durar.
+// Sessão. O estado do servidor fica no Postgres, por clínica, canal,
+// destino e telefone, com ociosidade de 30 min e vida máxima de 2 h
+// (ADR 0008). Não se grava texto do paciente, texto do modelo,
+// ProviderState nem dado clínico. Recarregar não repete ação. A migração
+// local é `make -C api migrate`; não aplicá-la no banco hospedado por
+// esta entrega.
 package assist
