@@ -85,6 +85,8 @@ type AssistSession struct {
 	UpdatedAt             time.Time
 	ExpiresAt             time.Time
 	Version               int64
+	ProcessingToken       *uuid.UUID
+	ProcessingUntil       *time.Time
 }
 
 type AssistSessionCall struct {

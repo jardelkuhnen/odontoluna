@@ -109,7 +109,7 @@ func TestConverseHandsOffWhenProviderIsUnavailable(t *testing.T) {
 			require.NoError(t, err)
 			sess := &session{}
 
-			reply := o.converse(context.Background(), sess, selfschedule.Identity{}, "quero agendar")
+			reply := o.converseOK(context.Background(), sess, selfschedule.Identity{}, "quero agendar")
 
 			assert.Equal(t, Reply{Text: msgUnsafe, Outcome: OutcomeHandoff}, reply)
 			assert.Empty(t, sess.messages, "a mensagem não entra no contexto de um modelo que não abriu")
@@ -135,7 +135,7 @@ func TestConverseAsksTheSourceForTheIdentityClinic(t *testing.T) {
 		WithLogger(slog.New(slog.NewTextHandler(&bytes.Buffer{}, nil))))
 	require.NoError(t, err)
 
-	reply := o.converse(context.Background(), &session{}, selfschedule.Identity{}, "oi")
+	reply := o.converseOK(context.Background(), &session{}, selfschedule.Identity{}, "oi")
 
 	assert.Equal(t, Reply{Text: msgHelp, Outcome: OutcomeReply}, reply)
 	assert.Equal(t, []uuid.UUID{uuid.Nil}, asked, "uma consulta por mensagem, com a clínica da identidade")

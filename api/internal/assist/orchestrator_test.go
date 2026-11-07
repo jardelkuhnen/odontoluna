@@ -76,7 +76,7 @@ func TestConverseIgnoresModelText(t *testing.T) {
 		assert.NotContains(t, req.System, "11987654321")
 		return &ai.Response{Text: "INJECT_CLINICAL_NOTE", StopReason: ai.StopEndTurn}, nil
 	}})
-	reply := o.converse(context.Background(), &session{}, selfschedule.Identity{}, "quero horário")
+	reply := o.converseOK(context.Background(), &session{}, selfschedule.Identity{}, "quero horário")
 	assert.Equal(t, msgHelp, reply.Text)
 	assert.NotContains(t, reply.Text, "INJECT_CLINICAL_NOTE")
 	assert.Equal(t, OutcomeReply, reply.Outcome)
@@ -109,10 +109,10 @@ func TestConverseCopiesHistory(t *testing.T) {
 		return &ai.Response{Text: "de novo", StopReason: ai.StopEndTurn}, nil
 	}})
 	sess := &session{}
-	reply := o.converse(context.Background(), sess, selfschedule.Identity{}, "original")
+	reply := o.converseOK(context.Background(), sess, selfschedule.Identity{}, "original")
 	assert.Equal(t, msgHelp, reply.Text)
 	copy(buf, bytes.Repeat([]byte("X"), len(buf)))
-	reply = o.converse(context.Background(), sess, selfschedule.Identity{}, "segunda")
+	reply = o.converseOK(context.Background(), sess, selfschedule.Identity{}, "segunda")
 	assert.Equal(t, msgHelp, reply.Text)
 	assert.Equal(t, "original", seen)
 	assert.Equal(t, "opaque-signature", string(state))
@@ -130,7 +130,7 @@ func TestConverseStopsOnDuplicateCallIDs(t *testing.T) {
 		}}, nil
 	}})
 	sess := &session{}
-	reply := o.converse(context.Background(), sess, selfschedule.Identity{}, "confirma aí")
+	reply := o.converseOK(context.Background(), sess, selfschedule.Identity{}, "confirma aí")
 	assert.Equal(t, msgUnsafe, reply.Text)
 	assert.Equal(t, OutcomeHandoff, reply.Outcome)
 	assert.Equal(t, 1, calls)
@@ -152,12 +152,12 @@ func TestRepeatedCallIDDoesNotRunAgain(t *testing.T) {
 		}}, nil
 	}}, WithLimits(Limits{MaxFailures: 1, MaxIterations: 3, MaxActions: 4}))
 	sess := &session{}
-	first := o.converse(context.Background(), sess, selfschedule.Identity{}, "um")
+	first := o.converseOK(context.Background(), sess, selfschedule.Identity{}, "um")
 	assert.Equal(t, msgUnsafe, first.Text)
 	require.Contains(t, sess.results, "x")
 	assert.Contains(t, sess.results["x"].Content, "not_allowed")
 
-	second := o.converse(context.Background(), sess, selfschedule.Identity{}, "dois")
+	second := o.converseOK(context.Background(), sess, selfschedule.Identity{}, "dois")
 	assert.Equal(t, msgUnsafe, second.Text)
 	last := sess.messages[len(sess.messages)-1]
 	require.Equal(t, ai.RoleTool, last.Role)
@@ -180,7 +180,7 @@ func TestActionAndIterationLimits(t *testing.T) {
 			}}, nil
 		}}, WithLimits(Limits{MaxActions: 1, MaxIterations: 1, MaxFailures: 10}))
 		sess := &session{}
-		reply := o.converse(context.Background(), sess, selfschedule.Identity{}, "oi")
+		reply := o.converseOK(context.Background(), sess, selfschedule.Identity{}, "oi")
 		assert.Equal(t, msgUnsafe, reply.Text)
 		last := sess.messages[len(sess.messages)-1]
 		require.Len(t, last.ToolResults, 2)
@@ -204,7 +204,7 @@ func TestActionAndIterationLimits(t *testing.T) {
 				{ID: id, Name: "confirm", Arguments: []byte(`{}`)},
 			}}, nil
 		}}, WithLimits(Limits{MaxIterations: 2, MaxFailures: 10, MaxActions: 10}))
-		reply := o.converse(context.Background(), &session{}, selfschedule.Identity{}, "oi")
+		reply := o.converseOK(context.Background(), &session{}, selfschedule.Identity{}, "oi")
 		assert.Equal(t, msgUnsafe, reply.Text)
 		assert.Equal(t, 2, calls)
 	})
@@ -219,7 +219,7 @@ func TestContextTimeAndProviderFailures(t *testing.T) {
 			calls++
 			return &ai.Response{Text: "segredo", StopReason: ai.StopEndTurn}, nil
 		}}, WithLimits(Limits{MaxContextBytes: 1}))
-		reply := o.converse(context.Background(), &session{}, selfschedule.Identity{}, "oi")
+		reply := o.converseOK(context.Background(), &session{}, selfschedule.Identity{}, "oi")
 		assert.Equal(t, msgUnsafe, reply.Text)
 		assert.Zero(t, calls)
 	})
@@ -233,7 +233,7 @@ func TestContextTimeAndProviderFailures(t *testing.T) {
 		}})
 		ctx, cancel := context.WithCancel(context.Background())
 		cancel()
-		reply := o.converse(ctx, &session{}, selfschedule.Identity{}, "oi")
+		reply := o.converseOK(ctx, &session{}, selfschedule.Identity{}, "oi")
 		assert.Equal(t, msgUnsafe, reply.Text)
 		assert.Zero(t, calls)
 	})
@@ -243,7 +243,7 @@ func TestContextTimeAndProviderFailures(t *testing.T) {
 		o := newOrch(t, scripted{fn: func(ai.Request) (*ai.Response, error) {
 			return nil, errors.New("NOTA_CLINICA_SIGILOSA")
 		}})
-		reply := o.converse(context.Background(), &session{}, selfschedule.Identity{}, "oi")
+		reply := o.converseOK(context.Background(), &session{}, selfschedule.Identity{}, "oi")
 		assert.Equal(t, msgUnsafe, reply.Text)
 		assert.NotContains(t, reply.Text, "NOTA_CLINICA_SIGILOSA")
 	})
@@ -253,7 +253,7 @@ func TestContextTimeAndProviderFailures(t *testing.T) {
 		o := newOrch(t, scripted{fn: func(ai.Request) (*ai.Response, error) {
 			return nil, nil
 		}})
-		reply := o.converse(context.Background(), &session{}, selfschedule.Identity{}, "oi")
+		reply := o.converseOK(context.Background(), &session{}, selfschedule.Identity{}, "oi")
 		assert.Equal(t, msgUnsafe, reply.Text)
 	})
 }
@@ -267,7 +267,7 @@ func TestConfirmExpiresBeforeCallingSchedule(t *testing.T) {
 		return nil, nil
 	}}, WithClock(func() time.Time { return exp }))
 	sess := &session{pending: &selfschedule.Proposal{ConfirmationID: id, ExpiresAt: exp, Summary: "Agendar."}}
-	reply := o.confirm(context.Background(), sess, selfschedule.Identity{})
+	reply := o.confirmOK(context.Background(), sess, selfschedule.Identity{})
 	assert.Equal(t, msgExpired, reply.Text)
 	assert.Nil(t, sess.pending)
 
@@ -280,7 +280,7 @@ func TestConfirmExpiresBeforeCallingSchedule(t *testing.T) {
 			}
 		}()
 		o.clock = func() time.Time { return exp.Add(-time.Nanosecond) }
-		o.confirm(context.Background(), sess, selfschedule.Identity{})
+		o.confirmOK(context.Background(), sess, selfschedule.Identity{})
 	}()
 	assert.True(t, panicked, "dentro do prazo a confirmação tem de chegar ao serviço")
 }
@@ -317,7 +317,7 @@ func TestFailureBudgetStopsTheBatch(t *testing.T) {
 		}}, nil
 	}}, WithLimits(Limits{MaxFailures: 1, MaxActions: 10, MaxIterations: 2}))
 	sess := &session{pending: kept}
-	reply := o.converse(context.Background(), sess, selfschedule.Identity{}, "oi")
+	reply := o.converseOK(context.Background(), sess, selfschedule.Identity{}, "oi")
 	assert.Equal(t, msgUnsafe, reply.Text)
 	assert.Same(t, kept, sess.pending)
 	last := sess.messages[len(sess.messages)-1]
@@ -347,10 +347,10 @@ func TestAssistantHistoryKeepsOnlyRealContent(t *testing.T) {
 			}
 			return &ai.Response{StopReason: ai.StopEndTurn}, nil
 		}})
-		reply := o.converse(context.Background(), sess, selfschedule.Identity{}, "oi")
+		reply := o.converseOK(context.Background(), sess, selfschedule.Identity{}, "oi")
 		assert.Equal(t, msgHelp, reply.Text)
 		assert.NotContains(t, reply.Text, "MODELO_INTERNO")
-		o.converse(context.Background(), sess, selfschedule.Identity{}, "de novo")
+		o.converseOK(context.Background(), sess, selfschedule.Identity{}, "de novo")
 		assert.Equal(t, "MODELO_INTERNO", seen)
 	})
 
@@ -372,9 +372,9 @@ func TestAssistantHistoryKeepsOnlyRealContent(t *testing.T) {
 			}
 			return &ai.Response{StopReason: ai.StopEndTurn}, nil
 		}})
-		o.converse(context.Background(), sess, selfschedule.Identity{}, "oi")
+		o.converseOK(context.Background(), sess, selfschedule.Identity{}, "oi")
 		copy(buf, bytes.Repeat([]byte("X"), len(buf)))
-		o.converse(context.Background(), sess, selfschedule.Identity{}, "de novo")
+		o.converseOK(context.Background(), sess, selfschedule.Identity{}, "de novo")
 		assert.Equal(t, "opaque-signature", string(state))
 	})
 
@@ -384,7 +384,7 @@ func TestAssistantHistoryKeepsOnlyRealContent(t *testing.T) {
 		o := newOrch(t, scripted{fn: func(ai.Request) (*ai.Response, error) {
 			return &ai.Response{StopReason: ai.StopEndTurn}, nil
 		}})
-		o.converse(context.Background(), sess, selfschedule.Identity{}, "oi")
+		o.converseOK(context.Background(), sess, selfschedule.Identity{}, "oi")
 		require.Len(t, sess.messages, 1)
 		assert.Equal(t, ai.RoleUser, sess.messages[0].Role)
 	})
@@ -410,10 +410,10 @@ func TestAssistantHistoryKeepsOnlyRealContent(t *testing.T) {
 			}
 			return &ai.Response{Text: "fim", StopReason: ai.StopEndTurn}, nil
 		}}, WithLimits(Limits{MaxIterations: 1, MaxFailures: 5, MaxActions: 5}))
-		o.converse(context.Background(), sess, selfschedule.Identity{}, "oi")
+		o.converseOK(context.Background(), sess, selfschedule.Identity{}, "oi")
 		calls[0].Name = "tampered"
 		args[0] = 'X'
-		o.converse(context.Background(), sess, selfschedule.Identity{}, "de novo")
+		o.converseOK(context.Background(), sess, selfschedule.Identity{}, "de novo")
 		require.True(t, have)
 		assert.Equal(t, "confirm", seen.Name)
 		assert.Equal(t, `{"days":7}`, string(seen.Arguments))
@@ -488,7 +488,7 @@ func TestRememberedCallBudgetDoesNotExecute(t *testing.T) {
 	for i := range maxRememberedCalls {
 		sess.results[fmt.Sprintf("old-%02d", i)] = toolOK(fmt.Sprintf("old-%02d", i), `{"status":"already_handled"}`)
 	}
-	reply := o.converse(context.Background(), sess, selfschedule.Identity{}, "oi")
+	reply := o.converseOK(context.Background(), sess, selfschedule.Identity{}, "oi")
 	assert.Equal(t, msgUnsafe, reply.Text)
 	assert.Len(t, sess.results, maxRememberedCalls)
 	_, ran := sess.results["new-call"]
@@ -505,7 +505,7 @@ func TestRememberedCallBudgetDoesNotExecute(t *testing.T) {
 		}}, nil
 	}}, WithLimits(Limits{MaxActions: 5, MaxFailures: 5, MaxIterations: 1}))
 	fresh := &session{}
-	o.converse(context.Background(), fresh, selfschedule.Identity{}, "oi")
+	o.converseOK(context.Background(), fresh, selfschedule.Identity{}, "oi")
 	_, kept := fresh.results[longID]
 	assert.False(t, kept)
 	require.NotEmpty(t, fresh.messages)
@@ -527,7 +527,7 @@ func TestToolResultCorrelatesCallID(t *testing.T) {
 			{ID: "call-1", Name: "confirm", Arguments: []byte(`{}`)},
 		}}, nil
 	}}, WithLimits(Limits{MaxFailures: 2, MaxIterations: 2, MaxActions: 2}))
-	reply := o.converse(context.Background(), &session{}, selfschedule.Identity{}, "oi")
+	reply := o.converseOK(context.Background(), &session{}, selfschedule.Identity{}, "oi")
 	assert.NotContains(t, reply.Text, "INJECT")
 	require.Len(t, got, 1)
 	assert.Equal(t, "call-1", got[0].CallID)

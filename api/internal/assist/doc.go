@@ -39,4 +39,14 @@
 // ProviderState nem dado clínico. Recarregar não repete ação. A migração
 // local é `make -C api migrate`; não aplicá-la no banco hospedado por
 // esta entrega.
+//
+// Reserva. Nenhuma transação nem trava de linha fica aberta durante
+// provider.Generate. Uma mensagem por conversa por vez é garantida por uma
+// reserva (token e prazo) na linha da sessão: Reserve, Renew antes de agir,
+// Commit com o token (resultado obsoleto não grava) e Release. A mensagem
+// seguinte espera a reserva, sem conexão, até o MaxDuration (ErrSessionBusy,
+// sem efeito). Worker que morre perde a reserva ao fim do prazo
+// (MaxDuration + 15 s) e nunca reaplica uma confirmação já consumida
+// (docs/adr/0010). Pausa e retomada por humano NÃO estão implementadas; o ADR
+// 0010 só descreve o contrato futuro.
 package assist
