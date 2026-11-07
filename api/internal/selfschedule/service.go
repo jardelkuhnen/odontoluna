@@ -36,6 +36,14 @@ func NewService(repo *Repository, clinics *clinics.Service, patients *patients.S
 	return &Service{repo: repo, clinics: clinics, patients: patients, appointments: appointments, rooms: rooms, users: users, hours: hours, now: time.Now}
 }
 
+// DestinationClinic devolve a clínica do destino já cadastrado. Não
+// identifica paciente e não cria nada. Destino desconhecido é
+// ErrUnknownDestination. A sessão da conversa precisa da clínica antes
+// de haver uma ficha escolhida.
+func (s *Service) DestinationClinic(ctx context.Context, channel, destination string) (uuid.UUID, error) {
+	return s.repo.ClinicByDestination(ctx, strings.TrimSpace(channel), strings.TrimSpace(destination))
+}
+
 // BindDestination vincula o destino validado de um canal à clínica. Ainda
 // não há tela nem rota: é a emenda para a ativação do canal.
 func (s *Service) BindDestination(ctx context.Context, clinicID uuid.UUID, channel, destination string) error {

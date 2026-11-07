@@ -2,67 +2,57 @@ package assist
 
 import (
 	"strings"
-	"sync"
+	"time"
+
+	"github.com/google/uuid"
 
 	"github.com/jardelkuhnen/odontoluna/api/internal/ai"
 	"github.com/jardelkuhnen/odontoluna/api/internal/platform/br"
 	"github.com/jardelkuhnen/odontoluna/api/internal/selfschedule"
 )
 
-// session é a conversa de um telefone com um destino. Vive só na memória
-// deste processo: o transporte futuro é quem terá de persistir.
+// session é o estado da conversa durante uma mensagem. O que sobrevive ao
+// processo está no banco; messages e o texto do modelo não são gravados.
 type session struct {
-	mu           sync.Mutex
-	awaitingName bool
-	nameHint     string
-	messages     []ai.Message
-	pending      *selfschedule.Proposal
-	// results guarda o resultado de cada ID de chamada já executado. O
-	// mesmo ID não executa de novo.
-	results map[string]ai.ToolResult
+	id              uuid.UUID
+	clinicID        uuid.UUID
+	createdAt       time.Time
+	version         int64
+	drop            bool
+	awaitingName    bool
+	nameHint        string
+	messages        []ai.Message
+	pending         *selfschedule.Proposal
+	results         map[string]ai.ToolResult
+	lastFingerprint string
+	lastReply       string
+	lastOutcome     Outcome
 }
 
 func (s *session) resetIdentity() {
+	s.drop = true
 	s.awaitingName = false
 	s.nameHint = ""
 	s.pending = nil
 	s.messages = nil
 	s.results = nil
+	s.lastFingerprint = ""
+	s.lastReply = ""
+	s.lastOutcome = ""
 }
 
-type store struct {
-	mu sync.Mutex
-	m  map[string]*session
-}
-
-func (s *store) get(key string) *session {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	if s.m == nil {
-		s.m = map[string]*session{}
-	}
-	sess, ok := s.m[key]
-	if !ok {
-		sess = &session{}
-		s.m[key] = sess
-	}
-	return sess
-}
-
-func (s *store) delete(key string) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	delete(s.m, key)
-}
-
-// sessionKey junta canal, destino e telefone normalizado. O telefone
-// inválido entra como foi escrito (já sem espaços nas pontas), para duas
-// grafias do mesmo número válido caírem na mesma conversa e um número
-// inválido não se misturar com outro.
-func sessionKey(channel, destination, phone string) string {
+// storedPhone é o telefone da chave da sessão. Número válido entra
+// normalizado, para as grafias do mesmo número caírem na mesma linha.
+func storedPhone(phone string) string {
 	phone = strings.TrimSpace(phone)
 	if normalized, ok := br.NormalizePhone(phone); ok {
-		phone = normalized
+		return normalized
 	}
-	return strings.TrimSpace(channel) + "\x00" + strings.TrimSpace(destination) + "\x00" + phone
+	return phone
+}
+
+// sessionKey junta canal, destino e telefone. Usado nos testes de unidade
+// da chave; a linha no banco guarda os três campos separados.
+func sessionKey(channel, destination, phone string) string {
+	return strings.TrimSpace(channel) + "\x00" + strings.TrimSpace(destination) + "\x00" + storedPhone(phone)
 }
