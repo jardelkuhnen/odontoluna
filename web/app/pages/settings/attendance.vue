@@ -2,13 +2,15 @@
 /**
  * /settings/attendance — antecedência de cancelamento/remarcação e provedor
  * de IA da clínica. O prazo usa GET/PUT /clinic/self-service. O provedor usa
- * /clinic/assistant. Não há campo de chave.
+ * /clinic/assistant, que também devolve o estado da integração (simulador,
+ * provedor sem chave ou chave no servidor). Não há campo de chave.
  */
 import { ApiError } from '~/composables/useApi'
 import {
   ASSISTANT_PROVIDERS,
   assistantFormErrors,
   assistantPayload,
+  integrationStatus,
   noticeFormErrors,
   noticeMinutes,
   noticeSummary,
@@ -18,6 +20,7 @@ import {
   type AssistantProvider,
   type AttendanceForm
 } from '~/utils/attendanceSettings'
+import type { AssistantSettings } from '~/types/api'
 
 definePageMeta({ roles: ['admin'] })
 
@@ -38,6 +41,13 @@ const form = ref<AttendanceForm | null>(null)
 watch(data, (value) => {
   if (value && !form.value) form.value = toAttendanceForm(value.notice, value.assistant)
 }, { immediate: true })
+
+// Estado gravado, como o servidor o devolveu na última leitura ou gravação.
+const integration = ref<AssistantSettings | null>(null)
+watch(data, (value) => {
+  if (value && !integration.value) integration.value = value.assistant
+}, { immediate: true })
+const status = computed(() => (integration.value ? integrationStatus(integration.value) : null))
 
 const fieldErrors = ref<Record<string, string>>({})
 const formError = ref<string | null>(null)
@@ -96,6 +106,7 @@ async function save() {
     const stored = await settings.updateAssistant(assistant)
     form.value.provider = stored.provider
     form.value.model = stored.model
+    integration.value = stored
     saved.value = true
     toast.add({ title: 'Configurações de atendimento salvas', color: 'success' })
   } catch (err) {
@@ -132,7 +143,7 @@ async function save() {
       variant="soft"
       icon="i-lucide-info"
       title="Atendimento ainda desligado"
-      description="O WhatsApp não está ativo e esta tela não chama Claude, Gemini nem outro modelo. A chave de API, se existir, fica só no servidor: não é pedida, gravada nem mostrada aqui. A escolha vale somente para esta clínica."
+      description="Esta tela não chama Claude, Gemini nem outro modelo e não ativa o WhatsApp. A chave de API fica só no servidor: não é pedida, gravada nem mostrada aqui. A escolha vale somente para esta clínica."
     />
 
     <p
@@ -233,10 +244,22 @@ async function save() {
         title="Provedor e modelo"
       >
         <p class="text-muted text-pretty mb-4">
-          A simulação é o padrão e não usa rede. Claude e Gemini ficam registrados
-          para esta clínica e não são chamados por esta tela. O identificador é o
-          nome do modelo, por exemplo claude-sonnet-4-5 ou gemini-2.5-flash.
+          A simulação é o padrão e não usa rede. O atendimento desta clínica usa o
+          provedor e o modelo salvos aqui, quando o canal for ativado, e só se o
+          servidor tiver a chave do provedor; sem ela, a conversa vai para a
+          recepção. O identificador é o nome do modelo, por exemplo
+          claude-sonnet-4-5 ou gemini-2.5-flash.
         </p>
+        <UAlert
+          v-if="status"
+          class="mb-4"
+          :color="status.color"
+          variant="soft"
+          :icon="status.icon"
+          :title="`Estado salvo: ${status.title}`"
+          :description="status.description"
+          data-testid="attendance-integration"
+        />
         <div class="grid grid-cols-1 gap-4">
           <UFormField
             label="Provedor"

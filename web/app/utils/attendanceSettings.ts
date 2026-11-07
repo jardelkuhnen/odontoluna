@@ -150,3 +150,49 @@ export function toAttendanceForm(notice: SelfServiceSettings, assistant: Assista
     model: assistant.model
   }
 }
+
+export interface IntegrationStatus {
+  title: string
+  description: string
+  color: 'info' | 'warning' | 'success'
+  icon: string
+}
+
+function providerLabel(provider: AssistantProvider): string {
+  return provider === 'claude' ? 'Claude' : 'Gemini'
+}
+
+/**
+ * Texto do estado salvo da integração. Vem do servidor (`integration`), não
+ * do formulário: só diz o que a clínica tem gravado e o que o servidor faria.
+ * Nunca afirma canal ativo se o servidor não disser.
+ */
+export function integrationStatus(settings: AssistantSettings): IntegrationStatus {
+  const channel = settings.integration.channel_active
+    ? 'O canal de WhatsApp está ativo.'
+    : 'O canal de WhatsApp não está ativo e salvar não o ativa.'
+  if (settings.integration.state === 'simulator') {
+    return {
+      title: 'Simulação',
+      description: `O atendimento desta clínica usa o simulador: sem chave, sem chamada externa e sem custo. ${channel}`,
+      color: 'info',
+      icon: 'i-lucide-flask-conical'
+    }
+  }
+  const name = providerLabel(settings.provider)
+  const chosen = `${name}, modelo ${settings.model}`
+  if (settings.integration.state === 'credentials_present') {
+    return {
+      title: `${name} escolhido, canal não ativado`,
+      description: `${chosen}. O servidor tem a chave do ${name}, mas o canal não entrega conversas ao atendimento: nenhuma chamada paga é feita. ${channel}`,
+      color: 'warning',
+      icon: 'i-lucide-plug-zap'
+    }
+  }
+  return {
+    title: `${name} escolhido, sem chave no servidor`,
+    description: `${chosen}. O servidor não tem a chave do ${name}: o atendimento não chama o provedor e encaminha a conversa à recepção. ${channel}`,
+    color: 'warning',
+    icon: 'i-lucide-key-round'
+  }
+}

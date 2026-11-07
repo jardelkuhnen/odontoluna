@@ -21,8 +21,9 @@ describe('useAttendanceSettings', () => {
     expect(await useAttendanceSettings().getNotice()).toEqual({ change_notice_minutes: 120 })
     expect(last()).toMatchObject({ path: '/clinic/self-service', method: 'GET' })
 
-    fetchMock.mockResolvedValueOnce({ data: { provider: 'simulator', model: '' } })
-    expect(await useAttendanceSettings().getAssistant()).toEqual({ provider: 'simulator', model: '' })
+    const simulator = { provider: 'simulator', model: '', integration: { state: 'simulator', channel_active: false } }
+    fetchMock.mockResolvedValueOnce({ data: simulator })
+    expect(await useAttendanceSettings().getAssistant()).toEqual(simulator)
     expect(last()).toMatchObject({ path: '/clinic/assistant', method: 'GET' })
   })
 

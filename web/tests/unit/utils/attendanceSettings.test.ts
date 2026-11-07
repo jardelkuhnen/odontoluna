@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import type { AssistantSettings } from '~/types/api'
 import {
   ASSISTANT_SETTINGS_PATH,
   DEFAULT_CHANGE_NOTICE_MINUTES,
@@ -6,6 +7,7 @@ import {
   SELF_SERVICE_PATH,
   assistantFormErrors,
   assistantPayload,
+  integrationStatus,
   selectedProvider,
   noticeFormErrors,
   noticeMinutes,
@@ -151,7 +153,60 @@ describe('toAttendanceForm', () => {
   it('monta horas, minutos e a escolha gravada', () => {
     expect(toAttendanceForm(
       { change_notice_minutes: 90 },
-      { provider: 'gemini', model: 'gemini-2.5-flash' }
+      { provider: 'gemini', model: 'gemini-2.5-flash', integration: { state: 'missing_credentials', channel_active: false } }
     )).toEqual({ hours: '1', minutes: '30', provider: 'gemini', model: 'gemini-2.5-flash' })
+  })
+})
+
+function settings(
+  provider: AssistantSettings['provider'],
+  model: string,
+  state: AssistantSettings['integration']['state'],
+  channelActive = false
+): AssistantSettings {
+  return { provider, model, integration: { state, channel_active: channelActive } }
+}
+
+describe('integrationStatus', () => {
+  it('simulação: sem chave, sem chamada externa, canal desligado', () => {
+    const status = integrationStatus(settings('simulator', '', 'simulator'))
+    expect(status.title).toBe('Simulação')
+    expect(status.color).toBe('info')
+    expect(status.description).toContain('usa o simulador')
+    expect(status.description).toContain('sem chamada externa')
+    expect(status.description).toContain('O canal de WhatsApp não está ativo e salvar não o ativa.')
+  })
+
+  it('provedor sem chave no servidor: encaminha à recepção e diz qual provedor', () => {
+    const claude = integrationStatus(settings('claude', 'claude-sonnet-4-5', 'missing_credentials'))
+    expect(claude.title).toBe('Claude escolhido, sem chave no servidor')
+    expect(claude.color).toBe('warning')
+    expect(claude.description).toContain('Claude, modelo claude-sonnet-4-5')
+    expect(claude.description).toContain('não tem a chave do Claude')
+    expect(claude.description).toContain('encaminha a conversa à recepção')
+    const gemini = integrationStatus(settings('gemini', 'gemini-2.5-flash', 'missing_credentials'))
+    expect(gemini.title).toBe('Gemini escolhido, sem chave no servidor')
+    expect(gemini.description).toContain('Gemini, modelo gemini-2.5-flash')
+  })
+
+  it('chave no servidor: ainda assim canal não ativado e sem chamada paga', () => {
+    const status = integrationStatus(settings('gemini', 'gemini-2.5-flash', 'credentials_present'))
+    expect(status.title).toBe('Gemini escolhido, canal não ativado')
+    expect(status.description).toContain('tem a chave do Gemini')
+    expect(status.description).toContain('nenhuma chamada paga é feita')
+    expect(status.description).toContain('não está ativo')
+  })
+
+  it('só diz canal ativo quando o servidor diz', () => {
+    const active = integrationStatus(settings('simulator', '', 'simulator', true))
+    expect(active.description).toContain('O canal de WhatsApp está ativo.')
+    expect(active.description).not.toContain('não está ativo')
+  })
+
+  it('nunca menciona a chave em si', () => {
+    for (const state of ['simulator', 'missing_credentials', 'credentials_present'] as const) {
+      const status = integrationStatus(settings('claude', 'claude-sonnet-4-5', state))
+      expect(`${status.title} ${status.description}`).not.toMatch(/sk-|api_key|bearer/i)
+    }
   })
 })
