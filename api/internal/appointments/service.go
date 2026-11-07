@@ -82,6 +82,18 @@ func (s *Service) Create(ctx context.Context, clinicID, patientID uuid.UUID, sch
 // Update move ou redimensiona a consulta (horário, sala, dentista, motivo).
 // Consulta em status final não muda.
 func (s *Service) Update(ctx context.Context, clinicID, id uuid.UUID, sch Schedule) (Appointment, error) {
+	return s.update(ctx, clinicID, id, nil, sch)
+}
+
+// UpdateIf é o Update que só grava se a consulta ainda está no status expect;
+// senão devolve ErrChanged. Quem decidiu mover olhando o status (ex.: o
+// autoatendimento, só scheduled/confirmed) não move uma consulta que a
+// recepção acabou de passar para outro.
+func (s *Service) UpdateIf(ctx context.Context, clinicID, id uuid.UUID, expect Status, sch Schedule) (Appointment, error) {
+	return s.update(ctx, clinicID, id, &expect, sch)
+}
+
+func (s *Service) update(ctx context.Context, clinicID, id uuid.UUID, expect *Status, sch Schedule) (Appointment, error) {
 	sch, err := sch.normalize()
 	if err != nil {
 		return Appointment{}, err
@@ -89,6 +101,9 @@ func (s *Service) Update(ctx context.Context, clinicID, id uuid.UUID, sch Schedu
 	cur, err := s.repo.Get(ctx, clinicID, id)
 	if err != nil {
 		return Appointment{}, err
+	}
+	if expect != nil && cur.Status != *expect {
+		return Appointment{}, ErrChanged
 	}
 	if cur.Status.Final() {
 		return Appointment{}, ErrFinal
@@ -101,6 +116,30 @@ func (s *Service) Update(ctx context.Context, clinicID, id uuid.UUID, sch Schedu
 		return Appointment{}, s.conflict(ctx, clinicID, id, sch)
 	}
 	if err != nil {
+		return Appointment{}, err
+	}
+	return s.repo.Get(ctx, clinicID, id)
+}
+
+// CancelIf cancela a consulta, com os mesmos efeitos do SetStatus, só se ela
+// ainda está no status expect; senão devolve ErrChanged. Sem usuário: quem
+// cancela é o paciente (autoatendimento).
+func (s *Service) CancelIf(ctx context.Context, clinicID, id uuid.UUID, expect Status, reason *string) (Appointment, error) {
+	reason, err := cancellationReason(StatusCancelled, reason)
+	if err != nil {
+		return Appointment{}, err
+	}
+	cur, err := s.repo.Get(ctx, clinicID, id)
+	if err != nil {
+		return Appointment{}, err
+	}
+	if cur.Status != expect {
+		return Appointment{}, ErrChanged
+	}
+	if !cur.Status.CanTransitionTo(StatusCancelled) {
+		return Appointment{}, ErrInvalidTransition
+	}
+	if err := s.applyStatus(ctx, clinicID, uuid.Nil, cur, StatusCancelled, reason, nil, nil, nil); err != nil {
 		return Appointment{}, err
 	}
 	return s.repo.Get(ctx, clinicID, id)
