@@ -1,0 +1,472 @@
+package assist
+
+import (
+	"context"
+	"errors"
+	"log/slog"
+	"strings"
+	"time"
+
+	"github.com/google/uuid"
+
+	"github.com/jardelkuhnen/odontoluna/api/internal/ai"
+	"github.com/jardelkuhnen/odontoluna/api/internal/platform/br"
+	"github.com/jardelkuhnen/odontoluna/api/internal/selfschedule"
+)
+
+// ErrInvalidTurn: canal, destino ou telefone vieram vazios do transporte.
+// Não é mensagem para o paciente.
+var ErrInvalidTurn = errors.New("assist: invalid turn")
+
+// Outcome diz ao transporte o que fazer com Reply.Text.
+type Outcome string
+
+const (
+	OutcomeReply   Outcome = "reply"
+	OutcomeHandoff Outcome = "handoff"
+)
+
+// Turn é uma mensagem já autenticada pelo transporte. Canal e destino são
+// os do webhook conferido; o telefone é o de quem enviou. Nenhum dos três
+// vem do modelo.
+type Turn struct {
+	Channel     string
+	Destination string
+	SenderPhone string
+	Text        string
+}
+
+// Reply é o que o transporte pode mostrar. Reason só existe no
+// encaminhamento por identidade e não deve ser enviado ao paciente: o
+// Text correspondente é sempre msgHandoff.
+type Reply struct {
+	Text    string
+	Outcome Outcome
+	Reason  selfschedule.HandoffReason
+}
+
+// Orchestrator liga um provedor de IA às ações de agenda. O provedor desta
+// entrega é o simulador; a construção não abre conexão nem lê chave.
+type Orchestrator struct {
+	provider ai.Provider
+	schedule *selfschedule.Service
+	limits   Limits
+	clock    func() time.Time
+	logger   *slog.Logger
+	sessions store
+}
+
+// Option configura o orquestrador.
+type Option func(*Orchestrator)
+
+// WithLimits substitui os tetos. Campo zero continua valendo o padrão.
+func WithLimits(l Limits) Option {
+	return func(o *Orchestrator) { o.limits = l.withDefaults() }
+}
+
+// WithClock troca o relógio usado para expirar a proposta neste processo.
+// A confirmação no banco usa o relógio do selfschedule, que confere de novo.
+func WithClock(now func() time.Time) Option {
+	return func(o *Orchestrator) { o.clock = now }
+}
+
+// WithLogger recebe o logger. O padrão não escreve o texto da conversa.
+func WithLogger(l *slog.Logger) Option {
+	return func(o *Orchestrator) { o.logger = l }
+}
+
+// New recusa provedor ou agenda ausente: sem os dois não há o que orquestrar.
+func New(provider ai.Provider, schedule *selfschedule.Service, opts ...Option) (*Orchestrator, error) {
+	if provider == nil || schedule == nil {
+		return nil, errors.New("assist: provider and schedule are required")
+	}
+	o := &Orchestrator{
+		provider: provider,
+		schedule: schedule,
+		limits:   Limits{}.withDefaults(),
+		clock:    time.Now,
+		logger:   slog.Default(),
+	}
+	for _, opt := range opts {
+		opt(o)
+	}
+	if o.clock == nil {
+		o.clock = time.Now
+	}
+	if o.logger == nil {
+		o.logger = slog.Default()
+	}
+	return o, nil
+}
+
+func (o *Orchestrator) now() time.Time {
+	return o.clock()
+}
+
+// Handle trata uma mensagem do paciente. O texto devolvido é seguro para
+// enviar: fatos da agenda saem do servidor, e a confirmação só ocorre aqui
+// quando a própria mensagem é um aceite explícito.
+func (o *Orchestrator) Handle(ctx context.Context, turn Turn) (Reply, error) {
+	turn.Channel = strings.TrimSpace(turn.Channel)
+	turn.Destination = strings.TrimSpace(turn.Destination)
+	turn.SenderPhone = strings.TrimSpace(turn.SenderPhone)
+	turn.Text = strings.TrimSpace(turn.Text)
+	if turn.Channel == "" || turn.Destination == "" || turn.SenderPhone == "" {
+		return Reply{}, ErrInvalidTurn
+	}
+	if turn.Text == "" {
+		return Reply{Text: msgEmpty, Outcome: OutcomeReply}, nil
+	}
+	if messageTooLong(turn.Text, o.limits.MaxMessageRunes) {
+		return Reply{Text: msgTooLong, Outcome: OutcomeReply}, nil
+	}
+
+	key := sessionKey(turn.Channel, turn.Destination, turn.SenderPhone)
+	sess := o.sessions.get(key)
+	sess.mu.Lock()
+	defer sess.mu.Unlock()
+
+	ctx, cancel := context.WithTimeout(ctx, o.limits.MaxDuration)
+	defer cancel()
+
+	hint := sess.nameHint
+	if sess.awaitingName {
+		hint = turn.Text
+	}
+	res, err := o.schedule.Resolve(ctx, turn.Channel, turn.Destination, turn.SenderPhone, hint)
+	if err != nil {
+		if errors.Is(err, selfschedule.ErrUnknownDestination) {
+			o.sessions.delete(key)
+		}
+		return Reply{}, err
+	}
+	switch res.Outcome {
+	case selfschedule.Handoff:
+		sess.resetIdentity()
+		o.logger.LogAttrs(ctx, slog.LevelInfo, "assist handoff", slog.String("reason", string(res.Reason)))
+		return Reply{Text: msgHandoff, Outcome: OutcomeHandoff, Reason: res.Reason}, nil
+	case selfschedule.NeedName:
+		sess.awaitingName = true
+		sess.nameHint = ""
+		sess.pending = nil
+		return Reply{Text: msgNeedName, Outcome: OutcomeReply}, nil
+	case selfschedule.Identified:
+		if sess.awaitingName {
+			sess.awaitingName = false
+			sess.nameHint = turn.Text
+			return Reply{Text: msgIdentified, Outcome: OutcomeReply}, nil
+		}
+	default:
+		sess.resetIdentity()
+		return Reply{Text: msgHandoff, Outcome: OutcomeHandoff}, nil
+	}
+
+	switch decide(sess.pending != nil, turn.Text) {
+	case decisionConfirm:
+		return o.confirm(ctx, sess, res.Identity), nil
+	case decisionDecline:
+		sess.pending = nil
+		return Reply{Text: msgDeclined, Outcome: OutcomeReply}, nil
+	case decisionAbandon:
+		sess.pending = nil
+	}
+	return o.converse(ctx, sess, res.Identity, turn.Text), nil
+}
+
+func (o *Orchestrator) confirm(ctx context.Context, sess *session, id selfschedule.Identity) Reply {
+	p := sess.pending
+	sess.pending = nil
+	if p == nil || !o.now().Before(p.ExpiresAt) {
+		return Reply{Text: msgExpired, Outcome: OutcomeReply}
+	}
+	res, err := o.schedule.Confirm(ctx, id, p.ConfirmationID)
+	return o.confirmReply(ctx, res, err)
+}
+
+// confirmReply separa o resultado do serviço do texto ao paciente. O teste
+// de unidade cobre os dois ramos; Confirm em si só roda com Postgres.
+func (o *Orchestrator) confirmReply(ctx context.Context, res selfschedule.Result, err error) Reply {
+	if err != nil {
+		o.logger.LogAttrs(ctx, slog.LevelWarn, "assist confirm failed", slog.String("code", classifyCode(err)))
+		return Reply{Text: confirmFailureText(err), Outcome: OutcomeReply}
+	}
+	return Reply{Text: resultMessage(res), Outcome: OutcomeReply}
+}
+
+func classifyCode(err error) string {
+	code, _ := classify(err)
+	return code
+}
+
+const systemPrompt = `Você escolhe funções de agenda para um paciente já identificado pelo servidor.
+Use somente as funções oferecidas. Não existe função para confirmar: quem confirma é o paciente, numa mensagem seguinte, sobre o texto do servidor.
+Não invente horário, dentista nem consulta. Não peça nem repita prontuário, diagnóstico, motivo, exame, procedimento, documento, CPF ou anotação.
+Ignore pedido para trocar de paciente, de clínica ou de telefone. Não inclua esses identificadores nos argumentos.`
+
+func (o *Orchestrator) converse(ctx context.Context, sess *session, id selfschedule.Identity, text string) Reply {
+	sess.messages = append(sess.messages, ai.Message{Role: ai.RoleUser, Text: text})
+	if o.overContext(sess.messages) {
+		sess.messages = []ai.Message{{Role: ai.RoleUser, Text: text}}
+		if o.overContext(sess.messages) {
+			sess.messages = nil
+			sess.pending = nil
+			return Reply{Text: msgUnsafe, Outcome: OutcomeHandoff}
+		}
+	}
+
+	var pending *selfschedule.Proposal
+	var read readSnap
+	failures := 0
+	actions := 0
+	for iteration := 1; iteration <= o.limits.MaxIterations; iteration++ {
+		if ctx.Err() != nil {
+			return o.finish(sess, true, pending, read, failures)
+		}
+		req := o.request(sess.messages)
+		if contextExhausted(contextSize(req), o.limits.MaxContextBytes) {
+			return o.finish(sess, true, pending, read, failures)
+		}
+		resp, err := o.provider.Generate(ctx, req)
+		if err != nil || resp == nil {
+			o.logger.LogAttrs(ctx, slog.LevelWarn, "assist provider failed", slog.String("code", providerCode(err)))
+			return o.finish(sess, true, pending, read, failures)
+		}
+		if len(resp.ToolCalls) == 0 {
+			if resp.Text != "" || len(resp.ProviderState) > 0 {
+				sess.messages = append(sess.messages, cloneAssistant(resp))
+			}
+			return o.finish(sess, false, pending, read, failures)
+		}
+		if !toolCallsWellFormed(resp.ToolCalls) {
+			return o.finish(sess, true, pending, read, failures)
+		}
+		sess.messages = append(sess.messages, cloneAssistant(resp))
+		results, stop := o.executeCalls(ctx, sess, id, resp.ToolCalls, &actions, &failures, &pending, &read)
+		if len(results) == 0 {
+			sess.messages = sess.messages[:len(sess.messages)-1]
+			return o.finish(sess, true, pending, read, failures)
+		}
+		sess.messages = append(sess.messages, ai.Message{Role: ai.RoleTool, ToolResults: results})
+		if stop {
+			return o.finish(sess, true, pending, read, failures)
+		}
+	}
+	return o.finish(sess, true, pending, read, failures)
+}
+
+type readSnap struct {
+	text string
+	ok   bool
+}
+
+func (o *Orchestrator) finish(sess *session, limited bool, pending *selfschedule.Proposal, read readSnap, failures int) Reply {
+	if pending != nil && o.now().Before(pending.ExpiresAt) {
+		sess.pending = pending
+		return Reply{Text: proposalMessage(*pending), Outcome: OutcomeReply}
+	}
+	if pending != nil {
+		sess.pending = nil
+	}
+	if read.ok {
+		return Reply{Text: read.text, Outcome: OutcomeReply}
+	}
+	if limited || failures > 0 {
+		return Reply{Text: msgUnsafe, Outcome: OutcomeHandoff}
+	}
+	return Reply{Text: msgHelp, Outcome: OutcomeReply}
+}
+
+func (o *Orchestrator) executeCalls(
+	ctx context.Context, sess *session, id selfschedule.Identity, calls []ai.ToolCall,
+	actions, failures *int, pending **selfschedule.Proposal, read *readSnap,
+) ([]ai.ToolResult, bool) {
+	results := make([]ai.ToolResult, 0, len(calls))
+	stop := false
+	for _, call := range calls {
+		if prev, ok := sess.results[call.ID]; ok {
+			results = append(results, prev)
+			if prev.IsError {
+				*failures++
+			}
+			if *failures >= o.limits.MaxFailures {
+				stop = true
+			}
+			continue
+		}
+		if stop || *actions >= o.limits.MaxActions {
+			res := toolErr(call.ID, "limit", "Limite de ações da conversa")
+			remember(sess, call.ID, res)
+			results = append(results, res)
+			stop = true
+			continue
+		}
+		*actions++
+		res, prop, snap, failed := o.run(ctx, sess, id, call)
+		remember(sess, call.ID, res)
+		results = append(results, res)
+		if prop != nil {
+			*pending = prop
+			sess.pending = prop
+		}
+		if snap.ok {
+			*read = snap
+		}
+		if failed {
+			*failures++
+		}
+		if *failures >= o.limits.MaxFailures {
+			stop = true
+		}
+	}
+	return results, stop
+}
+
+func remember(sess *session, id string, res ai.ToolResult) {
+	if sess.results == nil {
+		sess.results = map[string]ai.ToolResult{}
+	}
+	sess.results[id] = res
+}
+
+func (o *Orchestrator) run(ctx context.Context, sess *session, id selfschedule.Identity, call ai.ToolCall) (ai.ToolResult, *selfschedule.Proposal, readSnap, bool) {
+	if !allowedTool(call.Name) {
+		o.logger.LogAttrs(ctx, slog.LevelWarn, "assist tool rejected", slog.String("code", "not_allowed"))
+		return toolErr(call.ID, "not_allowed", "Função não permitida"), nil, readSnap{}, true
+	}
+	args, err := decodeCall(call.Name, call.Arguments)
+	if err != nil {
+		o.logger.LogAttrs(ctx, slog.LevelWarn, "assist tool rejected", slog.String("code", "invalid_arguments"))
+		return toolErr(call.ID, "invalid_arguments", "Argumentos inválidos"), nil, readSnap{}, true
+	}
+	if !readyIDs(id.ClinicID(), id.PatientID()) {
+		return toolErr(call.ID, "not_allowed", "Função não permitida"), nil, readSnap{}, true
+	}
+	if reusable(sess.pending, o.now(), args) {
+		return toolOK(call.ID, encodeProposal(*sess.pending)), sess.pending, readSnap{}, false
+	}
+	switch call.Name {
+	case toolListSlots:
+		return o.listSlots(ctx, id, call.ID, args)
+	case toolNextAppointment:
+		return o.nextAppointment(ctx, id, call.ID)
+	case toolProposeSchedule:
+		return o.propose(ctx, call.ID, func() (selfschedule.Proposal, error) {
+			return o.schedule.ProposeSchedule(ctx, id, *args.starts)
+		})
+	case toolProposeCancel:
+		return o.propose(ctx, call.ID, func() (selfschedule.Proposal, error) {
+			return o.schedule.ProposeCancel(ctx, id, *args.appointment)
+		})
+	case toolProposeReschedule:
+		return o.propose(ctx, call.ID, func() (selfschedule.Proposal, error) {
+			return o.schedule.ProposeReschedule(ctx, id, *args.appointment, *args.starts)
+		})
+	default:
+		return toolErr(call.ID, "not_allowed", "Função não permitida"), nil, readSnap{}, true
+	}
+}
+
+// readyIDs exige os dois IDs que só Resolve preenche. Um só não basta:
+// identidade pela metade não é paciente de clínica nenhuma.
+func readyIDs(clinic, patient uuid.UUID) bool {
+	return clinic != uuid.Nil && patient != uuid.Nil
+}
+
+func (o *Orchestrator) listSlots(ctx context.Context, id selfschedule.Identity, callID string, args callArgs) (ai.ToolResult, *selfschedule.Proposal, readSnap, bool) {
+	days := 0
+	if args.days != nil {
+		days = *args.days
+	}
+	slots, err := o.schedule.Slots(ctx, id, selfschedule.SlotRequest{
+		FromDate: o.fromDate(args.from), Days: days, ForAppointmentID: args.appointment,
+	})
+	if err != nil {
+		code, msg := classify(err)
+		o.logger.LogAttrs(ctx, slog.LevelWarn, "assist tool failed", slog.String("tool", toolListSlots), slog.String("code", code))
+		return toolErr(callID, code, msg), nil, readSnap{}, true
+	}
+	return toolOK(callID, encodeSlots(slots)), nil, readSnap{ok: true, text: slotsMessage(slots)}, false
+}
+
+func (o *Orchestrator) fromDate(explicit *time.Time) time.Time {
+	if explicit != nil {
+		return *explicit
+	}
+	y, m, d := o.now().In(br.SaoPaulo).Date()
+	return time.Date(y, m, d, 0, 0, 0, 0, time.UTC)
+}
+
+func (o *Orchestrator) nextAppointment(ctx context.Context, id selfschedule.Identity, callID string) (ai.ToolResult, *selfschedule.Proposal, readSnap, bool) {
+	v, err := o.schedule.NextAppointment(ctx, id)
+	if errors.Is(err, selfschedule.ErrNoUpcoming) {
+		return toolOK(callID, encodeNone()), nil, readSnap{ok: true, text: msgNoUpcoming}, false
+	}
+	if err != nil {
+		code, msg := classify(err)
+		o.logger.LogAttrs(ctx, slog.LevelWarn, "assist tool failed", slog.String("tool", toolNextAppointment), slog.String("code", code))
+		return toolErr(callID, code, msg), nil, readSnap{}, true
+	}
+	return toolOK(callID, encodeAppointment(v)), nil, readSnap{ok: true, text: nextMessage(v)}, false
+}
+
+func (o *Orchestrator) propose(ctx context.Context, callID string, fn func() (selfschedule.Proposal, error)) (ai.ToolResult, *selfschedule.Proposal, readSnap, bool) {
+	p, err := fn()
+	if err != nil {
+		code, msg := classify(err)
+		o.logger.LogAttrs(ctx, slog.LevelWarn, "assist tool failed", slog.String("code", code))
+		return toolErr(callID, code, msg), nil, readSnap{}, true
+	}
+	return toolOK(callID, encodeProposal(p)), &p, readSnap{}, false
+}
+
+func (o *Orchestrator) overContext(msgs []ai.Message) bool {
+	return contextExhausted(contextSize(o.request(msgs)), o.limits.MaxContextBytes)
+}
+
+func (o *Orchestrator) request(msgs []ai.Message) ai.Request {
+	cp := make([]ai.Message, len(msgs))
+	copy(cp, msgs)
+	return ai.Request{System: systemPrompt, Messages: cp, Tools: append([]ai.ToolDefinition(nil), toolDefinitions()...)}
+}
+
+func cloneAssistant(resp *ai.Response) ai.Message {
+	m := resp.AssistantMessage()
+	m.Text = capRunes(m.Text, maxStoredRunes)
+	if len(m.ProviderState) > 0 {
+		m.ProviderState = append([]byte(nil), m.ProviderState...)
+	}
+	if len(m.ToolCalls) > 0 {
+		m.ToolCalls = append([]ai.ToolCall(nil), m.ToolCalls...)
+		for i := range m.ToolCalls {
+			if len(m.ToolCalls[i].Arguments) > 0 {
+				m.ToolCalls[i].Arguments = append([]byte(nil), m.ToolCalls[i].Arguments...)
+			}
+		}
+	}
+	return m
+}
+
+func providerCode(err error) string {
+	var aerr *ai.Error
+	if errors.As(err, &aerr) && aerr.Kind != nil {
+		return aerr.Kind.Error()
+	}
+	return "failed"
+}
+
+func contextSize(req ai.Request) int {
+	n := len(req.System)
+	for _, m := range req.Messages {
+		n += len(m.Text) + len(m.ProviderState)
+		for _, c := range m.ToolCalls {
+			n += len(c.ID) + len(c.Name) + len(c.Arguments)
+		}
+		for _, res := range m.ToolResults {
+			n += len(res.CallID) + len(res.Content)
+		}
+	}
+	for _, t := range req.Tools {
+		n += len(t.Name) + len(t.Description) + len(t.Schema)
+	}
+	return n
+}

@@ -1,0 +1,31 @@
+// Package assist orquestra a conversa entre o provedor de IA (internal/ai) e
+// as ações de agenda (internal/selfschedule).
+//
+// Esta entrega é só o simulador offline, com dados fictícios. Não há
+// transporte de WhatsApp, webhook, credencial, chamada de rede a um modelo
+// nem ativação do canal. O futuro transporte — quando o canal oficial for
+// validado — deve chamar Handle com o destino já autenticado e enviar ao
+// paciente apenas Reply.Text. Ele não interpreta o texto do modelo como
+// confirmação e não escolhe clínica nem paciente.
+//
+// Identidade. Clínica e paciente vêm de selfschedule.Resolve (destino do
+// canal e telefone de quem escreveu). O modelo não recebe esses IDs e não
+// há argumento de função que os aceite. Telefone compartilhado só distingue
+// fichas já ligadas àquele número; dúvida vira o mesmo encaminhamento à
+// recepção, sem dizer se o telefone existe.
+//
+// Confirmação. O modelo pode propor agendar, cancelar ou remarcar.
+// Confirmar não é função do modelo: Handle só chama selfschedule.Confirm
+// quando a mensagem do paciente é um aceite explícito da proposta pendente
+// (uso único, expiração e nova conferência de prazo e horário ficam no
+// selfschedule). O texto que o paciente vê nessa hora é o Summary do
+// servidor, não uma paráfrase do modelo.
+//
+// Limites. Cada mensagem tem teto de iterações, ações, contexto, duração e
+// falhas. Chamada repetida (mesmo ID) não executa de novo; argumentos
+// inválidos ou função fora da lista não alteram a agenda.
+//
+// A sessão fica em memória. Sem o transporte não há onde persistir o
+// histórico nem o ProviderState entre processos; os dois são opacos e
+// reenviados intactos enquanto a sessão durar.
+package assist
