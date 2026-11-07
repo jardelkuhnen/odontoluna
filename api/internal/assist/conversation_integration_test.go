@@ -80,11 +80,13 @@ func TestNextCancelRescheduleAndAuthorization(t *testing.T) {
 	t.Parallel()
 	f := newFixture(t)
 	owner := f.patient(f.a, "Helena Sigilosa", f.phone(), true)
-	other := f.patient(f.a, "Joao Outra Ficha", f.phone(), true)
+	other := f.patient(f.a, "Joao Outra Ficha", f.phone(), false)
 	start, ok := nextSlot(time.Now(), 3*time.Hour, 4*24*time.Hour)
 	require.True(t, ok)
+	theirsAt, ok := nextSlot(start, 30*time.Minute, 6*24*time.Hour)
+	require.True(t, ok)
 	mine := f.appt(f.a, owner.id, start, secretReason)
-	theirs := f.appt(f.a, other.id, start.Add(48*time.Hour), "MOTIVO_DO_OUTRO_JBK104")
+	theirs := f.appt(f.a, other.id, theirsAt, "MOTIVO_DO_OUTRO_JBK104")
 
 	var n int
 	sim := f.script(func(req ai.Request, last ai.Message) *ai.Response {
