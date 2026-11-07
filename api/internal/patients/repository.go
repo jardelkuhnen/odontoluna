@@ -75,6 +75,20 @@ func (r *Repository) List(ctx context.Context, clinicID uuid.UUID, f ListFilter)
 	return out, total, nil
 }
 
+// ListActiveByPhone devolve os pacientes ativos cujo telefone ou WhatsApp é
+// phone, já normalizado por br.NormalizePhone.
+func (r *Repository) ListActiveByPhone(ctx context.Context, clinicID uuid.UUID, phone string) ([]Patient, error) {
+	rows, err := r.q.ListActivePatientsByPhone(ctx, db.ListActivePatientsByPhoneParams{ClinicID: clinicID, Phone: phone})
+	if err != nil {
+		return nil, err
+	}
+	out := make([]Patient, len(rows))
+	for i, p := range rows {
+		out[i] = toModel(p)
+	}
+	return out, nil
+}
+
 // one converte a linha e traduz os erros do banco para erros do domínio.
 func one(p db.Patient, err error) (Patient, error) {
 	var pgErr *pgconn.PgError

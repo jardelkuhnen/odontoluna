@@ -26,6 +26,7 @@ import (
 	"github.com/jardelkuhnen/odontoluna/api/internal/quotes"
 	"github.com/jardelkuhnen/odontoluna/api/internal/reports"
 	"github.com/jardelkuhnen/odontoluna/api/internal/rooms"
+	"github.com/jardelkuhnen/odontoluna/api/internal/selfschedule"
 	"github.com/jardelkuhnen/odontoluna/api/internal/signatures"
 	"github.com/jardelkuhnen/odontoluna/api/internal/signup"
 	"github.com/jardelkuhnen/odontoluna/api/internal/treatmentplans"
@@ -66,6 +67,9 @@ func New(cfg config.Config, logger *slog.Logger, pool *pgxpool.Pool, sender mail
 	// Por último: o PDF vai ao storage, então nenhum hook depois dele pode falhar a transação.
 	signaturesSvc := signatures.NewService(documentsSvc, appointmentsSvc, clinicsSvc, usersSvc, signatures.NewRepository(q))
 	appointmentsSvc.OnStatus(signaturesSvc.AppointmentStatusChanged)
+	// Base do autoatendimento de agenda: ainda sem adaptador de canal; só a
+	// configuração tem rota. Usa o mesmo appointmentsSvc, com os hooks acima.
+	selfScheduleSvc := selfschedule.NewService(selfschedule.NewRepository(q), clinicsSvc, patientsSvc, appointmentsSvc, roomsSvc, usersSvc, hoursSvc)
 	paymentsSvc := payments.NewService(pool, payments.NewRepository(q), quotesSvc, patientsSvc, chargesSvc)
 	reportsSvc := reports.NewService(reports.NewRepository(q))
 	signupSvc := signup.NewService(pool, signup.NewRepository(q), usersSvc, proceduresSvc, sender, cfg.AppURL)
@@ -76,6 +80,7 @@ func New(cfg config.Config, logger *slog.Logger, pool *pgxpool.Pool, sender mail
 		auth:         authhttp.NewHandler(authSvc),
 		clinics:      clinics.NewHandler(clinicsSvc),
 		hours:        clinichours.NewHandler(hoursSvc),
+		selfSchedule: selfschedule.NewHandler(selfScheduleSvc),
 		users:        users.NewHandler(usersSvc),
 		patients:     patients.NewHandler(patientsSvc),
 		rooms:        rooms.NewHandler(roomsSvc),

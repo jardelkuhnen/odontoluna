@@ -64,3 +64,10 @@ where clinic_id = @clinic_id
     or cpf like '%' || @digits::text || '%'
     or phone like '%' || @digits::text || '%'
     or whatsapp like '%' || @digits::text || '%');
+
+-- name: ListActivePatientsByPhone :many
+-- Pacientes ativos da clínica cujo telefone ou WhatsApp é phone (já normalizado).
+select * from patients
+where clinic_id = @clinic_id and archived_at is null
+  and (phone = @phone::text or whatsapp = @phone::text)
+order by created_at, id;
