@@ -24,7 +24,7 @@ func (h *Handler) Get(w http.ResponseWriter, r *http.Request) {
 		httpx.WriteError(w, err)
 		return
 	}
-	httpx.WriteJSON(w, http.StatusOK, toResponse(sel))
+	httpx.WriteJSON(w, http.StatusOK, toResponse(sel, h.svc.State(sel)))
 }
 
 // Put grava a escolha da clínica do token. clinic_id não vem do corpo.
@@ -40,5 +40,5 @@ func (h *Handler) Put(w http.ResponseWriter, r *http.Request) {
 		httpx.WriteError(w, err)
 		return
 	}
-	httpx.WriteJSON(w, http.StatusOK, toResponse(sel))
+	httpx.WriteJSON(w, http.StatusOK, toResponse(sel, h.svc.State(sel)))
 }

@@ -1,12 +1,13 @@
 // Package assistantsettings guarda, por clínica, o provedor e o modelo de IA
-// escolhidos na tela de configurações.
+// escolhidos na tela de configurações e diz o que o servidor pode fazer com
+// a escolha.
 //
-// A escolha não abre cliente, não lê AI_API_KEY e não liga o atendimento.
-// Os nomes batem com ai.ProviderSimulator, ai.ProviderClaude e
-// ai.ProviderGemini. Este pacote não importa internal/ai: o servidor HTTP
-// não deve puxar os SDKs (ADR 0007) e gravar a escolha não pode chamar o
-// modelo. O orquestrador offline continua recebendo o provedor que o
-// chamador injeta; esta entrega não o troca.
+// A escolha controla o orquestrador: internal/assist chama Service.Resolve
+// com o clinic_id do destino validado e monta o provedor daquela clínica
+// (docs/adr/0009). Gravar não abre cliente, não liga o atendimento e não
+// chama modelo. As chaves de API vêm do ambiente do servidor (Credentials),
+// nunca da tela. Os nomes batem com ai.ProviderSimulator, ai.ProviderClaude
+// e ai.ProviderGemini; este pacote não importa internal/ai.
 package assistantsettings
 
 import (
@@ -19,7 +20,8 @@ import (
 const (
 	// ProviderSimulator é o padrão. Não usa modelo nem chave.
 	ProviderSimulator = "simulator"
-	// ProviderClaude e ProviderGemini só são gravados. Não são abertos aqui.
+	// ProviderClaude e ProviderGemini são abertos por internal/assist, e só
+	// com chave no servidor.
 	ProviderClaude = "claude"
 	ProviderGemini = "gemini"
 

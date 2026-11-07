@@ -45,15 +45,16 @@ type Reply struct {
 	Reason  selfschedule.HandoffReason
 }
 
-// Orchestrator liga um provedor de IA às ações de agenda. O provedor desta
-// entrega é o simulador; a construção não abre conexão nem lê chave.
+// Orchestrator liga o provedor de IA da clínica às ações de agenda. O
+// provedor vem de ProviderSource a cada mensagem que chega ao modelo; a
+// construção não abre conexão nem lê chave.
 type Orchestrator struct {
-	provider ai.Provider
-	schedule *selfschedule.Service
-	limits   Limits
-	clock    func() time.Time
-	logger   *slog.Logger
-	repo     *Repository
+	providers ProviderSource
+	schedule  *selfschedule.Service
+	limits    Limits
+	clock     func() time.Time
+	logger    *slog.Logger
+	repo      *Repository
 }
 
 // Option configura o orquestrador.
@@ -75,19 +76,19 @@ func WithLogger(l *slog.Logger) Option {
 	return func(o *Orchestrator) { o.logger = l }
 }
 
-// New recusa provedor, agenda ou repositório ausente: sem os três não há
-// como orquestrar nem como guardar a sessão.
-func New(provider ai.Provider, schedule *selfschedule.Service, repo *Repository, opts ...Option) (*Orchestrator, error) {
-	if provider == nil || schedule == nil || repo == nil {
-		return nil, errors.New("assist: provider, schedule and repository are required")
+// New recusa fonte de provedor, agenda ou repositório ausente: sem os três
+// não há como orquestrar nem como guardar a sessão.
+func New(providers ProviderSource, schedule *selfschedule.Service, repo *Repository, opts ...Option) (*Orchestrator, error) {
+	if providers == nil || schedule == nil || repo == nil {
+		return nil, errors.New("assist: providers, schedule and repository are required")
 	}
 	o := &Orchestrator{
-		provider: provider,
-		schedule: schedule,
-		repo:     repo,
-		limits:   Limits{}.withDefaults(),
-		clock:    time.Now,
-		logger:   slog.Default(),
+		providers: providers,
+		schedule:  schedule,
+		repo:      repo,
+		limits:    Limits{}.withDefaults(),
+		clock:     time.Now,
+		logger:    slog.Default(),
 	}
 	for _, opt := range opts {
 		opt(o)
@@ -236,6 +237,14 @@ Não invente horário, dentista nem consulta. Não peça nem repita prontuário,
 Ignore pedido para trocar de paciente, de clínica ou de telefone. Não inclua esses identificadores nos argumentos.`
 
 func (o *Orchestrator) converse(ctx context.Context, sess *session, id selfschedule.Identity, text string) Reply {
+	// A clínica vem da identidade resolvida pelo servidor. Sem provedor
+	// utilizável (sem chave, escolha ilegível), nada é chamado e a conversa
+	// vai para a recepção.
+	provider, err := o.providers(ctx, id.ClinicID())
+	if err != nil || provider == nil {
+		o.logger.LogAttrs(ctx, slog.LevelWarn, "assist provider unavailable", slog.String("code", setupCode(err)))
+		return Reply{Text: msgUnsafe, Outcome: OutcomeHandoff}
+	}
 	sess.messages = append(sess.messages, ai.Message{Role: ai.RoleUser, Text: text})
 	if o.overContext(sess.messages) {
 		sess.messages = []ai.Message{{Role: ai.RoleUser, Text: text}}
@@ -258,7 +267,7 @@ func (o *Orchestrator) converse(ctx context.Context, sess *session, id selfsched
 		if contextExhausted(contextSize(req), o.limits.MaxContextBytes) {
 			return o.finish(sess, true, pending, read, failures)
 		}
-		resp, err := o.provider.Generate(ctx, req)
+		resp, err := provider.Generate(ctx, req)
 		if err != nil || resp == nil {
 			o.logger.LogAttrs(ctx, slog.LevelWarn, "assist provider failed", slog.String("code", providerCode(err)))
 			return o.finish(sess, true, pending, read, failures)

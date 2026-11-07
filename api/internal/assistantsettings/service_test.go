@@ -20,7 +20,7 @@ func TestServiceGetAndUpdate(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
 	env := testutil.TwoClinics(t)
-	svc := assistantsettings.NewService(assistantsettings.NewRepository(db.New(env.Pool)))
+	svc := assistantsettings.NewService(assistantsettings.NewRepository(db.New(env.Pool)), assistantsettings.NewCredentials("", ""))
 
 	got, err := svc.Get(ctx, env.A.Clinic.ID)
 	require.NoError(t, err)
@@ -53,4 +53,32 @@ func TestServiceGetAndUpdate(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, updated, again)
 	assert.Equal(t, assistantsettings.Selection{Provider: assistantsettings.ProviderClaude, Model: "claude-sonnet-4-5"}, b)
+}
+
+func TestServiceResolveIsPerClinicAndCarriesTheServerKey(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	env := testutil.TwoClinics(t)
+	repo := assistantsettings.NewRepository(db.New(env.Pool))
+	svc := assistantsettings.NewService(repo, assistantsettings.NewCredentials("claude-secret", ""))
+
+	_, err := svc.Update(ctx, env.A.Clinic.ID, assistantsettings.Selection{Provider: assistantsettings.ProviderClaude, Model: "claude-sonnet-4-5"})
+	require.NoError(t, err)
+	_, err = svc.Update(ctx, env.B.Clinic.ID, assistantsettings.Selection{Provider: assistantsettings.ProviderGemini, Model: "gemini-2.5-flash"})
+	require.NoError(t, err)
+
+	a, err := svc.Resolve(ctx, env.A.Clinic.ID)
+	require.NoError(t, err)
+	assert.Equal(t, assistantsettings.Selection{Provider: assistantsettings.ProviderClaude, Model: "claude-sonnet-4-5"}, a.Selection)
+	assert.Equal(t, assistantsettings.StateCredentialsPresent, a.State)
+	assert.Equal(t, "claude-secret", a.APIKey())
+
+	b, err := svc.Resolve(ctx, env.B.Clinic.ID)
+	require.NoError(t, err)
+	assert.Equal(t, assistantsettings.Selection{Provider: assistantsettings.ProviderGemini, Model: "gemini-2.5-flash"}, b.Selection)
+	assert.Equal(t, assistantsettings.StateMissingCredentials, b.State)
+	assert.Empty(t, b.APIKey(), "a chave do Claude não serve ao Gemini")
+
+	_, err = svc.Resolve(ctx, uuid.Nil)
+	assert.ErrorIs(t, err, httpx.ErrNotFound)
 }

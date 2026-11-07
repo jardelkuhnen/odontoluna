@@ -100,7 +100,7 @@ func TestAssistantSettingsEndpoint(t *testing.T) {
 		w := call(t, h, env.A.Admin.Token, http.MethodGet, assistantPath, "")
 		require.Equal(t, http.StatusOK, w.Code)
 		assert.Equal(t, selection{Provider: "simulator"}, data(t, w))
-		assert.ElementsMatch(t, []string{"provider", "model"}, keysOf(t, w))
+		assert.ElementsMatch(t, []string{"provider", "model", "integration"}, keysOf(t, w))
 		assert.NotContains(t, w.Body.String(), secretKey)
 		assert.NotContains(t, w.Body.String(), secretModel)
 		assert.NotContains(t, w.Body.String(), "api_key")
@@ -136,7 +136,7 @@ func TestAssistantSettingsEndpoint(t *testing.T) {
 		w := call(t, h, env.A.Admin.Token, http.MethodPut, assistantPath, `{"provider":" claude ","model":" claude-sonnet-4-5 ","api_key":"`+secretKey+`"}`)
 		require.Equal(t, http.StatusOK, w.Code, w.Body.String())
 		assert.Equal(t, selection{Provider: "claude", Model: "claude-sonnet-4-5"}, data(t, w))
-		assert.ElementsMatch(t, []string{"provider", "model"}, keysOf(t, w))
+		assert.ElementsMatch(t, []string{"provider", "model", "integration"}, keysOf(t, w))
 		assert.NotContains(t, w.Body.String(), secretKey)
 		assert.NotContains(t, w.Body.String(), "api_key")
 		assert.Equal(t, secretKey, os.Getenv("AI_API_KEY"))
@@ -154,5 +154,77 @@ func TestAssistantSettingsEndpoint(t *testing.T) {
 		assert.Equal(t, 120, noticeData(t, call(t, h, env.B.Admin.Token, http.MethodGet, noticePath, "")).ChangeNoticeMinutes)
 		require.Equal(t, http.StatusOK, call(t, h, env.B.Admin.Token, http.MethodPut, noticePath, `{"change_notice_minutes":15}`).Code)
 		assert.Equal(t, selection{Provider: "gemini", Model: "gemini-2.5-flash"}, data(t, call(t, h, env.B.Admin.Token, http.MethodGet, assistantPath, "")))
+	})
+}
+
+type integration struct {
+	State         string `json:"state"`
+	ChannelActive bool   `json:"channel_active"`
+}
+
+func integrationOf(t *testing.T, w *httptest.ResponseRecorder) integration {
+	t.Helper()
+	var env struct {
+		Data struct {
+			Integration integration `json:"integration"`
+		} `json:"data"`
+	}
+	require.NoError(t, json.Unmarshal(w.Body.Bytes(), &env), w.Body.String())
+	return env.Data.Integration
+}
+
+// A tela só diz a verdade se o estado vier da mesma regra do orquestrador:
+// chave do provedor escolhido no ambiente do servidor, nunca do corpo.
+func TestIntegrationStateFollowsServerKeys(t *testing.T) {
+	// Sem t.Parallel: o teste fixa variáveis de ambiente do processo.
+	t.Setenv("AI_API_KEY", "ambient-key-must-be-ignored")
+	env := testutil.TwoClinics(t)
+
+	cases := []struct {
+		name       string
+		claudeKey  string
+		geminiKey  string
+		provider   string
+		model      string
+		wantState  string
+		bodyHasKey bool
+	}{
+		{"simulator needs no key", "", "", "simulator", "", "simulator", false},
+		{"claude without keys", "", "", "claude", "claude-sonnet-4-5", "missing_credentials", false},
+		{"claude with only the gemini key", "", secretKey, "claude", "claude-sonnet-4-5", "missing_credentials", false},
+		{"claude with its key", secretKey, "", "claude", "claude-sonnet-4-5", "credentials_present", true},
+		{"gemini with its key", "", secretKey, "gemini", "gemini-2.5-flash", "credentials_present", true},
+		{"gemini with only the claude key", secretKey, "", "gemini", "gemini-2.5-flash", "missing_credentials", false},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			cfg := testutil.Config()
+			cfg.AIClaudeAPIKey, cfg.AIGeminiAPIKey = tc.claudeKey, tc.geminiKey
+			h := server.New(cfg, logging.New(io.Discard), env.Pool, &mail.FakeSender{})
+			body := `{"provider":"` + tc.provider + `","model":"` + tc.model + `"}`
+
+			put := call(t, h, env.A.Admin.Token, http.MethodPut, assistantPath, body)
+			require.Equal(t, http.StatusOK, put.Code, put.Body.String())
+			get := call(t, h, env.A.Admin.Token, http.MethodGet, assistantPath, "")
+			require.Equal(t, http.StatusOK, get.Code)
+
+			for _, w := range []*httptest.ResponseRecorder{put, get} {
+				assert.Equal(t, integration{State: tc.wantState, ChannelActive: false}, integrationOf(t, w))
+				assert.NotContains(t, w.Body.String(), secretKey)
+				assert.NotContains(t, w.Body.String(), "ambient-key")
+				assert.NotContains(t, w.Body.String(), "api_key")
+			}
+		})
+	}
+
+	t.Run("a clínica B não herda a escolha nem o estado da A", func(t *testing.T) {
+		cfg := testutil.Config()
+		cfg.AIClaudeAPIKey = secretKey
+		h := server.New(cfg, logging.New(io.Discard), env.Pool, &mail.FakeSender{})
+		require.Equal(t, http.StatusOK, call(t, h, env.A.Admin.Token, http.MethodPut, assistantPath, `{"provider":"claude","model":"claude-sonnet-4-5"}`).Code)
+
+		w := call(t, h, env.B.Admin.Token, http.MethodGet, assistantPath, "")
+		assert.Equal(t, selection{Provider: "simulator"}, data(t, w))
+		assert.Equal(t, integration{State: "simulator"}, integrationOf(t, w))
 	})
 }

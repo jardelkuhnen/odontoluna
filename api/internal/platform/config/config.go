@@ -41,6 +41,13 @@ type Config struct {
 	StorageBucket          string `env:"STORAGE_BUCKET,required,notEmpty"`
 	StorageAccessKeyID     string `env:"STORAGE_ACCESS_KEY_ID,required,notEmpty"`
 	StorageSecretAccessKey string `env:"STORAGE_SECRET_ACCESS_KEY,required,notEmpty"`
+
+	// Chaves dos provedores de IA do atendimento. São opcionais: sem chave,
+	// a clínica que escolheu aquele provedor é encaminhada à recepção e
+	// nenhuma chamada é feita (docs/adr/0009). Nunca vão ao frontend nem
+	// ao log.
+	AIClaudeAPIKey string `env:"AI_CLAUDE_API_KEY"`
+	AIGeminiAPIKey string `env:"AI_GEMINI_API_KEY"`
 }
 
 // Storage devolve a configuração do bucket.

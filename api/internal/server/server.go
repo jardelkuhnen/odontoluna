@@ -71,7 +71,13 @@ func New(cfg config.Config, logger *slog.Logger, pool *pgxpool.Pool, sender mail
 	// Base do autoatendimento de agenda: ainda sem adaptador de canal; só a
 	// configuração tem rota. Usa o mesmo appointmentsSvc, com os hooks acima.
 	selfScheduleSvc := selfschedule.NewService(selfschedule.NewRepository(q), clinicsSvc, patientsSvc, appointmentsSvc, roomsSvc, usersSvc, hoursSvc)
-	assistantSvc := assistantsettings.NewService(assistantsettings.NewRepository(q))
+	// As chaves de IA vêm só do ambiente e decidem o estado mostrado na tela e
+	// o que o orquestrador pode abrir (docs/adr/0009). Sem transporte de
+	// WhatsApp, nada instancia o orquestrador aqui ainda.
+	assistantSvc := assistantsettings.NewService(
+		assistantsettings.NewRepository(q),
+		assistantsettings.NewCredentials(cfg.AIClaudeAPIKey, cfg.AIGeminiAPIKey),
+	)
 	paymentsSvc := payments.NewService(pool, payments.NewRepository(q), quotesSvc, patientsSvc, chargesSvc)
 	reportsSvc := reports.NewService(reports.NewRepository(q))
 	signupSvc := signup.NewService(pool, signup.NewRepository(q), usersSvc, proceduresSvc, sender, cfg.AppURL)
