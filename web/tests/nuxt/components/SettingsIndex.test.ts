@@ -10,6 +10,14 @@ describe('Configurações (hub)', () => {
     expect(link!.attributes('href')).toBe('/inventory')
   })
 
+  it('mostra o atendimento automático com prazo e provedor', async () => {
+    const w = await mountSuspended(SettingsIndex)
+    const link = w.findAll('a').find(a => a.text().includes('Atendimento automático'))
+    expect(link).toBeDefined()
+    expect(link!.text()).toMatch(/Prazo para cancelar ou remarcar/)
+    expect(link!.attributes('href')).toBe('/settings/attendance')
+  })
+
   it('mantém o Estoque ao lado do Catálogo', async () => {
     const w = await mountSuspended(SettingsIndex)
     const titles = w.findAll('h2').map(h => h.text())

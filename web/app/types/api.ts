@@ -145,6 +145,17 @@ export interface ClinicProfile {
 /** Corpo de PUT /clinic: substitui todos os campos editáveis. */
 export type ClinicInput = Omit<ClinicProfile, 'id' | 'created_at' | 'updated_at'>
 
+/** `data` de GET/PUT /clinic/self-service. Minutos de antecedência (0 a 10080). */
+export interface SelfServiceSettings {
+  change_notice_minutes: number
+}
+
+/** `data` de GET/PUT /clinic/assistant. Sem chave de API. */
+export interface AssistantSettings {
+  provider: 'simulator' | 'claude' | 'gemini'
+  model: string
+}
+
 // users
 
 /** `data` de GET/POST/PUT /users (equipe, só admin). */

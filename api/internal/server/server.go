@@ -9,6 +9,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/jardelkuhnen/odontoluna/api/internal/appointments"
+	"github.com/jardelkuhnen/odontoluna/api/internal/assistantsettings"
 	"github.com/jardelkuhnen/odontoluna/api/internal/authhttp"
 	"github.com/jardelkuhnen/odontoluna/api/internal/clinichours"
 	"github.com/jardelkuhnen/odontoluna/api/internal/clinics"
@@ -70,6 +71,7 @@ func New(cfg config.Config, logger *slog.Logger, pool *pgxpool.Pool, sender mail
 	// Base do autoatendimento de agenda: ainda sem adaptador de canal; só a
 	// configuração tem rota. Usa o mesmo appointmentsSvc, com os hooks acima.
 	selfScheduleSvc := selfschedule.NewService(selfschedule.NewRepository(q), clinicsSvc, patientsSvc, appointmentsSvc, roomsSvc, usersSvc, hoursSvc)
+	assistantSvc := assistantsettings.NewService(assistantsettings.NewRepository(q))
 	paymentsSvc := payments.NewService(pool, payments.NewRepository(q), quotesSvc, patientsSvc, chargesSvc)
 	reportsSvc := reports.NewService(reports.NewRepository(q))
 	signupSvc := signup.NewService(pool, signup.NewRepository(q), usersSvc, proceduresSvc, sender, cfg.AppURL)
@@ -81,6 +83,7 @@ func New(cfg config.Config, logger *slog.Logger, pool *pgxpool.Pool, sender mail
 		clinics:      clinics.NewHandler(clinicsSvc),
 		hours:        clinichours.NewHandler(hoursSvc),
 		selfSchedule: selfschedule.NewHandler(selfScheduleSvc),
+		assistant:    assistantsettings.NewHandler(assistantSvc),
 		users:        users.NewHandler(usersSvc),
 		patients:     patients.NewHandler(patientsSvc),
 		rooms:        rooms.NewHandler(roomsSvc),

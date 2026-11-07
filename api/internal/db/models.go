@@ -125,6 +125,8 @@ type Clinic struct {
 	CreatedAt           time.Time
 	UpdatedAt           time.Time
 	ChangeNoticeMinutes int32
+	AssistantProvider   string
+	AssistantModel      string
 }
 
 type ClinicHour struct {

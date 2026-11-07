@@ -222,6 +222,7 @@ o pior bug possível no produto.
 | Área | admin | dentist | reception |
 |------|:-----:|:-------:|:---------:|
 | Clínica, equipe, salas | ✅ | — | — |
+| Atendimento automático (prazo, provedor e modelo) | ✅ | — | — |
 | Pacientes | ✅ | ✅ | ✅ |
 | Documentos do paciente — clínicos (exames, raio-X) | ✅ | ✅ | — |
 | Documentos do paciente — administrativos (RG, termos) | ✅ | ✅ | ver e enviar |
