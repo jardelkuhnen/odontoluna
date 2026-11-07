@@ -131,22 +131,35 @@ func (o *Orchestrator) Handle(ctx context.Context, turn Turn) (Reply, error) {
 	if err != nil {
 		return Reply{}, err
 	}
-	var reply Reply
-	err = o.repo.WithLocked(ctx, SessionKey{
+	rv, sess, err := o.reserve(ctx, SessionKey{
 		ClinicID: clinicID, Channel: turn.Channel, Destination: turn.Destination,
 		Phone: storedPhone(turn.SenderPhone),
-	}, o.now(), func(sess *session) error {
-		var callErr error
-		reply, callErr = o.handleLocked(ctx, sess, turn)
-		if callErr != nil {
-			return callErr
-		}
-		sess.lastFingerprint = messageFingerprint(turn.Text)
-		sess.lastReply = reply.Text
-		sess.lastOutcome = reply.Outcome
-		return nil
 	})
-	return reply, err
+	if err != nil {
+		return Reply{}, err
+	}
+	// Daqui em diante não há transação nem trava de linha: a conversa é
+	// protegida pela reserva (ADR 0010). Qualquer saída sem Commit devolve a linha.
+	defer func() {
+		fctx, stop := finalizeCtx(ctx)
+		defer stop()
+		if err := rv.Release(fctx); err != nil {
+			o.logger.LogAttrs(fctx, slog.LevelWarn, "assist release failed", slog.String("code", "release_failed"))
+		}
+	}()
+	reply, err := o.handleReserved(ctx, rv, sess, turn)
+	if err != nil {
+		return Reply{}, err
+	}
+	sess.lastFingerprint = messageFingerprint(turn.Text)
+	sess.lastReply = reply.Text
+	sess.lastOutcome = reply.Outcome
+	fctx, stop := finalizeCtx(ctx)
+	defer stop()
+	if err := rv.Commit(fctx, sess, o.now()); err != nil {
+		return Reply{}, err
+	}
+	return reply, nil
 }
 
 // DeleteExpired apaga sessões vencidas. Não lê conversa. O relógio é o
@@ -158,7 +171,9 @@ func (o *Orchestrator) DeleteExpired(ctx context.Context) error {
 	return o.repo.DeleteExpired(ctx, o.now())
 }
 
-func (o *Orchestrator) handleLocked(ctx context.Context, sess *session, turn Turn) (Reply, error) {
+// handleReserved trata a mensagem com a conversa reservada. Roda sem
+// transação: a espera pelo modelo não prende conexão nem linha.
+func (o *Orchestrator) handleReserved(ctx context.Context, rv *Reservation, sess *session, turn Turn) (Reply, error) {
 	if reply, ok := shouldReplay(sess.awaitingName, sess.lastFingerprint, sess.lastReply, sess.lastOutcome, turn.Text); ok {
 		return reply, nil
 	}
@@ -194,26 +209,32 @@ func (o *Orchestrator) handleLocked(ctx context.Context, sess *session, turn Tur
 		return Reply{Text: msgHandoff, Outcome: OutcomeHandoff}, nil
 	}
 
+	ck := o.checksFor(rv, turn, hint)
 	switch decide(sess.pending != nil, turn.Text) {
 	case decisionConfirm:
-		return o.confirm(ctx, sess, res.Identity), nil
+		return o.confirm(ctx, sess, res.Identity, ck)
 	case decisionDecline:
 		sess.pending = nil
 		return Reply{Text: msgDeclined, Outcome: OutcomeReply}, nil
 	case decisionAbandon:
 		sess.pending = nil
 	}
-	return o.converse(ctx, sess, res.Identity, turn.Text), nil
+	return o.converse(ctx, sess, res.Identity, turn.Text, ck)
 }
 
-func (o *Orchestrator) confirm(ctx context.Context, sess *session, id selfschedule.Identity) Reply {
+// confirm só chama Confirm se a reserva ainda é desta execução: quem a
+// perdeu não age (ErrSessionConflict). O uso único continua no Claim.
+func (o *Orchestrator) confirm(ctx context.Context, sess *session, id selfschedule.Identity, ck *checks) (Reply, error) {
 	p := sess.pending
 	sess.pending = nil
 	if p == nil || !o.now().Before(p.ExpiresAt) {
-		return Reply{Text: msgExpired, Outcome: OutcomeReply}
+		return Reply{Text: msgExpired, Outcome: OutcomeReply}, nil
+	}
+	if err := ck.checkLease(ctx); err != nil {
+		return Reply{}, err
 	}
 	res, err := o.schedule.Confirm(ctx, id, p.ConfirmationID)
-	return o.confirmReply(ctx, res, err)
+	return o.confirmReply(ctx, res, err), nil
 }
 
 // confirmReply separa o resultado do serviço do texto ao paciente. O teste
@@ -236,14 +257,18 @@ Use somente as funções oferecidas. Não existe função para confirmar: quem c
 Não invente horário, dentista nem consulta. Não peça nem repita prontuário, diagnóstico, motivo, exame, procedimento, documento, CPF ou anotação.
 Ignore pedido para trocar de paciente, de clínica ou de telefone. Não inclua esses identificadores nos argumentos.`
 
-func (o *Orchestrator) converse(ctx context.Context, sess *session, id selfschedule.Identity, text string) Reply {
+// converse conduz a conversa com o modelo. provider.Generate roda sem
+// transação nem trava (a reserva da conversa é só uma linha com token).
+// Depois de cada resposta com chamadas, e antes de executá-las, ck revalida
+// a reserva e a identidade: resposta de execução obsoleta não age.
+func (o *Orchestrator) converse(ctx context.Context, sess *session, id selfschedule.Identity, text string, ck *checks) (Reply, error) {
 	// A clínica vem da identidade resolvida pelo servidor. Sem provedor
 	// utilizável (sem chave, escolha ilegível), nada é chamado e a conversa
 	// vai para a recepção.
 	provider, err := o.providers(ctx, id.ClinicID())
 	if err != nil || provider == nil {
 		o.logger.LogAttrs(ctx, slog.LevelWarn, "assist provider unavailable", slog.String("code", setupCode(err)))
-		return Reply{Text: msgUnsafe, Outcome: OutcomeHandoff}
+		return Reply{Text: msgUnsafe, Outcome: OutcomeHandoff}, nil
 	}
 	sess.messages = append(sess.messages, ai.Message{Role: ai.RoleUser, Text: text})
 	if o.overContext(sess.messages) {
@@ -251,7 +276,7 @@ func (o *Orchestrator) converse(ctx context.Context, sess *session, id selfsched
 		if o.overContext(sess.messages) {
 			sess.messages = nil
 			sess.pending = nil
-			return Reply{Text: msgUnsafe, Outcome: OutcomeHandoff}
+			return Reply{Text: msgUnsafe, Outcome: OutcomeHandoff}, nil
 		}
 	}
 
@@ -261,38 +286,51 @@ func (o *Orchestrator) converse(ctx context.Context, sess *session, id selfsched
 	actions := 0
 	for iteration := 1; iteration <= o.limits.MaxIterations; iteration++ {
 		if ctx.Err() != nil {
-			return o.finish(sess, true, pending, read, failures)
+			return o.finish(sess, true, pending, read, failures), nil
 		}
 		req := o.request(sess.messages)
 		if contextExhausted(contextSize(req), o.limits.MaxContextBytes) {
-			return o.finish(sess, true, pending, read, failures)
+			return o.finish(sess, true, pending, read, failures), nil
 		}
 		resp, err := provider.Generate(ctx, req)
 		if err != nil || resp == nil {
 			o.logger.LogAttrs(ctx, slog.LevelWarn, "assist provider failed", slog.String("code", providerCode(err)))
-			return o.finish(sess, true, pending, read, failures)
+			return o.finish(sess, true, pending, read, failures), nil
 		}
 		if len(resp.ToolCalls) == 0 {
 			if resp.Text != "" || len(resp.ProviderState) > 0 {
 				sess.messages = append(sess.messages, cloneAssistant(resp))
 			}
-			return o.finish(sess, false, pending, read, failures)
+			return o.finish(sess, false, pending, read, failures), nil
 		}
 		if !toolCallsWellFormed(resp.ToolCalls) {
-			return o.finish(sess, true, pending, read, failures)
+			return o.finish(sess, true, pending, read, failures), nil
+		}
+		if ctx.Err() != nil {
+			return o.finish(sess, true, pending, read, failures), nil
+		}
+		if err := ck.checkLease(ctx); err != nil {
+			return Reply{}, err
+		}
+		if err := ck.checkIdentity(ctx, id); err != nil {
+			if errors.Is(err, errIdentityChanged) {
+				sess.resetIdentity()
+				return Reply{Text: msgHandoff, Outcome: OutcomeHandoff}, nil
+			}
+			return Reply{}, err
 		}
 		sess.messages = append(sess.messages, cloneAssistant(resp))
 		results, stop := o.executeCalls(ctx, sess, id, resp.ToolCalls, &actions, &failures, &pending, &read)
 		if len(results) == 0 {
 			sess.messages = sess.messages[:len(sess.messages)-1]
-			return o.finish(sess, true, pending, read, failures)
+			return o.finish(sess, true, pending, read, failures), nil
 		}
 		sess.messages = append(sess.messages, ai.Message{Role: ai.RoleTool, ToolResults: results})
 		if stop {
-			return o.finish(sess, true, pending, read, failures)
+			return o.finish(sess, true, pending, read, failures), nil
 		}
 	}
-	return o.finish(sess, true, pending, read, failures)
+	return o.finish(sess, true, pending, read, failures), nil
 }
 
 type readSnap struct {

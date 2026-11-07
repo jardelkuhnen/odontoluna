@@ -19,7 +19,7 @@ O que entra na linha:
 
 O que não entra: texto do paciente, texto do modelo, `ProviderState`, nota, motivo, documento, CPF, procedimento. O estado opaco do provedor segue não confiável: vale só na memória da mensagem atual e é descartado no fim dela. Recarregar a sessão não reexecuta chamada nem adota confirmação órfã. `Confirm` continua fora das funções do modelo, de uso único, e só corre se a mensagem nova for um aceite explícito da proposta ainda apontada pela sessão e não vencida.
 
-Concorrência: a mensagem trava a linha (`select … for update`) até gravar. Duas entregas da mesma conversa serializam. A reentrega do mesmo texto devolve a resposta já gravada e não chama o modelo nem `Confirm`.
+Concorrência: **substituída pelo [ADR 0010](0010-chamada-ia-fora-da-transacao.md)** — a linha não é mais travada durante a mensagem; uma reserva com token e prazo serializa as entregas da mesma conversa sem transação aberta. Texto original: a mensagem travava a linha (`select … for update`) até gravar. Duas entregas da mesma conversa serializam. A reentrega do mesmo texto devolve a resposta já gravada e não chama o modelo nem `Confirm`.
 
 Prazos, conferidos com o relógio do orquestrador (a confirmação no `selfschedule` confere de novo com o relógio dele):
 

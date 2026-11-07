@@ -636,16 +636,33 @@ type side struct {
 
 func newFixture(t *testing.T) *fixture {
 	t.Helper()
+	return newFixtureConns(t, 0)
+}
+
+// newFixtureConns monta os serviços sobre um pool de maxConns conexões (0 =
+// o do testutil). Um pool de uma conexão só serve se nenhuma transação ou
+// espera segurar a conexão durante a chamada ao modelo (JBK-108).
+func newFixtureConns(t *testing.T, maxConns int32) *fixture {
+	t.Helper()
 	env := testutil.TwoClinics(t)
-	q := db.New(env.Pool)
-	f := &fixture{t: t, ctx: context.Background(), env: env, pool: env.Pool}
+	pool := env.Pool
+	if maxConns > 0 {
+		cfg := env.Pool.Config()
+		cfg.MaxConns = maxConns
+		small, err := pgxpool.NewWithConfig(context.Background(), cfg)
+		require.NoError(t, err)
+		t.Cleanup(small.Close)
+		pool = small
+	}
+	q := db.New(pool)
+	f := &fixture{t: t, ctx: context.Background(), env: env, pool: pool}
 	f.patients = patients.NewService(patients.NewRepository(q))
 	roomsSvc := rooms.NewService(rooms.NewRepository(q))
-	usersSvc := users.NewService(env.Pool, users.NewRepository(q))
-	hours := clinichours.NewService(env.Pool, clinichours.NewRepository(q))
-	proceduresSvc := procedures.NewService(env.Pool, procedures.NewRepository(q))
-	f.appts = appointments.NewService(env.Pool, appointments.NewRepository(q), f.patients, roomsSvc, usersSvc, proceduresSvc,
-		inventory.NewService(env.Pool, inventory.NewRepository(q), proceduresSvc))
+	usersSvc := users.NewService(pool, users.NewRepository(q))
+	hours := clinichours.NewService(pool, clinichours.NewRepository(q))
+	proceduresSvc := procedures.NewService(pool, procedures.NewRepository(q))
+	f.appts = appointments.NewService(pool, appointments.NewRepository(q), f.patients, roomsSvc, usersSvc, proceduresSvc,
+		inventory.NewService(pool, inventory.NewRepository(q), proceduresSvc))
 	f.svc = selfschedule.NewService(selfschedule.NewRepository(q), clinics.NewService(clinics.NewRepository(q)), f.patients, f.appts, roomsSvc, usersSvc, hours)
 	f.a = f.side(env.A, roomsSvc, hours)
 	f.b = f.side(env.B, roomsSvc, hours)

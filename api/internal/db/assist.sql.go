@@ -12,19 +12,23 @@ import (
 	"github.com/google/uuid"
 )
 
-const deleteAssistSession = `-- name: DeleteAssistSession :exec
+const deleteAssistSession = `-- name: DeleteAssistSession :execrows
 delete from assist_sessions
-where id = $1 and clinic_id = $2
+where id = $1 and clinic_id = $2 and processing_token = $3
 `
 
 type DeleteAssistSessionParams struct {
 	ID       uuid.UUID
 	ClinicID uuid.UUID
+	Token    *uuid.UUID
 }
 
-func (q *Queries) DeleteAssistSession(ctx context.Context, arg DeleteAssistSessionParams) error {
-	_, err := q.db.Exec(ctx, deleteAssistSession, arg.ID, arg.ClinicID)
-	return err
+func (q *Queries) DeleteAssistSession(ctx context.Context, arg DeleteAssistSessionParams) (int64, error) {
+	result, err := q.db.Exec(ctx, deleteAssistSession, arg.ID, arg.ClinicID, arg.Token)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }
 
 const deleteAssistSessionCalls = `-- name: DeleteAssistSessionCalls :exec
@@ -44,7 +48,8 @@ func (q *Queries) DeleteAssistSessionCalls(ctx context.Context, arg DeleteAssist
 
 const deleteExpiredAssistSessions = `-- name: DeleteExpiredAssistSessions :exec
 delete from assist_sessions
-where expires_at <= $1 or created_at <= $2
+where (expires_at <= $1 or created_at <= $2)
+  and (processing_token is null or processing_until <= $1)
 `
 
 type DeleteExpiredAssistSessionsParams struct {
@@ -145,29 +150,82 @@ func (q *Queries) ListAssistSessionCalls(ctx context.Context, arg ListAssistSess
 	return items, nil
 }
 
-const lockAssistSession = `-- name: LockAssistSession :one
-select id, clinic_id, channel, destination, phone, awaiting_name, name_hint,
-  pending_confirmation_id, pending_expires_at, pending_operation, pending_starts_at,
-  pending_appointment_id, pending_summary, last_message_sha256, last_reply, last_outcome,
-  created_at, updated_at, expires_at, version
-from assist_sessions
-where clinic_id = $1 and channel = $2 and destination = $3 and phone = $4
-for update
+const releaseAssistSession = `-- name: ReleaseAssistSession :execrows
+update assist_sessions set processing_token = null, processing_until = null
+where id = $1 and clinic_id = $2 and processing_token = $3
 `
 
-type LockAssistSessionParams struct {
+type ReleaseAssistSessionParams struct {
+	ID       uuid.UUID
+	ClinicID uuid.UUID
+	Token    *uuid.UUID
+}
+
+func (q *Queries) ReleaseAssistSession(ctx context.Context, arg ReleaseAssistSessionParams) (int64, error) {
+	result, err := q.db.Exec(ctx, releaseAssistSession, arg.ID, arg.ClinicID, arg.Token)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const renewAssistSession = `-- name: RenewAssistSession :execrows
+update assist_sessions set processing_until = $1
+where id = $2 and clinic_id = $3 and processing_token = $4
+`
+
+type RenewAssistSessionParams struct {
+	Until    *time.Time
+	ID       uuid.UUID
+	ClinicID uuid.UUID
+	Token    *uuid.UUID
+}
+
+// Confere que a reserva ainda é do token e estende o prazo.
+func (q *Queries) RenewAssistSession(ctx context.Context, arg RenewAssistSessionParams) (int64, error) {
+	result, err := q.db.Exec(ctx, renewAssistSession,
+		arg.Until,
+		arg.ID,
+		arg.ClinicID,
+		arg.Token,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const reserveAssistSession = `-- name: ReserveAssistSession :one
+update assist_sessions set
+  processing_token = $1,
+  processing_until = $2,
+  version = version + 1
+where clinic_id = $3 and channel = $4 and destination = $5 and phone = $6
+  and (processing_token is null or processing_until <= $7)
+returning id, clinic_id, channel, destination, phone, awaiting_name, name_hint, pending_confirmation_id, pending_expires_at, pending_operation, pending_starts_at, pending_appointment_id, pending_summary, last_message_sha256, last_reply, last_outcome, created_at, updated_at, expires_at, version, processing_token, processing_until
+`
+
+type ReserveAssistSessionParams struct {
+	Token       *uuid.UUID
+	Until       *time.Time
 	ClinicID    uuid.UUID
 	Channel     string
 	Destination string
 	Phone       string
+	Now         *time.Time
 }
 
-func (q *Queries) LockAssistSession(ctx context.Context, arg LockAssistSessionParams) (AssistSession, error) {
-	row := q.db.QueryRow(ctx, lockAssistSession,
+// Reserva curta (ADR 0010): só pega a linha se ninguém a reserva ou se a
+// reserva anterior venceu. Uma instrução, sem for update.
+func (q *Queries) ReserveAssistSession(ctx context.Context, arg ReserveAssistSessionParams) (AssistSession, error) {
+	row := q.db.QueryRow(ctx, reserveAssistSession,
+		arg.Token,
+		arg.Until,
 		arg.ClinicID,
 		arg.Channel,
 		arg.Destination,
 		arg.Phone,
+		arg.Now,
 	)
 	var i AssistSession
 	err := row.Scan(
@@ -191,6 +249,8 @@ func (q *Queries) LockAssistSession(ctx context.Context, arg LockAssistSessionPa
 		&i.UpdatedAt,
 		&i.ExpiresAt,
 		&i.Version,
+		&i.ProcessingToken,
+		&i.ProcessingUntil,
 	)
 	return i, err
 }
@@ -210,9 +270,11 @@ update assist_sessions set
   last_outcome = $11,
   created_at = $12,
   expires_at = $13,
+  processing_token = null,
+  processing_until = null,
   updated_at = now(),
   version = version + 1
-where id = $14 and clinic_id = $15 and version = $16
+where id = $14 and clinic_id = $15 and version = $16 and processing_token = $17
 `
 
 type UpdateAssistSessionParams struct {
@@ -232,6 +294,7 @@ type UpdateAssistSessionParams struct {
 	ID                    uuid.UUID
 	ClinicID              uuid.UUID
 	Version               int64
+	Token                 *uuid.UUID
 }
 
 func (q *Queries) UpdateAssistSession(ctx context.Context, arg UpdateAssistSessionParams) (int64, error) {
@@ -252,6 +315,7 @@ func (q *Queries) UpdateAssistSession(ctx context.Context, arg UpdateAssistSessi
 		arg.ID,
 		arg.ClinicID,
 		arg.Version,
+		arg.Token,
 	)
 	if err != nil {
 		return 0, err
