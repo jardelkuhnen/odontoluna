@@ -43,6 +43,17 @@ func (s *Service) Exists(ctx context.Context, clinicID, id uuid.UUID) (bool, err
 	return s.repo.Exists(ctx, clinicID, id)
 }
 
+// FindActiveByPhone devolve os pacientes ativos da clínica ligados ao telefone
+// (campo phone ou whatsapp), na ordem de cadastro. O telefone é normalizado;
+// inválido não encontra ninguém. Usado pela identificação do autoatendimento.
+func (s *Service) FindActiveByPhone(ctx context.Context, clinicID uuid.UUID, phone string) ([]Patient, error) {
+	p, ok := br.NormalizePhone(phone)
+	if !ok {
+		return nil, nil
+	}
+	return s.repo.ListActiveByPhone(ctx, clinicID, p)
+}
+
 // Update substitui os campos editáveis.
 func (s *Service) Update(ctx context.Context, clinicID, id uuid.UUID, d Data) (Patient, error) {
 	d, err := s.normalize(d)

@@ -161,6 +161,61 @@ func (q *Queries) GetPatient(ctx context.Context, arg GetPatientParams) (Patient
 	return i, err
 }
 
+const listActivePatientsByPhone = `-- name: ListActivePatientsByPhone :many
+select id, clinic_id, full_name, social_name, cpf, birth_date, sex, phone, whatsapp, email, zip_code, street, number, complement, district, city, state, notes, archived_at, created_at, updated_at from patients
+where clinic_id = $1 and archived_at is null
+  and (phone = $2::text or whatsapp = $2::text)
+order by created_at, id
+`
+
+type ListActivePatientsByPhoneParams struct {
+	ClinicID uuid.UUID
+	Phone    string
+}
+
+// Pacientes ativos da clínica cujo telefone ou WhatsApp é phone (já normalizado).
+func (q *Queries) ListActivePatientsByPhone(ctx context.Context, arg ListActivePatientsByPhoneParams) ([]Patient, error) {
+	rows, err := q.db.Query(ctx, listActivePatientsByPhone, arg.ClinicID, arg.Phone)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []Patient
+	for rows.Next() {
+		var i Patient
+		if err := rows.Scan(
+			&i.ID,
+			&i.ClinicID,
+			&i.FullName,
+			&i.SocialName,
+			&i.Cpf,
+			&i.BirthDate,
+			&i.Sex,
+			&i.Phone,
+			&i.Whatsapp,
+			&i.Email,
+			&i.ZipCode,
+			&i.Street,
+			&i.Number,
+			&i.Complement,
+			&i.District,
+			&i.City,
+			&i.State,
+			&i.Notes,
+			&i.ArchivedAt,
+			&i.CreatedAt,
+			&i.UpdatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listPatients = `-- name: ListPatients :many
 
 select id, clinic_id, full_name, social_name, cpf, birth_date, sex, phone, whatsapp, email, zip_code, street, number, complement, district, city, state, notes, archived_at, created_at, updated_at from patients

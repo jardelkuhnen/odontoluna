@@ -64,25 +64,36 @@ type AppointmentProcedure struct {
 	QuoteItemID   *uuid.UUID
 }
 
+type ChannelDestination struct {
+	ID          uuid.UUID
+	ClinicID    uuid.UUID
+	Channel     string
+	Destination string
+	Active      bool
+	CreatedAt   time.Time
+	UpdatedAt   time.Time
+}
+
 type Clinic struct {
-	ID             uuid.UUID
-	LegalName      *string
-	TradeName      string
-	DocumentType   string
-	Document       string
-	CroResponsible *string
-	Email          *string
-	Phone          *string
-	ZipCode        *string
-	Street         *string
-	Number         *string
-	Complement     *string
-	District       *string
-	City           *string
-	State          *string
-	Timezone       string
-	CreatedAt      time.Time
-	UpdatedAt      time.Time
+	ID                  uuid.UUID
+	LegalName           *string
+	TradeName           string
+	DocumentType        string
+	Document            string
+	CroResponsible      *string
+	Email               *string
+	Phone               *string
+	ZipCode             *string
+	Street              *string
+	Number              *string
+	Complement          *string
+	District            *string
+	City                *string
+	State               *string
+	Timezone            string
+	CreatedAt           time.Time
+	UpdatedAt           time.Time
+	ChangeNoticeMinutes int32
 }
 
 type ClinicHour struct {
@@ -321,6 +332,22 @@ type Room struct {
 	ArchivedAt *time.Time
 	CreatedAt  time.Time
 	UpdatedAt  time.Time
+}
+
+type SelfServiceConfirmation struct {
+	ID            uuid.UUID
+	ClinicID      uuid.UUID
+	PatientID     uuid.UUID
+	Operation     string
+	AppointmentID *uuid.UUID
+	DentistID     *uuid.UUID
+	RoomID        *uuid.UUID
+	StartsAt      *time.Time
+	EndsAt        *time.Time
+	ExpiresAt     time.Time
+	UsedAt        *time.Time
+	CreatedAt     time.Time
+	UpdatedAt     time.Time
 }
 
 type SignatureAudit struct {

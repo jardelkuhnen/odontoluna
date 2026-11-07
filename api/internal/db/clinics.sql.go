@@ -19,7 +19,7 @@ insert into clinics (
   $1, $2, $3, $4, $5, $6, $7,
   $8, $9, $10, $11, $12, $13, $14
 )
-returning id, legal_name, trade_name, document_type, document, cro_responsible, email, phone, zip_code, street, number, complement, district, city, state, timezone, created_at, updated_at
+returning id, legal_name, trade_name, document_type, document, cro_responsible, email, phone, zip_code, street, number, complement, district, city, state, timezone, created_at, updated_at, change_notice_minutes
 `
 
 type CreateClinicParams struct {
@@ -76,12 +76,13 @@ func (q *Queries) CreateClinic(ctx context.Context, arg CreateClinicParams) (Cli
 		&i.Timezone,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.ChangeNoticeMinutes,
 	)
 	return i, err
 }
 
 const getClinic = `-- name: GetClinic :one
-select id, legal_name, trade_name, document_type, document, cro_responsible, email, phone, zip_code, street, number, complement, district, city, state, timezone, created_at, updated_at from clinics
+select id, legal_name, trade_name, document_type, document, cro_responsible, email, phone, zip_code, street, number, complement, district, city, state, timezone, created_at, updated_at, change_notice_minutes from clinics
 where id = $1
 `
 
@@ -107,6 +108,7 @@ func (q *Queries) GetClinic(ctx context.Context, clinicID uuid.UUID) (Clinic, er
 		&i.Timezone,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.ChangeNoticeMinutes,
 	)
 	return i, err
 }
@@ -119,7 +121,7 @@ update clinics set
   district = $12, city = $13, state = $14, timezone = $15,
   updated_at = now()
 where id = $16
-returning id, legal_name, trade_name, document_type, document, cro_responsible, email, phone, zip_code, street, number, complement, district, city, state, timezone, created_at, updated_at
+returning id, legal_name, trade_name, document_type, document, cro_responsible, email, phone, zip_code, street, number, complement, district, city, state, timezone, created_at, updated_at, change_notice_minutes
 `
 
 type UpdateClinicParams struct {
@@ -180,6 +182,7 @@ func (q *Queries) UpdateClinic(ctx context.Context, arg UpdateClinicParams) (Cli
 		&i.Timezone,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.ChangeNoticeMinutes,
 	)
 	return i, err
 }

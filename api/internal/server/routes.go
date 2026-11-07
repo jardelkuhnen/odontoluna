@@ -27,6 +27,7 @@ import (
 	"github.com/jardelkuhnen/odontoluna/api/internal/quotes"
 	"github.com/jardelkuhnen/odontoluna/api/internal/reports"
 	"github.com/jardelkuhnen/odontoluna/api/internal/rooms"
+	"github.com/jardelkuhnen/odontoluna/api/internal/selfschedule"
 	"github.com/jardelkuhnen/odontoluna/api/internal/signatures"
 	"github.com/jardelkuhnen/odontoluna/api/internal/signup"
 	"github.com/jardelkuhnen/odontoluna/api/internal/treatmentplans"
@@ -49,6 +50,7 @@ type deps struct {
 	auth         *authhttp.Handler
 	clinics      *clinics.Handler
 	hours        *clinichours.Handler
+	selfSchedule *selfschedule.Handler
 	users        *users.Handler
 	patients     *patients.Handler
 	rooms        *rooms.Handler
@@ -97,6 +99,7 @@ func routes(cfg config.Config, logger *slog.Logger, d deps) http.Handler {
 			r.Mount("/clinic", clinics.Routes(d.clinics))
 			// Rota estática: o chi a prefere ao "/clinic/*" do Mount acima.
 			r.Mount("/clinic/hours", clinichours.Routes(d.hours))
+			r.Mount("/clinic/self-service", selfschedule.Routes(d.selfSchedule))
 			r.Mount("/users", users.Routes(d.users))
 			r.Get("/professionals", d.users.Professionals)
 			r.Mount("/patients", patients.Routes(d.patients))
