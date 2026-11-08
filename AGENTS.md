@@ -425,6 +425,16 @@ cd web && npm run dev | npm run lint | npm run test | npm run e2e
 cd web && npm run test:mutation       # Stryker incremental
 ```
 
+### Migrations por agente
+
+Aplicar ou conferir migrations é a skill
+`.claude/skills/odontoluna-migrations/SKILL.md`
+(`name: odontoluna-migrations`). O frontmatter `description` é o gatilho.
+Ela exige o ambiente `local` ou `teste`, preserva alterações locais, consulta
+pendências e só então executa `status`, `up` e `status` no destino
+autorizado. `make -C api migrate` continua o atalho local: carrega o `.env`
+e só faz `up`. Não autoriza produção.
+
 Login de demonstração: `admin@demo.odontoluna.dev` / `demo1234`.
 
 ### Testcontainers no Colima (macOS)
@@ -534,6 +544,12 @@ confirmação a cada passo. Comandos detalhados na skill `orca-linear`
 4. Só encerrar após o passo 3. Bloqueado ou com dúvida que impede concluir:
    comentar o bloqueio na issue e parar. O hook `Stop` lembra o agente quando
    a branch tem trabalho sem PR aberto.
+
+### Migrations em ambiente autorizado (skill `odontoluna-migrations`)
+
+Skill do repositório em `.claude/skills/odontoluna-migrations/SKILL.md`.
+Use para aplicar ou conferir migrations no banco local ou de teste. Não
+entra em `skills-lock.json`: esse arquivo trava só skill de origem externa.
 
 ### Auditoria de segurança (skill `security-audit`)
 

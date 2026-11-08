@@ -92,6 +92,13 @@ apontar para o banco errado. O `goose` exige a conexão de sessão (porta
 `DATABASE_URL="$REMOTE_DATABASE_URL" go run ./cmd/cli migrate status`
 (dentro de `api/`).
 
+Agentes não usam estes alvos do `make`. O procedimento é a skill
+`.claude/skills/odontoluna-migrations/SKILL.md`: ambiente explícito,
+`status` antes e depois, e a CLI só no processo filho. `make migrate`
+carrega o `.env` local e só faz `up`. `make migrate-remote` também só faz
+`up`, e o Make imprime a receita com a URL já expandida. Nenhum dos dois
+autoriza produção.
+
 Login de demonstração: `admin@demo.odontoluna.dev` / `demo1234`. Como o
 ambiente é público na internet, **troque a senha** ou mantenha a URL privada.
 
