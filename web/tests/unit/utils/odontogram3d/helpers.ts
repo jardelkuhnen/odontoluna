@@ -55,3 +55,39 @@ export function cubeIndices(inward = false): Uint32Array {
   }
   return new Uint32Array(idx)
 }
+
+/**
+ * Arestas irregulares de uma malha: de borda (só um sentido, sem a oposta) e
+ * não-variedade (mesmo sentido usado por mais de um triângulo). Malha fechada
+ * e bem orientada tem zero das duas; `isClosed` vale só para esse caso.
+ */
+export function edgeStats(mesh: Pick<Mesh, 'indices'>): { boundary: number, nonManifold: number } {
+  const directed = new Map<string, number>()
+  const { indices } = mesh
+  for (let k = 0; k < indices.length; k += 3) {
+    for (let e = 0; e < 3; e++) {
+      const key = `${indices[k + e]!}>${indices[k + (e + 1) % 3]!}`
+      directed.set(key, (directed.get(key) ?? 0) + 1)
+    }
+  }
+  let boundary = 0
+  let nonManifold = 0
+  for (const [key, count] of directed) {
+    const [a, b] = key.split('>')
+    if (count > 1) nonManifold++
+    if (!directed.has(`${b}>${a}`)) boundary++
+  }
+  return { boundary, nonManifold }
+}
+
+/** Todo vértice tem o espelho em X (mesmo y, z), dentro de `tol`. */
+export function isMirrorSymmetricInX(mesh: Pick<Mesh, 'positions'>, tol = 1e-3): boolean {
+  const q = (v: number): number => Math.round(v / tol)
+  const seen = new Set<string>()
+  const p = mesh.positions
+  for (let k = 0; k < p.length; k += 3) seen.add(`${q(p[k]!)},${q(p[k + 1]!)},${q(p[k + 2]!)}`)
+  for (let k = 0; k < p.length; k += 3) {
+    if (!seen.has(`${q(-p[k]!)},${q(p[k + 1]!)},${q(p[k + 2]!)}`)) return false
+  }
+  return true
+}
