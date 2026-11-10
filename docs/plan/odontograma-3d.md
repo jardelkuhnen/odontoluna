@@ -10,8 +10,8 @@ vira uma issue no Linear.
   tarefa herda o critério de pronto geral; abaixo estão só os específicos.
 - **Mock** = protótipo da vista, "Odontograma 3D OdontoLuna"
   (<https://claude.ai/artifact/6QnueUbsqHa9kkFsZ9QKug>, privado do autor). É
-  a fonte de cópia, como o DentalPin é no plano do MVP. O código dele entra
-  no repositório na O3D-02; até lá só existe no artefato.
+  a fonte de cópia, como o DentalPin é no plano do MVP. O código-fonte
+  está em [`odontograma-3d-mock/`](odontograma-3d-mock/README.md) (O3D-02).
 - **Tamanho:** P ≤ 1 dia · M 1–3 dias · G 3–5 dias (tempo de agente + revisão).
 - **Bloqueada por:** a tarefa só começa depois que essas estiverem mescladas
   na `main`.
@@ -296,7 +296,8 @@ A vista só aparece para o usuário na O3D-08. Até lá o código entra na
   recomendado, este plano é revisto antes de a O3D-03 começar.
 
 ### O3D-02 · Código do mock no repositório
-- **Tipo:** docs · **Tamanho:** P · **Bloqueada por:** —
+- **Tipo:** docs · **Tamanho:** P · **Bloqueada por:** — · **Situação:**
+  concluída junto com este plano
 - **Escopo:** trazer o código-fonte do mock para servir de fonte de cópia.
   É referência, não código de produção: fica fora de `web/`, do lint e da CI.
 - **Arquivos:** `docs/plan/odontograma-3d-mock/` com `src/page.html`,

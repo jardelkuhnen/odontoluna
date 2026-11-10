@@ -1,0 +1,166 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Odontograma 3D OdontoLuna</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+/*__CSS__*/
+</style>
+</head>
+<body>
+<main class="page">
+  <header class="page-head">
+    <h1>Odontograma 3D</h1>
+    <p>Mock da terceira vista do odontograma, ao lado de Arcada e Compacta. Usa as marcações do paciente de demonstração do seed, mais um selante, um implante planejado e duas bandas para mostrar todos os tipos.</p>
+  </header>
+
+  <section class="card" id="card" aria-labelledby="card-title">
+    <header class="card-head">
+      <div class="card-title">
+        <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M8 14s1.5 2 4 2 4-2 4-2"/><path d="M9 9h.01"/><path d="M15 9h.01"/></svg>
+        <h2 id="card-title">Odontograma</h2>
+      </div>
+      <div class="card-actions">
+        <div class="seg" id="seg-view" role="group" aria-label="Formato do odontograma">
+          <button type="button" data-value="arch" aria-pressed="false">Arcada</button>
+          <button type="button" data-value="compact" aria-pressed="false">Compacta</button>
+          <button type="button" data-value="3d" aria-pressed="true">3D</button>
+        </div>
+        <div class="seg" id="seg-dentition" role="group" aria-label="Dentição">
+          <button type="button" data-value="permanent" aria-pressed="true">Permanentes</button>
+          <button type="button" data-value="deciduous" aria-pressed="false" disabled title="A vista 3D do mock cobre só a dentição permanente">Decíduos</button>
+          <button type="button" data-value="mixed" aria-pressed="false" disabled title="A vista 3D do mock cobre só a dentição permanente">Misto</button>
+        </div>
+        <button type="button" class="btn" id="btn-present">
+          <svg class="icon-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 3H5a2 2 0 0 0-2 2v3"/><path d="M21 8V5a2 2 0 0 0-2-2h-3"/><path d="M3 16v3a2 2 0 0 0 2 2h3"/><path d="M16 21h3a2 2 0 0 0 2-2v-3"/></svg>
+          Apresentar
+        </button>
+        <button type="button" class="btn present-close" id="btn-close-present">
+          <svg class="icon-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>
+          Fechar
+        </button>
+      </div>
+    </header>
+
+    <div class="card-body">
+      <div class="odo3d" id="view-3d">
+        <div class="odo3d-bar" id="bar-arch">
+          <div class="seg" id="seg-preset" role="group" aria-label="Vista da câmera">
+            <button type="button" data-value="default" aria-pressed="true">Perspectiva</button>
+            <button type="button" data-value="front" aria-pressed="false">Frente</button>
+            <button type="button" data-value="right" aria-pressed="false" aria-label="Lado direito do paciente">Direita</button>
+            <button type="button" data-value="left" aria-pressed="false" aria-label="Lado esquerdo do paciente">Esquerda</button>
+            <button type="button" data-value="upper" aria-pressed="false" aria-label="Oclusal superior">Superior</button>
+            <button type="button" data-value="lower" aria-pressed="false" aria-label="Oclusal inferior">Inferior</button>
+            <button type="button" data-value="skull" aria-pressed="false">Crânio</button>
+          </div>
+        </div>
+        <div class="odo3d-bar" id="bar-structure" hidden>
+          <button type="button" class="btn btn-outline" id="btn-back">
+            <svg class="icon-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m12 19-7-7 7-7"/><path d="M19 12H5"/></svg>
+            Voltar à arcada
+          </button>
+          <h3 id="structure-title">Estrutura do dente</h3>
+        </div>
+
+        <div class="odo3d-stage" id="stage">
+          <canvas id="canvas" tabindex="0" role="img" aria-label="Odontograma em 3D. Use as setas para percorrer os dentes e Enter para abrir a estrutura do dente selecionado."></canvas>
+          <div class="odo3d-overlay" data-overlay aria-hidden="true"></div>
+          <div class="odo3d-tools">
+            <button type="button" class="btn btn-icon" id="btn-reset" aria-label="Voltar à vista inicial" title="Voltar à vista inicial">
+              <svg class="icon-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/></svg>
+            </button>
+            <button type="button" class="btn btn-icon" id="btn-zoom-in" aria-label="Aproximar" title="Aproximar">
+              <svg class="icon-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14"/><path d="M12 5v14"/></svg>
+            </button>
+            <button type="button" class="btn btn-icon" id="btn-zoom-out" aria-label="Afastar" title="Afastar">
+              <svg class="icon-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14"/></svg>
+            </button>
+          </div>
+          <p class="odo3d-status" id="stage-status" role="status">Gerando o crânio…</p>
+          <div class="odo3d-fallback" id="stage-fallback" hidden>
+            <strong>A vista 3D não abriu neste aparelho</strong>
+            <span>O navegador não liberou o WebGL. Use a vista Arcada ou Compacta, que mostram as mesmas marcações.</span>
+          </div>
+        </div>
+
+        <div class="controls" id="controls-arch">
+          <div class="field">
+            <span class="field-label" id="label-bone">Osso</span>
+            <div class="seg" id="seg-bone" role="group" aria-labelledby="label-bone">
+              <button type="button" data-value="solid" aria-pressed="false">Sólido</button>
+              <button type="button" data-value="xray" aria-pressed="true">Raio-X</button>
+              <button type="button" data-value="none" aria-pressed="false">Oculto</button>
+            </div>
+          </div>
+          <div class="field field-grow">
+            <label class="field-label" for="jaw">Abertura da boca</label>
+            <input type="range" id="jaw" min="0" max="26" step="1" value="5">
+            <output id="jaw-out" for="jaw">5°</output>
+          </div>
+          <label class="switch">
+            <input type="checkbox" id="numbers" role="switch" checked>
+            <span class="switch-track" aria-hidden="true"></span>
+            Números
+          </label>
+        </div>
+        <div class="controls" id="controls-structure" hidden>
+          <div class="field">
+            <span class="field-label" id="label-cut">Corte</span>
+            <div class="seg" id="seg-cut" role="group" aria-labelledby="label-cut">
+              <button type="button" data-value="md" aria-pressed="true">Mésio-distal</button>
+              <button type="button" data-value="vl" aria-pressed="false">Vestíbulo-lingual</button>
+            </div>
+          </div>
+          <div class="field field-grow">
+            <label class="field-label" for="cut-depth">Profundidade</label>
+            <input type="range" id="cut-depth" min="0" max="90" step="1" value="50">
+            <output id="cut-out" for="cut-depth">50%</output>
+          </div>
+          <label class="switch">
+            <input type="checkbox" id="support" role="switch" checked>
+            <span class="switch-track" aria-hidden="true"></span>
+            Osso e gengiva
+          </label>
+        </div>
+      </div>
+
+      <div class="placeholder" id="view-other" hidden>
+        <strong id="other-title">Vista Arcada</strong>
+        <p>Esta vista já existe no app e ficou fora do mock. A seleção e as marcações são as mesmas nas três vistas.</p>
+        <button type="button" class="btn btn-primary" id="btn-back-3d">Voltar para a vista 3D</button>
+      </div>
+
+      <p class="hint" id="hint"></p>
+      <ul class="legend" id="legend" aria-label="Legenda"></ul>
+      <div class="layers" id="layers" role="group" aria-label="Camadas do dente" hidden></div>
+    </div>
+  </section>
+
+  <section class="card" id="panel" aria-label="Dente selecionado" hidden></section>
+
+  <details class="notes">
+    <summary>Como isso encaixa no código do OdontoLuna</summary>
+    <ul>
+      <li><code>OdontogramView</code> ganha <code>'3d'</code> em <code>utils/odontogram.ts</code>, e <code>PatientOdontogram.vue</code> passa a alternar para um <code>Odontogram3D</code> com as mesmas props e o mesmo <code>@select</code> de <code>OdontogramArch</code>.</li>
+      <li>O componente roda só no cliente e carrega sob demanda (<code>Odontogram3D.client.vue</code>), para o WebGL ficar fora do SSR e do bundle inicial.</li>
+      <li>Posição dos dentes, face a partir da normal e cor por marcação são funções puras, testáveis com Vitest e Stryker. O desenho WebGL fica fino.</li>
+      <li>O mock não usa biblioteca 3D: é WebGL direto. Trocar por three.js ou TresJS é possível, mas é dependência nova e pede ADR.</li>
+      <li>Tokens novos em <code>tokens.css</code>: raiz, osso e as sete camadas anatômicas.</li>
+      <li>Em aberto: dentição decídua e mista em 3D, modelos anatômicos reais no lugar da geometria gerada por código, e marcar as faces direto na vista 3D.</li>
+    </ul>
+  </details>
+  <p class="sr-only" id="live" aria-live="polite"></p>
+</main>
+<script>
+(() => {
+'use strict';
+/*__JS__*/
+})();
+</script>
+</body>
+</html>

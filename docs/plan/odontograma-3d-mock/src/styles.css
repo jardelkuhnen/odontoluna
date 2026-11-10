@@ -1,0 +1,454 @@
+/* Tokens copiados de web/app/assets/css/tokens.css (claro e escuro).
+   Layout: uma coluna, o cartão "Odontograma" do prontuário com a vista 3D no corpo
+   e o painel do dente logo abaixo. */
+:root {
+  color-scheme: light;
+  --font-sans: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', sans-serif;
+
+  --color-canvas: #FBFAF8;
+  --color-surface: #FFFFFF;
+  --color-surface-muted: #F4F2EF;
+  --color-border-subtle: rgba(15, 17, 22, 0.06);
+  --color-border: rgba(15, 17, 22, 0.10);
+  --color-border-strong: rgba(15, 17, 22, 0.18);
+  --color-text: rgba(15, 17, 22, 0.92);
+  --color-text-muted: #615D59;
+  --color-text-subtle: #94908A;
+
+  --color-primary: #0EA5E9;
+  --color-primary-soft: #E0F2FE;
+  --color-primary-soft-text: #075985;
+  --color-info-soft: #E0F2FE;
+  --color-info-text: #075985;
+  --color-info-accent: #0284C7;
+  --color-danger-soft: #FEE2E2;
+  --color-danger-text: #991B1B;
+  --color-danger-accent: #DC2626;
+
+  --color-odo-canvas: #F6EFE6;
+  --color-odo-tooth: #FFFBF4;
+  --color-odo-outline: #8B7765;
+  --color-odo-gold: #C9A24B;
+  --color-odo-gold-glow: rgba(201, 162, 75, 0.35);
+
+  /* Tokens novos que a vista 3D pede (não existem no tokens.css). */
+  --color-odo-root: #E6D0A4;
+  --color-odo-bone: #E9DCC6;
+  --color-anat-enamel: #CCD8DD;
+  --color-anat-dentin: #E9C87E;
+  --color-anat-pulp: #D5606A;
+  --color-anat-cementum: #C49C61;
+  --color-anat-ligament: #A8626E;
+  --color-anat-bone: #EFE3CC;
+  --color-anat-bone-pore: #D6C29E;
+  --color-anat-gum: #E7A6A2;
+
+  --radius-sm: 4px;
+  --radius-md: 8px;
+  --radius-lg: 12px;
+  --radius-pill: 9999px;
+  --shadow-xs: 0 1px 1px rgba(15, 17, 22, 0.04);
+  --shadow-sm: 0 1px 2px rgba(15, 17, 22, 0.06), 0 1px 1px rgba(15, 17, 22, 0.04);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    color-scheme: dark;
+    --color-canvas: #161513;
+    --color-surface: #1F1D1A;
+    --color-surface-muted: #2A2724;
+    --color-border-subtle: rgba(255, 255, 255, 0.06);
+    --color-border: rgba(255, 255, 255, 0.10);
+    --color-border-strong: rgba(255, 255, 255, 0.18);
+    --color-text: #F5F4F1;
+    --color-text-muted: #BFBAB3;
+    --color-text-subtle: #8C8780;
+    --color-primary: #38BDF8;
+    --color-primary-soft: #0C3B5A;
+    --color-primary-soft-text: #BAE6FD;
+    --color-info-soft: #0C3B5A;
+    --color-info-text: #BAE6FD;
+    --color-info-accent: #38BDF8;
+    --color-danger-soft: #4C1414;
+    --color-danger-text: #FCA5A5;
+    --color-danger-accent: #F87171;
+    --color-odo-canvas: #26221D;
+    --color-odo-tooth: #E9E0D2;
+    --color-odo-outline: #A8957F;
+    --color-odo-gold: #E0BC66;
+    --color-odo-gold-glow: rgba(224, 188, 102, 0.40);
+    --color-odo-root: #C4AE84;
+    --color-odo-bone: #9C8F7B;
+    --color-anat-enamel: #B9C8CE;
+    --color-anat-dentin: #D6B467;
+    --color-anat-pulp: #D5606A;
+    --color-anat-cementum: #A9844E;
+    --color-anat-ligament: #9A5562;
+    --color-anat-bone: #CDBFA6;
+    --color-anat-bone-pore: #A39378;
+    --color-anat-gum: #D48E8C;
+    --shadow-xs: 0 1px 1px rgba(0, 0, 0, 0.3);
+    --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.4);
+  }
+}
+
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --color-canvas: #161513;
+  --color-surface: #1F1D1A;
+  --color-surface-muted: #2A2724;
+  --color-border-subtle: rgba(255, 255, 255, 0.06);
+  --color-border: rgba(255, 255, 255, 0.10);
+  --color-border-strong: rgba(255, 255, 255, 0.18);
+  --color-text: #F5F4F1;
+  --color-text-muted: #BFBAB3;
+  --color-text-subtle: #8C8780;
+  --color-primary: #38BDF8;
+  --color-primary-soft: #0C3B5A;
+  --color-primary-soft-text: #BAE6FD;
+  --color-info-soft: #0C3B5A;
+  --color-info-text: #BAE6FD;
+  --color-info-accent: #38BDF8;
+  --color-danger-soft: #4C1414;
+  --color-danger-text: #FCA5A5;
+  --color-danger-accent: #F87171;
+  --color-odo-canvas: #26221D;
+  --color-odo-tooth: #E9E0D2;
+  --color-odo-outline: #A8957F;
+  --color-odo-gold: #E0BC66;
+  --color-odo-gold-glow: rgba(224, 188, 102, 0.40);
+  --color-odo-root: #C4AE84;
+  --color-odo-bone: #9C8F7B;
+  --color-anat-enamel: #B9C8CE;
+  --color-anat-dentin: #D6B467;
+  --color-anat-pulp: #D5606A;
+  --color-anat-cementum: #A9844E;
+  --color-anat-ligament: #9A5562;
+  --color-anat-bone: #CDBFA6;
+  --color-anat-bone-pore: #A39378;
+  --color-anat-gum: #D48E8C;
+  --shadow-xs: 0 1px 1px rgba(0, 0, 0, 0.3);
+  --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.4);
+}
+
+*, *::before, *::after { box-sizing: border-box; }
+
+html { -webkit-text-size-adjust: 100%; }
+
+body {
+  margin: 0;
+  background: var(--color-canvas);
+  color: var(--color-text);
+  font-family: var(--font-sans);
+  font-size: 14px;
+  line-height: 1.5;
+  font-feature-settings: 'cv11', 'ss01', 'tnum';
+  -webkit-font-smoothing: antialiased;
+}
+
+h1, h2, h3, h4, p, ul { margin: 0; }
+ul { padding: 0; list-style: none; }
+button, input { font: inherit; color: inherit; }
+[hidden] { display: none !important; }
+
+:focus-visible { outline: 2px solid var(--color-primary); outline-offset: 2px; }
+
+.sr-only {
+  position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px;
+  overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0;
+}
+
+.page {
+  max-width: 1024px;
+  margin: 0 auto;
+  padding: 20px 16px 48px;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.page-head { display: flex; flex-direction: column; gap: 2px; }
+.page-head h1 { font-size: 22px; line-height: 30px; font-weight: 700; letter-spacing: -0.005em; text-wrap: balance; }
+.page-head p { color: var(--color-text-muted); max-width: 68ch; }
+
+/* --- Cartão (SectionCard) ---------------------------------------------------- */
+.card {
+  background: var(--color-surface);
+  border-radius: var(--radius-lg);
+  box-shadow: 0 0 0 1px var(--color-border-subtle), var(--shadow-sm);
+  padding: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  min-width: 0;
+}
+.card-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+.card-title { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.card-title h2 { font-size: 18px; line-height: 26px; font-weight: 600; letter-spacing: -0.005em; }
+.card-title svg { color: var(--color-text-muted); flex: none; }
+.card-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; min-width: 0; max-width: 100%; }
+.card-body { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+
+.icon { width: 18px; height: 18px; flex: none; }
+.icon-sm { width: 16px; height: 16px; flex: none; }
+
+/* --- Controle segmentado (SegmentedControl) ----------------------------------- */
+.seg {
+  display: inline-flex;
+  max-width: 100%;
+  gap: 2px;
+  padding: 2px;
+  border-radius: var(--radius-md);
+  background: var(--color-surface-muted);
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.seg::-webkit-scrollbar { display: none; }
+.seg button {
+  flex: none;
+  border: 0;
+  background: transparent;
+  color: var(--color-text-muted);
+  font-size: 14px;
+  font-weight: 500;
+  line-height: 20px;
+  padding: 4px 12px;
+  min-height: 30px;
+  border-radius: 6px;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background-color 150ms, color 150ms;
+}
+.seg button:hover { color: var(--color-text); }
+.seg button[aria-pressed="true"] { background: var(--color-surface); color: var(--color-text); box-shadow: var(--shadow-xs); }
+.seg button:disabled { color: var(--color-text-subtle); cursor: not-allowed; }
+@media (pointer: coarse) { .seg button { min-height: 40px; } }
+
+/* --- Botões -------------------------------------------------------------------- */
+.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  border: 0;
+  border-radius: 6px;
+  padding: 6px 10px;
+  min-height: 32px;
+  font-size: 14px;
+  font-weight: 500;
+  line-height: 20px;
+  cursor: pointer;
+  background: var(--color-surface-muted);
+  color: var(--color-text);
+  transition: background-color 150ms, color 150ms, box-shadow 150ms;
+}
+.btn:hover { background: color-mix(in srgb, var(--color-surface-muted) 80%, var(--color-text) 8%); }
+.btn-outline { background: transparent; box-shadow: inset 0 0 0 1px var(--color-border-strong); }
+.btn-outline:hover { background: var(--color-surface-muted); }
+.btn-primary { background: var(--color-primary-soft); color: var(--color-primary-soft-text); }
+.btn-primary:hover { background: color-mix(in srgb, var(--color-primary-soft) 88%, var(--color-primary) 12%); }
+.btn-ghost { background: transparent; color: var(--color-text-muted); }
+.btn-ghost:hover { background: var(--color-surface-muted); color: var(--color-text); }
+.btn:disabled { opacity: 0.55; cursor: not-allowed; }
+.btn-icon { padding: 6px; min-width: 32px; }
+@media (pointer: coarse) { .btn { min-height: 40px; } .btn-icon { min-width: 40px; } }
+
+/* --- Vista 3D -------------------------------------------------------------------- */
+.odo3d { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+.odo3d-bar { display: flex; align-items: center; gap: 8px 12px; flex-wrap: wrap; min-width: 0; }
+.odo3d-bar h3 { font-size: 15px; line-height: 22px; font-weight: 600; font-variant-numeric: tabular-nums; }
+
+.odo3d-stage {
+  position: relative;
+  height: clamp(320px, 56vh, 540px);
+  border-radius: var(--radius-md);
+  background: var(--color-odo-canvas);
+  overflow: hidden;
+}
+.odo3d-stage canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+  touch-action: none;
+  cursor: grab;
+  outline-offset: -2px;
+  border-radius: var(--radius-md);
+}
+.odo3d-stage canvas:active { cursor: grabbing; }
+.odo3d-overlay { position: absolute; inset: 0; pointer-events: none; overflow: hidden; }
+.odo3d-num, .odo3d-badge { position: absolute; left: 0; top: 0; will-change: transform; }
+.odo3d-num {
+  font-size: 11px;
+  line-height: 14px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  color: var(--color-odo-outline);
+  padding: 0 3px;
+  border-radius: var(--radius-sm);
+  background: color-mix(in srgb, var(--color-odo-canvas) 72%, transparent);
+}
+.odo3d-num.is-selected { color: var(--color-surface); background: var(--color-odo-gold); }
+.odo3d-badge svg { display: block; width: 100%; height: 100%; }
+.odo3d-badge[data-status="existing"] { color: var(--color-info-accent); }
+.odo3d-badge[data-status="planned"] { color: var(--color-danger-accent); }
+
+.odo3d-status {
+  position: absolute;
+  left: 10px;
+  bottom: 10px;
+  padding: 3px 8px;
+  border-radius: var(--radius-pill);
+  background: var(--color-surface);
+  color: var(--color-text-muted);
+  font-size: 12px;
+  font-weight: 500;
+  box-shadow: var(--shadow-xs);
+}
+.odo3d-tools { position: absolute; right: 8px; top: 8px; display: flex; flex-direction: column; gap: 6px; }
+.odo3d-tools .btn { background: var(--color-surface); box-shadow: var(--shadow-xs); }
+.odo3d-fallback {
+  position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center;
+  gap: 6px; padding: 24px; text-align: center;
+}
+.odo3d-fallback strong { font-size: 15px; font-weight: 600; }
+.odo3d-fallback span { color: var(--color-text-muted); max-width: 44ch; }
+
+.controls { display: flex; align-items: center; gap: 10px 20px; flex-wrap: wrap; min-width: 0; }
+.field { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.field-label { font-size: 12px; line-height: 16px; font-weight: 500; color: var(--color-text-subtle); white-space: nowrap; }
+.field output { flex: none; font-size: 12px; font-weight: 500; color: var(--color-text-muted); font-variant-numeric: tabular-nums; min-width: 4ch; text-align: right; }
+/* Controle deslizante: trilho e botão próprios; `--fill` (0 a 100%) vem do script. */
+input[type="range"] {
+  -webkit-appearance: none; appearance: none;
+  width: 132px; height: 24px; margin: 0; background: transparent; cursor: pointer;
+}
+input[type="range"]::-webkit-slider-runnable-track {
+  height: 4px; border-radius: var(--radius-pill);
+  background: linear-gradient(to right, var(--color-primary) var(--fill, 50%), var(--color-border-strong) var(--fill, 50%));
+}
+input[type="range"]::-moz-range-track { height: 4px; border-radius: var(--radius-pill); background: var(--color-border-strong); }
+input[type="range"]::-moz-range-progress { height: 4px; border-radius: var(--radius-pill); background: var(--color-primary); }
+input[type="range"]::-webkit-slider-thumb {
+  -webkit-appearance: none; appearance: none; width: 16px; height: 16px; margin-top: -6px; border-radius: 50%;
+  background: var(--color-surface); box-shadow: 0 0 0 2px var(--color-primary), var(--shadow-xs);
+}
+input[type="range"]::-moz-range-thumb {
+  width: 12px; height: 12px; border-radius: 50%; border: 2px solid var(--color-primary); background: var(--color-surface);
+}
+.field-grow { flex: 1 1 250px; }
+.field-grow input[type="range"] { flex: 1; width: auto; min-width: 90px; }
+
+.switch { display: inline-flex; align-items: center; gap: 8px; cursor: pointer; font-size: 14px; color: var(--color-text-muted); min-height: 32px; }
+.switch input { position: absolute; opacity: 0; width: 1px; height: 1px; }
+.switch-track {
+  position: relative; width: 32px; height: 18px; border-radius: var(--radius-pill);
+  background: var(--color-border-strong); transition: background-color 150ms; flex: none;
+}
+.switch-track::after {
+  content: ''; position: absolute; top: 2px; left: 2px; width: 14px; height: 14px; border-radius: 50%;
+  background: var(--color-surface); box-shadow: var(--shadow-xs); transition: transform 150ms;
+}
+.switch input:checked + .switch-track { background: var(--color-primary); }
+.switch input:checked + .switch-track::after { transform: translateX(14px); }
+.switch input:focus-visible + .switch-track { outline: 2px solid var(--color-primary); outline-offset: 2px; }
+
+.hint { font-size: 12px; line-height: 16px; font-weight: 500; color: var(--color-text-subtle); max-width: 72ch; }
+
+/* --- Legenda (OdontogramLegend) --------------------------------------------------- */
+.legend { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 16px; font-size: 12px; font-weight: 500; color: var(--color-text-muted); }
+.legend li { display: inline-flex; align-items: center; gap: 6px; }
+.legend-swatch { width: 12px; height: 12px; border-radius: 3px; flex: none; }
+.legend-swatch.is-existing { background: var(--color-info-accent); }
+.legend-swatch.is-planned { background: var(--color-danger-accent); }
+.legend-swatch.is-kind { box-shadow: inset 0 0 0 1px currentColor; }
+.legend-swatch.is-restoration { background: currentColor; }
+.legend-swatch.is-cavity { background: repeating-linear-gradient(45deg, currentColor 0 1.5px, transparent 1.5px 3.5px); }
+.legend-swatch.is-sealant { background: radial-gradient(currentColor 1px, transparent 1.3px) 0 0 / 4px 4px; }
+.legend svg { width: 14px; height: 14px; }
+
+/* --- Camadas do dente ---------------------------------------------------------------- */
+.layers { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 6px; }
+.layer {
+  display: grid;
+  grid-template-columns: 14px 1fr;
+  gap: 2px 10px;
+  align-items: center;
+  text-align: left;
+  width: 100%;
+  border: 0;
+  border-radius: var(--radius-md);
+  padding: 8px 10px;
+  background: transparent;
+  cursor: pointer;
+  box-shadow: inset 0 0 0 1px var(--color-border-subtle);
+  transition: background-color 150ms, box-shadow 150ms;
+}
+.layer:hover { background: var(--color-surface-muted); }
+.layer[aria-pressed="true"] { background: var(--color-surface-muted); box-shadow: inset 0 0 0 1px var(--color-border-strong); }
+.layer-swatch { width: 14px; height: 14px; border-radius: 4px; box-shadow: inset 0 0 0 1px var(--color-border); }
+.layer-name { font-size: 14px; font-weight: 500; line-height: 20px; }
+.layer-text { grid-column: 2; font-size: 12px; line-height: 16px; color: var(--color-text-muted); }
+
+/* --- Painel do dente (ToothPanel) ------------------------------------------------------ */
+.panel-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; }
+.panel-head h3 { font-size: 15px; line-height: 22px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.panel-head p { color: var(--color-text-muted); }
+.panel-section { display: flex; flex-direction: column; gap: 8px; }
+.panel-section h4 { font-size: 12px; line-height: 16px; font-weight: 500; color: var(--color-text-subtle); }
+.marks { display: flex; flex-direction: column; gap: 6px; }
+.marks li { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.empty { color: var(--color-text-muted); }
+.badge { display: inline-flex; align-items: center; padding: 1px 8px; border-radius: var(--radius-pill); font-size: 12px; font-weight: 500; line-height: 18px; }
+.badge.is-existing { background: var(--color-info-soft); color: var(--color-info-text); }
+.badge.is-planned { background: var(--color-danger-soft); color: var(--color-danger-text); }
+.faces { display: grid; grid-template-columns: repeat(auto-fit, minmax(128px, 1fr)); gap: 8px; }
+.face {
+  display: flex; flex-direction: column; align-items: flex-start; gap: 0; text-align: left;
+  border: 0; border-radius: 6px; padding: 6px 10px; min-height: 44px; cursor: pointer;
+  background: transparent; box-shadow: inset 0 0 0 1px var(--color-border-strong);
+  transition: background-color 150ms, box-shadow 150ms;
+}
+.face:hover { background: var(--color-surface-muted); }
+.face[aria-pressed="true"] { background: var(--color-primary-soft); color: var(--color-primary-soft-text); box-shadow: none; }
+.face small { font-size: 12px; line-height: 16px; color: var(--color-text-subtle); font-weight: 400; }
+.face[aria-pressed="true"] small { color: inherit; }
+.face span { font-size: 14px; font-weight: 500; }
+.panel-actions { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.panel-actions small { font-size: 12px; color: var(--color-text-subtle); }
+
+.placeholder {
+  display: flex; flex-direction: column; align-items: center; gap: 10px; text-align: center;
+  padding: 40px 16px; border-radius: var(--radius-md); background: var(--color-surface-muted); color: var(--color-text-muted);
+}
+.placeholder strong { color: var(--color-text); font-size: 15px; font-weight: 600; }
+.placeholder p { max-width: 46ch; }
+
+.notes { color: var(--color-text-muted); }
+.notes summary { cursor: pointer; font-weight: 500; color: var(--color-text); padding: 6px 0; }
+.notes ul { display: flex; flex-direction: column; gap: 8px; padding: 8px 0 0 18px; list-style: disc; max-width: 76ch; }
+.notes code { font-size: 12.5px; background: var(--color-surface-muted); padding: 1px 5px; border-radius: var(--radius-sm); color: var(--color-text); }
+
+/* --- Apresentação (OdontogramPresentation): o cartão toma a tela ----------------------- */
+.present-head, .present-close { display: none; }
+.card.is-presenting {
+  position: fixed; inset: 0; z-index: 50; border-radius: 0; box-shadow: none; overflow-y: auto;
+  background: var(--color-odo-canvas); padding: 16px;
+}
+.card.is-presenting .card-actions > :not(.present-close) { display: none; }
+.card.is-presenting .present-close { display: inline-flex; background: var(--color-surface); min-height: 44px; padding: 8px 14px; }
+.card.is-presenting .card-title h2 { font-size: 22px; line-height: 30px; font-weight: 700; }
+.card.is-presenting .card-body { flex: 1; min-height: 0; }
+.card.is-presenting .odo3d { flex: 1; min-height: 0; }
+.card.is-presenting .odo3d-stage { flex: 1; height: auto; min-height: 300px; }
+.card.is-presenting .hint { display: none; }
+.card.is-presenting .legend { justify-content: center; font-size: 14px; padding: 4px 0; }
+body.is-presenting { overflow: hidden; }
+
+@media (min-width: 640px) {
+  .page { padding: 28px 24px 56px; }
+  .card { padding: 20px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { transition-duration: 0.01ms !important; }
+}
