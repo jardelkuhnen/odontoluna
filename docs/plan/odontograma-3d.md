@@ -45,10 +45,11 @@ vira uma issue no Linear.
 - Histórico do odontograma em 3D e periodontograma.
 - Tipos novos de marcação (ex.: tratamento de canal): pedem mudança de API.
 
-## Decisões pendentes
+## Decisões
 
-Registrar no ADR da O3D-01 antes de implementar (`AGENTS.md` §14). O resto
-do plano assume as opções recomendadas.
+Aceitas em 2026-11-10 com a opção **A** em D1 a D4, registradas no
+[ADR 0011](../adr/0011-odontograma-3d.md) (`AGENTS.md` §14). Abaixo ficam as
+alternativas, para o caso de revisão.
 
 ### D1 · Motor de desenho
 
@@ -287,7 +288,7 @@ A vista só aparece para o usuário na O3D-08. Até lá o código entra na
 
 ### O3D-01 · ADR da vista 3D
 - **Tipo:** docs · **Tamanho:** P · **Bloqueada por:** — · **Responsável:**
-  humano decide, agente redige
+  humano decide, agente redige · **Situação:** feita (ADR 0011, JBK-112)
 - **Escopo:** registrar D1 a D4 com contexto, decisão, alternativas e
   consequências, no formato dos ADRs existentes.
 - **Arquivos:** `docs/adr/NNNN-odontograma-3d.md` (próximo número livre na
