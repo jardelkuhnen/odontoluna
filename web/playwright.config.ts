@@ -38,7 +38,11 @@ export default defineConfig({
   projects: [
     {
       name: 'chromium',
-      use: { ...devices['Desktop Chrome'] }
+      use: {
+        ...devices['Desktop Chrome'],
+        // A vista 3D usa WebGL; em máquina sem GPU o Chromium cai no SwiftShader (software).
+        launchOptions: { args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] }
+      }
     }
   ]
 })

@@ -44,6 +44,9 @@
   --color-odo-outline: #8B7765;
   --color-odo-gold: #C9A24B;
   --color-odo-gold-glow: rgba(201, 162, 75, 0.45);
+  /* Vista 3D: raiz do dente e osso (cores do mock) */
+  --color-odo-root: #E6D0A4;
+  --color-odo-bone: #E9DCC6;
 
   /* Radius */
   --radius-xs: 4px;
@@ -105,6 +108,8 @@
   --color-odo-outline: #A8957F;
   --color-odo-gold: #E0BC66;
   --color-odo-gold-glow: rgba(224, 188, 102, 0.45);
+  --color-odo-root: #C4AE84;
+  --color-odo-bone: #9C8F7B;
 
   /* Shadows disabled in dark — elevation via surface colour */
   --shadow-xs: none;
