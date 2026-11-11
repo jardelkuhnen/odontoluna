@@ -67,6 +67,24 @@ interface Program {
 
 const NO_FACES = new Float32Array(20)
 
+const CONTEXT_ATTRS: WebGLContextAttributes = { antialias: true, alpha: false, stencil: true, depth: true, premultipliedAlpha: false }
+
+/** Abre o contexto: WebGL 2 se houver, senão WebGL 1. `getContext` pode lançar (contexto negado). */
+function createContext(canvas: HTMLCanvasElement): { gl: WebGLRenderingContext | WebGL2RenderingContext, isGl2: boolean } {
+  const open = (type: string) => {
+    try {
+      return canvas.getContext(type, CONTEXT_ATTRS) as WebGLRenderingContext | WebGL2RenderingContext | null
+    } catch {
+      return null
+    }
+  }
+  const gl2 = open('webgl2')
+  if (gl2) return { gl: gl2, isGl2: true }
+  const gl = open('webgl') ?? open('experimental-webgl')
+  if (!gl) throw new Error('webgl-unavailable')
+  return { gl, isGl2: false }
+}
+
 export class Renderer {
   readonly gl: WebGLRenderingContext | WebGL2RenderingContext
   readonly canvas: HTMLCanvasElement
@@ -84,19 +102,7 @@ export class Renderer {
   private height = 2
 
   constructor(canvas: HTMLCanvasElement) {
-    const attrs: WebGLContextAttributes = { antialias: true, alpha: false, stencil: true, depth: true, premultipliedAlpha: false }
-    let gl: WebGLRenderingContext | WebGL2RenderingContext | null = null
-    let isGl2 = false
-    try {
-      gl = canvas.getContext('webgl2', attrs)
-      isGl2 = !!gl
-    } catch { gl = null }
-    if (!gl) {
-      try {
-        gl = (canvas.getContext('webgl', attrs) || canvas.getContext('experimental-webgl', attrs)) as WebGLRenderingContext | null
-      } catch { gl = null }
-    }
-    if (!gl) throw new Error('webgl-unavailable')
+    const { gl, isGl2 } = createContext(canvas)
     this.gl = gl
     this.canvas = canvas
     this.uint32 = isGl2 || !!gl.getExtension('OES_element_index_uint')

@@ -122,10 +122,26 @@ export class Viewer {
 
   /* --- Estado vindo de fora ------------------------------------------------- */
 
-  setMarks(marks: OdontogramMark[]) { this.marks = marks; this.invalidate() }
-  setSelection(tooth: number | null, surface: OdontogramSurface | null) { this.tooth = tooth; this.surface = surface; this.invalidate() }
-  setBone(mode: BoneMode) { this.bone = mode; this.invalidate() }
-  setNumbers(on: boolean) { this.numbers = on; this.invalidate() }
+  setMarks(marks: OdontogramMark[]) {
+    this.marks = marks
+    this.invalidate()
+  }
+
+  setSelection(tooth: number | null, surface: OdontogramSurface | null) {
+    this.tooth = tooth
+    this.surface = surface
+    this.invalidate()
+  }
+
+  setBone(mode: BoneMode) {
+    this.bone = mode
+    this.invalidate()
+  }
+
+  setNumbers(on: boolean) {
+    this.numbers = on
+    this.invalidate()
+  }
 
   setJaw(degrees: number) {
     this.jaw = degrees
@@ -134,7 +150,10 @@ export class Viewer {
     else this.invalidate()
   }
 
-  themeChanged() { this.readPalette(); this.invalidate() }
+  themeChanged() {
+    this.readPalette()
+    this.invalidate()
+  }
 
   private readPalette() {
     this.readColor ??= colorReader(this.stage)
@@ -158,7 +177,12 @@ export class Viewer {
   }
 
   private flyTo(to: CameraState, animate: boolean) {
-    if (!animate || this.reducedMotion) { this.cam = to; this.tween = null } else this.tween = { from: this.cam, to, start: performance.now() }
+    if (!animate || this.reducedMotion) {
+      this.cam = to
+      this.tween = null
+    } else {
+      this.tween = { from: this.cam, to, start: performance.now() }
+    }
     this.invalidate()
   }
 
@@ -313,7 +337,10 @@ export class Viewer {
       this.pointers.set(e.pointerId, p)
       this.tween = null
       if (this.pointers.size === 1) this.gesture = { start: p, last: p, moved: 0, time: performance.now(), multi: false }
-      else if (this.gesture) { this.gesture.multi = true; this.gesture.pinch = this.pinchState() }
+      else if (this.gesture) {
+        this.gesture.multi = true
+        this.gesture.pinch = this.pinchState()
+      }
     })
     this.on('pointermove', (e) => {
       const p = this.local(e)
@@ -354,7 +381,10 @@ export class Viewer {
       const hit = this.pickAt(g.start.x, g.start.y)
       this.handlers.onSelect(hit ? hit.tooth : null, hit ? hit.surface : null)
     })
-    this.on('pointercancel', (e) => { this.pointers.delete(e.pointerId); this.gesture = null })
+    this.on('pointercancel', (e) => {
+      this.pointers.delete(e.pointerId)
+      this.gesture = null
+    })
     this.on('pointerleave', () => this.setHover(null))
     this.on('wheel', (e) => {
       // A roda só aproxima depois que a pessoa tocou no modelo (ou com Ctrl, gesto de pinça do
@@ -365,9 +395,20 @@ export class Viewer {
     }, { passive: false })
     this.on('contextmenu', e => e.preventDefault())
     this.on('keydown', (e) => {
-      if (e.key === '+' || e.key === '=') { this.zoomBy(0.88); e.preventDefault(); return }
-      if (e.key === '-') { this.zoomBy(1.14); e.preventDefault(); return }
-      if (e.key === 'Escape') { this.handlers.onSelect(null, null); return }
+      if (e.key === '+' || e.key === '=') {
+        this.zoomBy(0.88)
+        e.preventDefault()
+        return
+      }
+      if (e.key === '-') {
+        this.zoomBy(1.14)
+        e.preventDefault()
+        return
+      }
+      if (e.key === 'Escape') {
+        this.handlers.onSelect(null, null)
+        return
+      }
       if (['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'].includes(e.key)) {
         e.preventDefault()
         this.handlers.onSelect(nextTooth(this.tooth, e.key as ArrowKey), null)

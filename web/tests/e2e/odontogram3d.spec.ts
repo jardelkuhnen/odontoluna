@@ -11,9 +11,13 @@ async function gotoHydrated(page: Page, url: string) {
 
 async function openBench(page: Page, mode: 'light' | 'dark' = 'light') {
   const errors: string[] = []
-  page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()) })
+  page.on('console', (m) => {
+    if (m.type() === 'error') errors.push(m.text())
+  })
   page.on('pageerror', e => errors.push(String(e)))
-  await page.addInitScript((m) => { localStorage.setItem('nuxt-color-mode', m) }, mode)
+  await page.addInitScript((m) => {
+    localStorage.setItem('nuxt-color-mode', m)
+  }, mode)
   await gotoHydrated(page, '/_odontogram3d')
   // O osso é gerado depois da primeira imagem.
   await expect(page.getByText('Gerando o crânio…')).toBeHidden({ timeout: 20_000 })
