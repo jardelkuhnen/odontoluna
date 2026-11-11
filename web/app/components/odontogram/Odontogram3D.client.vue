@@ -146,6 +146,10 @@ function applyPreset(name: string) {
   viewer?.applyPreset(name as PresetName)
 }
 
+function zoomBy(factor: number) {
+  viewer?.zoomBy(factor)
+}
+
 /** Centro do dente na tela (pixels CSS do palco), ou null se não está visível. */
 function screenOf(tooth: number) {
   return viewer?.screenOf(tooth) ?? null
@@ -243,7 +247,7 @@ defineExpose({ screenOf })
           variant="outline"
           size="sm"
           aria-label="Aproximar"
-          @click="viewer?.zoomBy(0.8)"
+          @click="zoomBy(0.8)"
         />
         <UButton
           icon="i-lucide-minus"
@@ -251,7 +255,7 @@ defineExpose({ screenOf })
           variant="outline"
           size="sm"
           aria-label="Afastar"
-          @click="viewer?.zoomBy(1.25)"
+          @click="zoomBy(1.25)"
         />
       </div>
 
