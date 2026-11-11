@@ -18,6 +18,7 @@ import {
 import type { ArchFrame, ArrowKey, BoneMode, Palette, Rgb } from '~/utils/odontogram3d/scene'
 import { MeshStore, drawArchFrame, pickArch } from '~/utils/odontogram3d/gl/draw'
 import { Renderer } from '~/utils/odontogram3d/gl/renderer'
+import type { RecoveryResult, ViewerTiming } from '~/utils/odontogram3d/perf'
 
 /** Número e glifo de um dente, em pixels CSS do palco. */
 export interface LabelPosition {
@@ -67,6 +68,22 @@ const TAP_SLOP = 6
 const TAP_MS = 600
 /** Quanto esperar o navegador devolver o contexto perdido antes de desistir da vista. */
 const CONTEXT_RESTORE_MS = 3000
+/** Teto da densidade de pixels do canvas: acima disso o custo de preencher cresce sem ganho visível no celular. */
+const MAX_DPR = 2
+/** Giro de medida: pixels de arrasto por ms (cerca de 300 px/s, uma volta em ~2,5 s). */
+const SPIN_PX_PER_MS = 0.3
+/** Intervalo entre perder e restaurar o contexto no teste (o evento de perda precisa ter sido entregue). */
+const RESTORE_DELAY_MS = 300
+
+/** Aparelho e navegador, para a tabela de medidas. */
+export interface DeviceInfo {
+  userAgent: string
+  gpu: string
+  webgl: 1 | 2
+  dpr: number
+  canvas: string
+  cores: number | null
+}
 
 export class Viewer {
   private renderer: Renderer
@@ -98,6 +115,11 @@ export class Viewer {
   private observer: ResizeObserver
   private timers: number[] = []
   private restoreTimer: number | null = null
+  /** Marcas de tempo para a medição (O3D-10); lidas pelo painel `?perf=1`. */
+  readonly timing: ViewerTiming = { firstFrame: null, skullMs: null, mandibleMs: null, ready: null }
+  private firstFramePending = false
+  private spinning: { ms: number, start: number | null, last: number | null, deltas: number[], done: (d: number[]) => void } | null = null
+  private recovering: { start: number | null, done: (r: RecoveryResult) => void } | null = null
   private readonly reducedMotion: boolean
   private readonly listeners: Array<[string, (e: never) => void]> = []
 
@@ -114,12 +136,20 @@ export class Viewer {
     this.applyPreset('default', false)
     // O osso é a parte cara: gera depois da primeira imagem, em duas fatias.
     this.timers.push(window.setTimeout(() => {
+      const t = performance.now()
       this.store.setBone('skull', buildSkullMesh(LAYOUT))
+      this.timing.skullMs = performance.now() - t
       this.invalidate()
       this.timers.push(window.setTimeout(() => {
+        const t2 = performance.now()
         this.store.setBone('mandible', buildMandibleMesh(LAYOUT))
+        this.timing.mandibleMs = performance.now() - t2
         this.invalidate()
-        this.handlers.onReady()
+        // O osso conta como pronto no quadro que o mostra.
+        this.afterNextFrame(() => {
+          this.timing.ready = performance.now()
+          this.handlers.onReady()
+        })
       }, 30))
     }, 60))
   }
@@ -213,7 +243,7 @@ export class Viewer {
     if (rect.width < 2 || rect.height < 2) return
     const before = this.size
     this.size = { w: rect.width, h: rect.height }
-    this.renderer.resize(rect.width, rect.height, Math.min(window.devicePixelRatio || 1, 2))
+    this.renderer.resize(rect.width, rect.height, Math.min(window.devicePixelRatio || 1, MAX_DPR))
     // Girar o celular ou abrir a apresentação muda a proporção: preserva o tamanho aparente.
     if (before.w > 2) this.cam = { ...this.cam, dist: rescaleDistance(this.cam.dist, before, this.size) }
     else if (this.preset) this.applyPreset(this.preset, false)
@@ -237,6 +267,7 @@ export class Viewer {
   }
 
   private step(now: number) {
+    this.stepSpin(now)
     const tw = this.tween
     if (!tw) return
     const k = tweenProgress(tw.start, now)
@@ -260,6 +291,100 @@ export class Viewer {
     })
     drawArchFrame(this.renderer, this.frame, this.store)
     this.handlers.onLabels(this.placeLabels())
+    this.markFrame()
+  }
+
+  /* --- Medição (O3D-10) ------------------------------------------------------------ */
+
+  /** Roda `fn` no quadro seguinte ao desenhado: o que já foi para a tela. */
+  private afterNextFrame(fn: () => void) {
+    requestAnimationFrame(() => {
+      if (!this.disposed) fn()
+    })
+  }
+
+  /** Marcas que dependem de um quadro desenhado: o primeiro com dentes e o primeiro depois do contexto restaurado. */
+  private markFrame() {
+    if (this.timing.firstFrame === null && !this.firstFramePending) {
+      this.firstFramePending = true
+      this.afterNextFrame(() => {
+        this.timing.firstFrame = performance.now()
+      })
+    }
+    const rec = this.recovering
+    if (rec && rec.start !== null) {
+      const start = rec.start
+      this.recovering = null
+      this.afterNextFrame(() => rec.done({ ms: performance.now() - start }))
+    }
+  }
+
+  /** Gira o modelo a velocidade fixa por `ms` e devolve os intervalos entre quadros (ms). */
+  spin(ms = 3000): Promise<number[]> {
+    if (this.spinning) return Promise.resolve([])
+    this.tween = null
+    this.manual()
+    return new Promise((done) => {
+      this.spinning = { ms, start: null, last: null, deltas: [], done: d => done(d) }
+      this.invalidate()
+    })
+  }
+
+  private stepSpin(now: number) {
+    const sp = this.spinning
+    if (!sp) return
+    sp.start ??= now
+    if (sp.last !== null) {
+      const dt = now - sp.last
+      sp.deltas.push(dt)
+      this.cam = orbit(this.cam, dt * SPIN_PX_PER_MS, 0)
+    }
+    sp.last = now
+    if (now - sp.start >= sp.ms) {
+      this.spinning = null
+      sp.done(sp.deltas)
+    } else this.dirty = true
+  }
+
+  /**
+   * Perde o contexto WebGL de propósito, restaura e mede até o primeiro quadro
+   * depois disso. `ms: null` = não voltou (ou o navegador não oferece o teste).
+   */
+  simulateContextLoss(): Promise<RecoveryResult> {
+    const ext = this.renderer.gl.getExtension('WEBGL_lose_context')
+    if (!ext || this.recovering) return Promise.resolve({ ms: null })
+    return new Promise((resolve) => {
+      const timer = window.setTimeout(() => {
+        if (!this.recovering) return
+        this.recovering = null
+        resolve({ ms: null })
+      }, RESTORE_DELAY_MS + CONTEXT_RESTORE_MS + 1000)
+      this.timers.push(timer)
+      this.recovering = {
+        start: null,
+        done: (r) => {
+          clearTimeout(timer)
+          resolve(r)
+        }
+      }
+      ext.loseContext()
+      this.timers.push(window.setTimeout(() => ext.restoreContext(), RESTORE_DELAY_MS))
+    })
+  }
+
+  /** Aparelho, navegador e GPU, para a tabela de medidas. */
+  device(): DeviceInfo {
+    const gl = this.renderer.gl
+    const info = gl.getExtension('WEBGL_debug_renderer_info')
+    const gpu = info ? String(gl.getParameter(info.UNMASKED_RENDERER_WEBGL)) : String(gl.getParameter(gl.RENDERER))
+    return {
+      userAgent: navigator.userAgent,
+      gpu,
+      webgl: typeof WebGL2RenderingContext !== 'undefined' && gl instanceof WebGL2RenderingContext ? 2 : 1,
+      dpr: window.devicePixelRatio || 1,
+      canvas: `${this.canvas.width}×${this.canvas.height}`,
+      cores: navigator.hardwareConcurrency || null
+    }
   }
 
   /** Ponto do mundo na tela (pixels CSS do palco), ou null se estiver atrás da câmera. */
@@ -433,12 +558,15 @@ export class Viewer {
     })
     this.on('webglcontextrestored' as keyof HTMLElementEventMap, () => {
       this.clearRestoreTimer()
+      if (this.recovering) this.recovering.start = performance.now()
       try {
         this.renderer = new Renderer(this.canvas)
         this.store.attach(this.renderer)
         this.resize()
         this.invalidate()
       } catch {
+        this.recovering?.done({ ms: null })
+        this.recovering = null
         this.handlers.onError()
       }
     })

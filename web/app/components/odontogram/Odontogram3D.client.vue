@@ -11,7 +11,9 @@ import { surfaceLabel, toothSummary } from '~/utils/odontogram'
 import type { PresetName } from '~/utils/odontogram3d/camera'
 import { JAW_MAX } from '~/utils/odontogram3d/scene'
 import type { BoneMode } from '~/utils/odontogram3d/scene'
-import type { LabelPosition, Viewer } from '~/utils/odontogram3d/gl/viewer'
+import type { DeviceInfo, LabelPosition, Viewer } from '~/utils/odontogram3d/gl/viewer'
+import { frameStats, makeReport } from '~/utils/odontogram3d/perf'
+import type { FrameStats, RecoveryResult, ViewerTiming } from '~/utils/odontogram3d/perf'
 
 const props = defineProps<{
   marks: OdontogramMark[]
@@ -39,6 +41,31 @@ const BONE_OPTIONS = [
   { value: 'xray', label: 'Raio-X' },
   { value: 'none', label: 'Oculto' }
 ]
+
+// Medição em aparelho real (O3D-10): `?perf=1` mostra o painel. O relógio parte daqui, da escolha da vista.
+const perfStart = performance.now()
+const perfOn = useRoute().query.perf === '1'
+const NO_TIMING: ViewerTiming = { firstFrame: null, skullMs: null, mandibleMs: null, ready: null }
+const timing = shallowRef<ViewerTiming>(NO_TIMING)
+const spin = ref<FrameStats | null>(null)
+const recovery = ref<RecoveryResult | null>(null)
+const device = shallowRef<DeviceInfo | null>(null)
+const busy = ref<'spin' | 'context' | null>(null)
+const report = computed(() => makeReport(perfStart, timing.value, spin.value, recovery.value))
+
+async function measureSpin() {
+  if (!viewer || busy.value) return
+  busy.value = 'spin'
+  spin.value = frameStats(await viewer.spin())
+  busy.value = null
+}
+
+async function measureContext() {
+  if (!viewer || busy.value) return
+  busy.value = 'context'
+  recovery.value = await viewer.simulateContextLoss()
+  busy.value = null
+}
 
 const canvas = ref<HTMLCanvasElement>()
 const stage = ref<HTMLElement>()
@@ -120,6 +147,10 @@ onMounted(async () => {
       },
       onReady: () => {
         ready.value = true
+        if (perfOn && viewer) {
+          timing.value = { ...viewer.timing }
+          device.value = viewer.device()
+        }
       },
       onError: showFallback
     })
@@ -323,6 +354,14 @@ defineExpose({ screenOf })
     >
       {{ hint }}
     </p>
+    <OdontogramPerfPanel
+      v-if="perfOn && !unsupported"
+      :report="report"
+      :device="device"
+      :busy="busy"
+      @spin="measureSpin"
+      @context="measureContext"
+    />
     <p
       class="sr-only"
       aria-live="polite"
