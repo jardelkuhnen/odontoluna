@@ -269,7 +269,7 @@ describe('surfaceSummary', () => {
 
 describe('VIEW_LABELS', () => {
   it('nomes das vistas', () => {
-    expect(VIEW_LABELS).toEqual({ arch: 'Arcada', compact: 'Compacta', '3d': '3D' })
+    expect(VIEW_LABELS).toEqual({ 'arch': 'Arcada', 'compact': 'Compacta', '3d': '3D' })
   })
 })
 
