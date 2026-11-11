@@ -92,8 +92,7 @@ describe('crânio e mandíbula', () => {
     for (const m of [skull, mandible]) {
       const { boundary, nonManifold } = edgeStats(m)
       expect(boundary).toBe(0)
-      // Duas arestas não-variedade, contadas nos dois sentidos.
-      expect(nonManifold).toBeLessThanOrEqual(4)
+      expect(nonManifold).toBeLessThanOrEqual(2)
     }
   })
 
