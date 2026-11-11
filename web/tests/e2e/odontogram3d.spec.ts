@@ -1,5 +1,8 @@
 import { expect, test, type Page } from '@playwright/test'
 
+// A vista 3D usa WebGL; em máquina sem GPU o Chromium só o abre com o SwiftShader (software) liberado.
+test.use({ launchOptions: { args: ['--enable-unsafe-swiftshader'] } })
+
 // Cliques antes da hidratação não chegam aos handlers do Vue.
 async function gotoHydrated(page: Page, url: string) {
   await page.goto(url)
@@ -67,9 +70,8 @@ test('o palco pinta e o osso, a abertura e as vistas não geram erro', async ({ 
   await expect(page.getByTestId('jaw-output')).toHaveText('26°')
   await page.getByRole('switch', { name: 'Números' }).click()
   await page.getByRole('switch', { name: 'Números' }).click()
-  await page.waitForTimeout(300)
-
-  expect(Buffer.compare(first, await canvas.screenshot())).not.toBe(0)
+  // A cena muda com as vistas, o osso e a abertura: espera o palco redesenhar.
+  await expect.poll(async () => Buffer.compare(first, await canvas.screenshot())).not.toBe(0)
   expect(errors).toEqual([])
 })
 
@@ -85,8 +87,7 @@ for (const { tooth, kind, surface } of UPPER) {
   test(`tocar no ${kind} ${tooth} seleciona o dente e a face ${surface}`, async ({ page }) => {
     await openBench(page)
     await page.getByRole('tab', { name: 'Superior', exact: true }).click()
-    await page.waitForTimeout(400)
-    const { x, y } = await toothPoint(page, tooth)
+    const { x, y } = await settledToothPoint(page, tooth)
     await page.mouse.click(x, y)
     await expect(page.getByTestId('last-select')).toHaveText(`Dente ${tooth}, face ${surface}`)
   })
@@ -177,7 +178,7 @@ for (const mode of ['light', 'dark'] as const) {
     test(`capturas da bancada: ${name}, ${mode}`, async ({ page }, testInfo) => {
       await page.setViewportSize(size)
       const errors = await openBench(page, mode)
-      await page.waitForTimeout(300)
+      await settledToothPoint(page, 11)
       await page.screenshot({ path: testInfo.outputPath(`odontogram3d-${name}-${mode}.png`), fullPage: true })
       expect(errors).toEqual([])
     })
