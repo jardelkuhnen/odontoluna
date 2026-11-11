@@ -127,10 +127,22 @@ test('somente leitura não seleciona', async ({ page }) => {
   await openBench(page)
   await page.getByRole('switch', { name: 'Somente leitura' }).click()
   const { x, y } = await toothPoint(page, 11)
+  const canvas = page.getByTestId('odontogram-3d-canvas')
+  // O destaque sob o ponteiro roda num quadro de animação: dois quadros bastam para ele aparecer.
+  await page.mouse.move(x, y)
+  await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))))
+  await expect(canvas).toHaveCSS('cursor', 'grab')
   await page.mouse.click(x, y)
-  await page.getByTestId('odontogram-3d-canvas').focus()
+  await canvas.focus()
   await page.keyboard.press('ArrowRight')
   await expect(page.getByTestId('last-select')).toHaveText('Nenhum dente selecionado')
+})
+
+test('fora da somente leitura, o ponteiro vira mão sobre um dente', async ({ page }) => {
+  await openBench(page)
+  const { x, y } = await toothPoint(page, 11)
+  await page.mouse.move(x, y)
+  await expect(page.getByTestId('odontogram-3d-canvas')).toHaveCSS('cursor', 'pointer')
 })
 
 // Simula o navegador tirando (e devolvendo) o contexto, como ao voltar do segundo plano.

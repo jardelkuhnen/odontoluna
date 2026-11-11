@@ -120,6 +120,7 @@ onMounted(async () => {
     showFallback()
     return
   }
+  viewer.setReadonly(!!props.readonly)
   viewer.setMarks(props.marks)
   viewer.setSelection(props.selectedTooth ?? null, props.selectedSurface ?? null)
 })
@@ -129,6 +130,7 @@ watch(() => [props.selectedTooth, props.selectedSurface] as const, ([tooth, surf
   viewer?.setSelection(tooth ?? null, surface ?? null)
   if (tooth) announcement.value = toothSummary(props.marks, tooth)
 })
+watch(() => props.readonly, on => viewer?.setReadonly(!!on))
 watch(bone, mode => viewer?.setBone(mode))
 watch(jaw, degrees => viewer?.setJaw(degrees))
 watch(numbers, on => viewer?.setNumbers(on))
@@ -199,6 +201,7 @@ defineExpose({ screenOf })
             v-if="l.number"
             type="button"
             tabindex="-1"
+            :disabled="readonly"
             class="absolute left-0 top-0 will-change-transform px-[3px] rounded-token-sm text-[11px] leading-[14px] font-semibold tnum"
             :class="[
               l.selected ? 'bg-[var(--color-odo-gold)] text-[var(--color-surface)]' : 'text-[var(--color-odo-outline)] bg-[color-mix(in_srgb,var(--color-odo-canvas)_72%,transparent)]',
@@ -297,7 +300,7 @@ defineExpose({ screenOf })
     </div>
 
     <p
-      v-if="!unsupported && !readonly"
+      v-if="!unsupported"
       class="text-caption text-muted"
     >
       {{ hint }}

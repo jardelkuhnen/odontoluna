@@ -86,6 +86,7 @@ export class Viewer {
   private jaw = 5
   private only: ArchOnly = null
   private numbers = true
+  private readOnly = false
   private dirty = true
   private requested = false
   private pointers = new Map<number, { x: number, y: number }>()
@@ -151,6 +152,12 @@ export class Viewer {
     // A vista inferior acompanha o plano oclusal, que gira com a abertura.
     if (this.preset === 'lower') this.applyPreset('lower', false)
     else this.invalidate()
+  }
+
+  /** Apresentação: gira e aproxima, mas não seleciona, não destaca o dente sob o ponteiro nem trata as setas. */
+  setReadonly(on: boolean) {
+    this.readOnly = on
+    if (on) this.setHover(null)
   }
 
   themeChanged() {
@@ -380,7 +387,7 @@ export class Viewer {
       if (this.pointers.size > 0) return
       this.gesture = null
       this.invalidate()
-      if (!g || g.multi || g.moved >= TAP_SLOP || performance.now() - g.time > TAP_MS) return
+      if (this.readOnly || !g || g.multi || g.moved >= TAP_SLOP || performance.now() - g.time > TAP_MS) return
       const hit = this.pickAt(g.start.x, g.start.y)
       this.handlers.onSelect(hit ? hit.tooth : null, hit ? hit.surface : null)
     })
@@ -408,6 +415,7 @@ export class Viewer {
         e.preventDefault()
         return
       }
+      if (this.readOnly) return
       if (e.key === 'Escape') {
         this.handlers.onSelect(null, null)
         return
@@ -437,11 +445,11 @@ export class Viewer {
   }
 
   private hoverAt(p: { x: number, y: number }) {
-    if (this.hoverPending) return
+    if (this.readOnly || this.hoverPending) return
     this.hoverPending = true
     requestAnimationFrame(() => {
       this.hoverPending = false
-      if (this.disposed || this.pointers.size) return
+      if (this.disposed || this.readOnly || this.pointers.size) return
       const hit = this.pickAt(p.x, p.y)
       this.setHover(hit ? hit.tooth : null)
     })
