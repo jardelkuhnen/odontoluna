@@ -354,6 +354,8 @@ Warm tones on purpose (principle 7): the canvas is a nude, the tooth is ivory, t
 
 **Mark colours** come from the semantic tokens, not from `--color-odo-*`: existing = `--color-info-accent` (blue), planned = `--color-danger-accent` (red). The mark *kind* is never carried by colour alone: restorations are solid, cavities are striped, sealants are dotted (patterns in `OdontogramDefs`), and every kind has a glyph (`OdontogramGlyph`). The 3D view applies the same rule in its face shader.
 
+The mark colours carry clinical meaning (existing vs planned). **Do not change which colour means what.** Each one must keep 4.5:1 contrast against the tooth fill (`--color-odo-tooth`) in both modes; if one fails, adjust the colour value of the accent token, never the meaning. Measured on the current tokens: `--color-info-accent` is 3.97:1 (light) and 1.27:1 (dark), `--color-danger-accent` is 4.68:1 (light) and 2.12:1 (dark). Only the red in light mode reaches 4.5:1; the kind cue (pattern and glyph) is what keeps the marks readable until the values are adjusted.
+
 **3D view.**
 - The WebGL code reads the tokens above, plus `--color-info-accent` and `--color-danger-accent`, with `getComputedStyle` (`gl/viewer.ts`, `readPalette`). It reads them again when the theme changes (`prefers-color-scheme`, or `class`/`data-theme` on `<html>`), so dark mode needs no extra code.
 - Tooth numbers and mark glyphs are HTML over the canvas, not drawn in GL: they use the same `tnum` numerals, `--color-odo-outline` text and the glyph colours of the other views. The selected number takes `--color-odo-gold` as background.
