@@ -113,3 +113,113 @@ for (const mode of ['light', 'dark'] as const) {
     })
   }
 }
+
+// Ficha do paciente com a API simulada no navegador (como em auth.spec.ts). A navegação até a
+// ficha é do lado do cliente: um `goto` direto faria o SSR chamar a API real.
+type Mark = { id: string, tooth: number, surface: string | null, kind: string, status: string, created_at: string, updated_at: string }
+
+async function openChart(page: Page, role: 'admin' | 'reception' = 'admin') {
+  const user = { id: 'u1', name: 'Ana', email: 'admin@demo.odontoluna.dev', role, cro: null }
+  const now = '2026-11-11T12:00:00Z'
+  const patient = {
+    id: 'p1', full_name: 'Paciente Demo', social_name: null, cpf: null, birth_date: '1990-01-01', sex: null,
+    phone: null, whatsapp: null, email: null, zip_code: null, street: null, number: null, complement: null,
+    district: null, city: null, state: null, notes: null, archived_at: null, created_at: now, updated_at: now
+  }
+  const marks: Mark[] = []
+  const puts: unknown[] = []
+  const json = (body: unknown, status = 200) => ({ status, contentType: 'application/json', body: JSON.stringify(body) })
+  await page.route('**/api/v1/**', async (route) => {
+    const req = route.request()
+    const path = new URL(req.url()).pathname.replace('/api/v1', '')
+    if (req.method() === 'OPTIONS') return route.fulfill({ status: 204 })
+    if (path === '/auth/login') {
+      return route.fulfill(json({ data: { access_token: 'a', refresh_token: 'r', expires_in: 900, user } }))
+    }
+    if (path === '/me') return route.fulfill(json({ data: { user, clinic: { id: 'c1', trade_name: 'Clínica Demo' } } }))
+    if (path === '/patients/p1') return route.fulfill(json({ data: patient }))
+    if (path === '/patients/p1/odontogram' && req.method() === 'GET') return route.fulfill(json({ data: marks }))
+    if (path === '/patients/p1/odontogram/marks' && req.method() === 'PUT') {
+      const input = req.postDataJSON() as Omit<Mark, 'id' | 'created_at' | 'updated_at'>
+      puts.push(input)
+      marks.push({ id: `m${marks.length + 1}`, ...input, created_at: now, updated_at: now })
+      return route.fulfill(json({ data: marks.at(-1) }))
+    }
+    if (path.endsWith('/history')) return route.fulfill(json({ data: [], meta: { page: 1, page_size: 50, total: 0 } }))
+    return route.fulfill(json({ data: [], meta: { page: 1, page_size: 20, total: 0 } }))
+  })
+
+  await gotoHydrated(page, '/login')
+  await page.getByLabel('E-mail').fill(user.email)
+  await page.getByLabel('Senha').fill('demo1234')
+  await page.getByRole('button', { name: 'Entrar' }).click()
+  await expect(page).toHaveURL(/\/$/)
+  await page.evaluate(() => (window as unknown as { useNuxtApp: () => { $router: { push: (to: string) => void } } })
+    .useNuxtApp().$router.push('/patients/p1?tab=odontogram'))
+  await expect(page.getByTestId('patient-odontogram')).toBeVisible()
+  return { puts }
+}
+
+/** Clica em pontos do palco até algum acertar um dente e o painel abrir. */
+async function touchAnyTooth(page: Page) {
+  const box = (await page.getByTestId('odontogram-3d-canvas').boundingBox())!
+  for (const fy of [0.5, 0.45, 0.55, 0.4, 0.6, 0.35, 0.65]) {
+    for (const fx of [0.5, 0.4, 0.6, 0.3, 0.7, 0.2, 0.8]) {
+      await page.mouse.click(box.x + box.width * fx, box.y + box.height * fy)
+      if (await page.getByTestId('tooth-panel').isVisible()) return
+    }
+  }
+  throw new Error('nenhum clique no palco acertou um dente')
+}
+
+test.describe('ficha do paciente, vista 3D (API simulada)', () => {
+  test('dente no 3D abre o painel com a face em foco e marcar a face repinta o 3D', async ({ page }) => {
+    const { puts } = await openChart(page)
+    await page.getByRole('tab', { name: '3D', exact: true }).click()
+    await expect(page.getByTestId('odontogram-3d-canvas')).toBeVisible()
+    await expect(page.getByText('Gerando o crânio…')).toBeHidden({ timeout: 20_000 })
+    await page.getByRole('tab', { name: 'Superior', exact: true }).click()
+    await page.waitForTimeout(400)
+    await touchAnyTooth(page)
+    await expect(page.locator('[data-testid^="face-"][aria-pressed=true]')).toHaveCount(1)
+
+    const canvas = page.getByTestId('odontogram-3d-canvas')
+    const before = await canvas.screenshot()
+    await page.locator('[data-testid^="face-"][aria-pressed=true]').click()
+    await expect.poll(() => puts.length).toBe(1)
+    await page.waitForTimeout(400)
+    expect(Buffer.compare(before, await canvas.screenshot())).not.toBe(0)
+  })
+
+  test('dentição decídua: estado vazio, e "Ver permanentes" volta ao 3D', async ({ page }) => {
+    await openChart(page)
+    await page.getByRole('tab', { name: '3D', exact: true }).click()
+    await page.getByRole('tab', { name: 'Decíduos', exact: true }).click()
+    await expect(page.getByTestId('odontogram-3d-permanent-only')).toContainText('A vista 3D mostra só os dentes permanentes')
+    await page.getByTestId('show-permanent').click()
+    await expect(page.getByTestId('odontogram-3d-canvas')).toBeVisible()
+  })
+
+  test('a recepção seleciona no 3D e vê o painel sem os controles de edição', async ({ page }) => {
+    await openChart(page, 'reception')
+    await page.getByRole('tab', { name: '3D', exact: true }).click()
+    await expect(page.getByText('Gerando o crânio…')).toBeHidden({ timeout: 20_000 })
+    await page.getByTestId('tooth-label-11').click()
+    await expect(page.getByTestId('tooth-panel')).toBeVisible()
+    await expect(page.getByTestId('state-present')).toHaveCount(0)
+    await expect(page.locator('[data-testid^="face-"]')).toHaveCount(0)
+  })
+
+  test('a apresentação abre na vista ativa', async ({ page }) => {
+    await openChart(page)
+    await page.getByTestId('open-presentation').click()
+    const presentation = page.getByTestId('odontogram-presentation')
+    await expect(presentation).toBeVisible()
+    await expect(presentation.getByTestId('odontogram-3d')).toHaveCount(0)
+    await page.getByTestId('close-presentation').click()
+
+    await page.getByRole('tab', { name: '3D', exact: true }).click()
+    await page.getByTestId('open-presentation').click()
+    await expect(presentation.getByTestId('odontogram-3d-canvas')).toBeVisible()
+  })
+})
