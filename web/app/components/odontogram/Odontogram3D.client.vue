@@ -65,40 +65,61 @@ function handleSelect(tooth: number | null, surface: OdontogramSurface | null) {
   else emit('select', tooth, surface)
 }
 
+/** Segue a troca de tema (claro/escuro) e devolve a função que para de seguir. */
+function followTheme(onChange: () => void): () => void {
+  const media = window.matchMedia('(prefers-color-scheme: dark)')
+  media.addEventListener('change', onChange)
+  const observer = new MutationObserver(onChange)
+  observer.observe(document.documentElement, { attributes: true, attributeFilter: ['class', 'data-theme'] })
+  return () => {
+    media.removeEventListener('change', onChange)
+    observer.disconnect()
+  }
+}
+
+function showFallback() {
+  viewer?.dispose()
+  viewer = null
+  unsupported.value = true
+}
+
+// Registrados antes do `await` de `onMounted`: depois dele o Vue já não tem instância ativa.
+let unmounted = false
+let stopTheme = () => {}
+onBeforeUnmount(() => {
+  unmounted = true
+  stopTheme()
+  viewer?.dispose()
+  viewer = null
+})
+
 onMounted(async () => {
   if (!canvas.value || !stage.value) return
+  stopTheme = followTheme(() => viewer?.themeChanged())
   try {
     const { Viewer: ViewerClass } = await import('~/utils/odontogram3d/gl/viewer')
+    // Desmontou enquanto o chunk carregava: não cria um Viewer sem dono.
+    if (unmounted) return
     viewer = new ViewerClass(canvas.value, stage.value, {
       onSelect: handleSelect,
-      onLabels: (list) => { labels.value = list },
-      onManualView: () => { preset.value = '' },
-      onReady: () => { ready.value = true },
-      onError: () => { unsupported.value = true }
+      onLabels: (list) => {
+        labels.value = list
+      },
+      onManualView: () => {
+        preset.value = ''
+      },
+      onReady: () => {
+        ready.value = true
+      },
+      onError: showFallback
     })
   } catch {
     // Sem WebGL (ou contexto negado): o aviso toma o lugar do palco.
-    viewer = null
-    unsupported.value = true
+    showFallback()
     return
   }
   viewer.setMarks(props.marks)
   viewer.setSelection(props.selectedTooth ?? null, props.selectedSurface ?? null)
-
-  const retheme = () => viewer?.themeChanged()
-  const media = window.matchMedia('(prefers-color-scheme: dark)')
-  media.addEventListener('change', retheme)
-  const observer = new MutationObserver(retheme)
-  observer.observe(document.documentElement, { attributes: true, attributeFilter: ['class', 'data-theme'] })
-  onBeforeUnmount(() => {
-    media.removeEventListener('change', retheme)
-    observer.disconnect()
-  })
-})
-
-onBeforeUnmount(() => {
-  viewer?.dispose()
-  viewer = null
 })
 
 watch(() => props.marks, marks => viewer?.setMarks(marks))
