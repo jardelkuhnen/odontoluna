@@ -78,10 +78,12 @@ describe('contornos da mandíbula', () => {
 describe('crânio e mandíbula', () => {
   let skull: Mesh
   let mandible: Mesh
+  // Gerar os dois ossos leva alguns segundos e passa de 10 s com a suíte toda
+  // disputando CPU.
   beforeAll(() => {
     skull = buildSkullMesh(layout)
     mandible = buildMandibleMesh(layout)
-  })
+  }, 60_000)
 
   it('são simétricos em X', () => {
     expect(isMirrorSymmetricInX(skull)).toBe(true)
