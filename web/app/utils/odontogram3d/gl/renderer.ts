@@ -181,6 +181,16 @@ export class Renderer {
     return out
   }
 
+  /** O navegador tirou o contexto (aba em segundo plano, GPU reiniciada): nada pode ser desenhado. */
+  get lost(): boolean {
+    return this.gl.isContextLost()
+  }
+
+  /** Devolve o contexto ao navegador, que limita quantos ficam abertos ao mesmo tempo. */
+  release(): void {
+    if (!this.lost) this.gl.getExtension('WEBGL_lose_context')?.loseContext()
+  }
+
   dispose(mesh: GpuMesh | null | undefined): void {
     if (!mesh) return
     this.gl.deleteBuffer(mesh.vbo)

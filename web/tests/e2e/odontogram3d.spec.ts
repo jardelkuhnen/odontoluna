@@ -106,6 +106,33 @@ test('somente leitura não seleciona', async ({ page }) => {
   await expect(page.getByTestId('last-select')).toHaveText('Nenhum dente selecionado')
 })
 
+// Simula o navegador tirando (e devolvendo) o contexto, como ao voltar do segundo plano.
+async function loseContext(page: Page) {
+  await page.getByTestId('odontogram-3d-canvas').evaluate((el) => {
+    const canvas = el as HTMLCanvasElement
+    const gl = (canvas.getContext('webgl2') ?? canvas.getContext('webgl')) as WebGLRenderingContext
+    const ext = gl.getExtension('WEBGL_lose_context')!
+    ext.loseContext()
+    ;(window as unknown as { __restoreContext: () => void }).__restoreContext = () => ext.restoreContext()
+  })
+}
+
+test('contexto WebGL perdido e restaurado: a vista volta a pintar', async ({ page }) => {
+  const errors = await openBench(page)
+  await loseContext(page)
+  await page.evaluate(() => (window as unknown as { __restoreContext: () => void }).__restoreContext())
+  const canvas = page.getByTestId('odontogram-3d-canvas')
+  await expect.poll(async () => (await canvas.screenshot()).length, { timeout: 8_000 }).toBeGreaterThan(20_000)
+  await expect(page.getByTestId('odontogram-3d-unsupported')).toBeHidden()
+  expect(errors).toEqual([])
+})
+
+test('contexto WebGL perdido e não restaurado: mostra o aviso', async ({ page }) => {
+  await openBench(page)
+  await loseContext(page)
+  await expect(page.getByTestId('odontogram-3d-unsupported')).toBeVisible({ timeout: 8_000 })
+})
+
 for (const mode of ['light', 'dark'] as const) {
   for (const [name, size] of [['desktop', { width: 1440, height: 900 }], ['celular', { width: 390, height: 844 }]] as const) {
     test(`capturas da bancada: ${name}, ${mode}`, async ({ page }, testInfo) => {
