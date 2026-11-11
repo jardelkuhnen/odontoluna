@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import {
   FOV, MAX_PITCH, PRESETS, TWEEN_MS, ZOOM_LIMITS, blendCamera, cameraEye, cameraMatrices, fitDistance,
-  halfAngle, lightDirection, orbit, pan, presetView, pxPerMm, rescaleDistance, tweenProgress, zoom
+  cameraAxes, halfAngle, lightDirection, orbit, pan, presetView, pxPerMm, rescaleDistance, tweenProgress, zoom
 } from '~/utils/odontogram3d/camera'
 import type { CameraState, PresetName } from '~/utils/odontogram3d/camera'
 import { OCCLUSAL_TILT } from '~/utils/odontogram3d/layout'
@@ -201,6 +201,21 @@ describe('blendCamera e tweenProgress', () => {
     expect(tweenProgress(1000, 5000)).toBe(1)
     expect(tweenProgress(1000, 900)).toBe(0)
     expect(tweenProgress(0, 50, 100)).toBeCloseTo(0.5, 10)
+  })
+})
+
+describe('cameraAxes', () => {
+  it('olhando de frente, direita é +x e cima é +y', () => {
+    const { view } = cameraMatrices(cam({ dist: 10 }), 1)
+    const { right, up } = cameraAxes(view)
+    right.forEach((v, i) => expect(v).toBeCloseTo([1, 0, 0][i]!, 10))
+    up.forEach((v, i) => expect(v).toBeCloseTo([0, 1, 0][i]!, 10))
+  })
+
+  it('com yaw de 90° a direita da tela aponta para -z', () => {
+    const { view } = cameraMatrices(cam({ yaw: Math.PI / 2 }), 1)
+    const { right } = cameraAxes(view)
+    right.forEach((v, i) => expect(v).toBeCloseTo([0, 0, -1][i]!, 10))
   })
 })
 

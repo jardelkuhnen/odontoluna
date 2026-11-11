@@ -190,13 +190,11 @@ describe('toothInfo e toothMaterial', () => {
   it('toothInfo: situação, aparelho, cores e marcado', () => {
     const marks = [mark(14, 'implant', 'planned'), mark(14, 'bracket'), mark(14, 'cavity', 'planned', 'mesial')]
     const info = toothInfo(marks, 14, pal)
-    expect(info.state!.kind).toBe('implant')
-    expect(info.ortho!.kind).toBe('bracket')
-    expect(info.stateColor).toEqual(pal.planned)
-    expect(info.orthoColor).toEqual(pal.existing)
+    expect(info.state).toMatchObject({ mark: { kind: 'implant' }, color: pal.planned })
+    expect(info.ortho).toMatchObject({ mark: { kind: 'bracket' }, color: pal.existing })
     expect(info.marked).toBe(true)
     const none = toothInfo(marks, 15, pal)
-    expect(none).toMatchObject({ state: null, ortho: null, stateColor: null, orthoColor: null, marked: false })
+    expect(none).toMatchObject({ state: null, ortho: null, marked: false })
   })
 
   it('toothMaterial: fora de seleção, a face escolhida não conta', () => {
