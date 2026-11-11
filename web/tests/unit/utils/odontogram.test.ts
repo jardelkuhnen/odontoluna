@@ -3,7 +3,7 @@ import type { OdontogramKind, OdontogramMark, OdontogramSurface } from '~/types/
 import {
   archRows, canMarkAbsent, defaultDentition, eventChange, facePosition, isDeciduous, isToothAbsent,
   isUpper, markLabel, marksOfTooth, surfaceLabel, surfaceMarks, toothOrtho, toothState,
-  ORTHO_KINDS, STATE_KINDS, ARCH_BOX, TOOTH_SHAPES, VIEW_LABELS, archFacePosition, archSlots, facePolygon, surfaceSummary, toothType, SURFACE_KINDS, KIND_LABELS, faceFill, statusColor, toothSummary, SURFACES, STATUS_LABELS, DENTITION_LABELS
+  ORTHO_KINDS, STATE_KINDS, ARCH_BOX, viewSupportsDentition, TOOTH_SHAPES, VIEW_LABELS, archFacePosition, archSlots, facePolygon, surfaceSummary, toothType, SURFACE_KINDS, KIND_LABELS, faceFill, statusColor, toothSummary, SURFACES, STATUS_LABELS, DENTITION_LABELS
 } from '~/utils/odontogram'
 
 function mark(tooth: number, kind: OdontogramKind, surface: OdontogramSurface | null = null, status: 'existing' | 'planned' = 'existing'): OdontogramMark {
@@ -269,7 +269,7 @@ describe('surfaceSummary', () => {
 
 describe('VIEW_LABELS', () => {
   it('nomes das vistas', () => {
-    expect(VIEW_LABELS).toEqual({ arch: 'Arcada', compact: 'Compacta' })
+    expect(VIEW_LABELS).toEqual({ arch: 'Arcada', compact: 'Compacta', '3d': '3D' })
   })
 })
 
@@ -363,5 +363,15 @@ describe('archSlots', () => {
     const inner = archSlots(deciduousUpper!, true).find(s => s.tooth === 51)!
     expect(inner.scale).toBeLessThan(outer.scale)
     expect(inner.y).toBeGreaterThan(outer.y)
+  })
+})
+
+describe('viewSupportsDentition', () => {
+  it.each([
+    ['arch', 'permanent', true], ['arch', 'deciduous', true], ['arch', 'mixed', true],
+    ['compact', 'permanent', true], ['compact', 'deciduous', true], ['compact', 'mixed', true],
+    ['3d', 'permanent', true], ['3d', 'deciduous', false], ['3d', 'mixed', false]
+  ] as const)('%s com dentição %s: %s', (view, dentition, expected) => {
+    expect(viewSupportsDentition(view, dentition)).toBe(expected)
   })
 })

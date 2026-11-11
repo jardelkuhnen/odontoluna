@@ -146,13 +146,39 @@ function remove(mark: OdontogramMark) {
         v-else
         class="space-y-4"
       >
+        <EmptyState
+          v-if="!viewSupportsDentition(view, dentition)"
+          icon="i-lucide-box"
+          title="A vista 3D mostra só os dentes permanentes"
+          description="Escolha a dentição permanente ou use a vista Arcada ou Compacta."
+          data-testid="odontogram-3d-permanent-only"
+        >
+          <template #actions>
+            <UButton
+              variant="soft"
+              color="neutral"
+              data-testid="show-permanent"
+              @click="dentition = 'permanent'"
+            >
+              Ver permanentes
+            </UButton>
+          </template>
+        </EmptyState>
         <OdontogramArch
-          v-if="view === 'arch'"
+          v-else-if="view === 'arch'"
           :dentition="dentition"
           :marks="marks"
           :selected-tooth="selected"
           :selected-surface="selectedSurface"
           @select="select"
+        />
+        <LazyOdontogram3D
+          v-else-if="view === '3d'"
+          :marks="marks"
+          :selected-tooth="selected"
+          :selected-surface="selectedSurface"
+          @select="select"
+          @clear="selected = null"
         />
         <OdontogramChart
           v-else
@@ -165,7 +191,9 @@ function remove(mark: OdontogramMark) {
           v-if="selected === null"
           class="text-center text-caption text-muted"
         >
-          Toque em um dente para ver as faces e o histórico.
+          {{ view === '3d'
+            ? 'Toque em um dente para ver as faces e o histórico. O modelo 3D é ilustrativo.'
+            : 'Toque em um dente para ver as faces e o histórico.' }}
         </p>
         <OdontogramLegend />
       </div>
@@ -189,6 +217,7 @@ function remove(mark: OdontogramMark) {
       v-if="presenting"
       :dentition="dentition"
       :marks="marks"
+      :view="view"
       @close="presenting = false"
     />
   </div>
