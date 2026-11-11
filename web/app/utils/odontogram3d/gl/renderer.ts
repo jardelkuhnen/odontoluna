@@ -119,7 +119,8 @@ export class Renderer {
   private program(vsSrc: string, fsSrc: string): Program {
     const gl = this.gl
     const compile = (type: number, src: string): WebGLShader => {
-      const s = gl.createShader(type)!
+      const s = gl.createShader(type)
+      if (!s) throw new Error('shader: o contexto não criou o shader')
       gl.shaderSource(s, src)
       gl.compileShader(s)
       if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) throw new Error(`shader: ${gl.getShaderInfoLog(s)}`)
@@ -135,8 +136,8 @@ export class Renderer {
     const u: Program['u'] = {}
     const count = gl.getProgramParameter(p, gl.ACTIVE_UNIFORMS) as number
     for (let i = 0; i < count; i++) {
-      const info = gl.getActiveUniform(p, i)!
-      u[info.name.replace(/\[0\]$/, '')] = gl.getUniformLocation(p, info.name)
+      const info = gl.getActiveUniform(p, i)
+      if (info) u[info.name.replace(/\[0\]$/, '')] = gl.getUniformLocation(p, info.name)
     }
     return { p, u }
   }
