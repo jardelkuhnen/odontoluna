@@ -146,19 +146,22 @@ export function toothFromPickId(id: number): number | null {
   return LAYOUT[id - 1]?.tooth ?? null
 }
 
+/** Marcação do dente com a cor da sua situação: existe a marcação, existe a cor. */
+export interface ColoredMark {
+  mark: OdontogramMark
+  color: Rgb
+}
+
 export interface ToothInfo {
-  state: OdontogramMark | null
-  ortho: OdontogramMark | null
+  state: ColoredMark | null
+  ortho: ColoredMark | null
   faces: Float32Array
-  stateColor: Rgb | null
-  orthoColor: Rgb | null
   marked: boolean
 }
 
 /** O que as marcações de um dente pedem do desenho: cores, padrões por face, aparelho e situação. */
 export function toothInfo(marks: OdontogramMark[], tooth: number, pal: Palette): ToothInfo {
-  const state = toothState(marks, tooth)
-  const ortho = toothOrtho(marks, tooth)
+  const colored = (mark: OdontogramMark | null): ColoredMark | null => mark && { mark, color: pal[mark.status] }
   const faces = new Float32Array(20)
   FACE_ORDER.forEach((surface, i) => {
     const top = surfaceMarks(marks, tooth, surface)[0]
@@ -166,11 +169,9 @@ export function toothInfo(marks: OdontogramMark[], tooth: number, pal: Palette):
     faces.set([...pal[top.status], PATTERN[top.kind as keyof typeof PATTERN]], i * 4)
   })
   return {
-    state,
-    ortho,
+    state: colored(toothState(marks, tooth)),
+    ortho: colored(toothOrtho(marks, tooth)),
     faces,
-    stateColor: state ? pal[state.status] : null,
-    orthoColor: ortho ? pal[ortho.status] : null,
     marked: marks.some(m => m.tooth === tooth)
   }
 }
@@ -201,11 +202,12 @@ export function toothMaterial(t: ToothPlacement, info: ToothInfo, pal: Palette, 
       0
     ]
   }
-  if (info.state?.kind === 'crown') mat.tint = [...info.stateColor!, 0.42]
-  if (info.state?.kind === 'extraction_indicated') {
-    mat.color = mixColor(pal.tooth, info.stateColor!, 0.2)
-    mat.color2 = mixColor(pal.root, info.stateColor!, 0.2)
-    mat.rim = info.stateColor!
+  const state = info.state
+  if (state?.mark.kind === 'crown') mat.tint = [...state.color, 0.42]
+  if (state?.mark.kind === 'extraction_indicated') {
+    mat.color = mixColor(pal.tooth, state.color, 0.2)
+    mat.color2 = mixColor(pal.root, state.color, 0.2)
+    mat.rim = state.color
     mat.rimK = 0.85
   }
   return mat
@@ -253,19 +255,19 @@ export function buildArchFrame(input: ArchFrameInput): ArchFrame {
     const selected = selectedTooth === t.tooth
     const mat = toothMaterial(t, info, pal, { selected, hover: hoverTooth === t.tooth, surface: selectedSurface })
     const ref = (kind: 'tooth' | 'crown' | 'implant' | 'bracket' | 'band'): MeshRef => ({ kind, arch: t.arch, pos: t.pos })
-    const kind = info.state?.kind
+    const state = info.state
 
-    if (kind === 'absent') {
+    if (state?.mark.kind === 'absent') {
       translucent.push({ tooth: t.tooth, mesh: ref('tooth'), model, material: { ...mat, alpha: 0.16, spec: 0 } })
-    } else if (kind === 'implant') {
+    } else if (state?.mark.kind === 'implant') {
       // Implante: parafuso e pilar na cor da situação; a coroa fica translúcida enquanto é plano.
       opaque.push({
         tooth: t.tooth,
         mesh: ref('implant'),
         model,
-        material: { color: mixColor(info.stateColor!, METAL, 0.3), rim: pal.outline, rimK: 0.35, spec: 0.4 }
+        material: { color: mixColor(state.color, METAL, 0.3), rim: pal.outline, rimK: 0.35, spec: 0.4 }
       })
-      if (info.state!.status === 'planned') translucent.push({ tooth: t.tooth, mesh: ref('crown'), model, material: { ...mat, alpha: 0.34 } })
+      if (state.mark.status === 'planned') translucent.push({ tooth: t.tooth, mesh: ref('crown'), model, material: { ...mat, alpha: 0.34 } })
       else opaque.push({ tooth: t.tooth, mesh: ref('crown'), model, material: mat })
     } else {
       opaque.push({ tooth: t.tooth, mesh: ref('tooth'), model, material: mat })
@@ -273,9 +275,9 @@ export function buildArchFrame(input: ArchFrameInput): ArchFrame {
     if (info.ortho) {
       opaque.push({
         tooth: t.tooth,
-        mesh: ref(info.ortho.kind === 'bracket' ? 'bracket' : 'band'),
+        mesh: ref(info.ortho.mark.kind === 'bracket' ? 'bracket' : 'band'),
         model,
-        material: { color: info.orthoColor!, rim: pal.outline, rimK: 0.3, spec: 0.35 }
+        material: { color: info.ortho.color, rim: pal.outline, rimK: 0.3, spec: 0.35 }
       })
     }
 
@@ -283,7 +285,6 @@ export function buildArchFrame(input: ArchFrameInput): ArchFrame {
     pick.push({ mesh: ref('tooth'), model, id: index + 1, faces: true, crown: [cp.height, cp.incisalFrom, 0], table: cp.table ?? [0, 0] })
 
     const centre = M4.point(model, [0, t.spec.CH * 0.5, 0])
-    const state = info.state
     labels.push({
       tooth: t.tooth,
       rank: labelRank(selected, info.marked),
@@ -292,7 +293,7 @@ export function buildArchFrame(input: ArchFrameInput): ArchFrame {
       numberAnchor: M4.point(model, [0, -3.2, t.spec.BL / 2 + 5.6]),
       facingDir: V3.norm(M4.dir(model, [0, 0, 1])),
       axialDir: V3.norm(M4.dir(model, [0, 1, 0])),
-      badge: state ? { kind: state.kind, status: state.status, sizeMm: Math.max(t.spec.MD, t.spec.BL) * 1.05 } : null
+      badge: state ? { kind: state.mark.kind, status: state.mark.status, sizeMm: Math.max(t.spec.MD, t.spec.BL) * 1.05 } : null
     })
   })
 

@@ -60,6 +60,7 @@ export function cubeIndices(inward = false): Uint32Array {
  * Arestas irregulares de uma malha: de borda (só um sentido, sem a oposta) e
  * não-variedade (mesmo sentido usado por mais de um triângulo). Malha fechada
  * e bem orientada tem zero das duas; `isClosed` vale só para esse caso.
+ * A aresta não-variedade é contada uma vez, nos dois sentidos.
  */
 export function edgeStats(mesh: Pick<Mesh, 'indices'>): { boundary: number, nonManifold: number } {
   const directed = new Map<string, number>()
@@ -71,13 +72,13 @@ export function edgeStats(mesh: Pick<Mesh, 'indices'>): { boundary: number, nonM
     }
   }
   let boundary = 0
-  let nonManifold = 0
+  const nonManifoldEdges = new Set<string>()
   for (const [key, count] of directed) {
-    const [a, b] = key.split('>')
-    if (count > 1) nonManifold++
+    const [a, b] = key.split('>') as [string, string]
+    if (count > 1) nonManifoldEdges.add(Number(a) < Number(b) ? `${a}-${b}` : `${b}-${a}`)
     if (!directed.has(`${b}>${a}`)) boundary++
   }
-  return { boundary, nonManifold }
+  return { boundary, nonManifold: nonManifoldEdges.size }
 }
 
 /** Todo vértice tem o espelho em X (mesmo y, z), dentro de `tol`. */

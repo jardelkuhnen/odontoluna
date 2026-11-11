@@ -65,6 +65,8 @@ interface Gesture {
 
 const TAP_SLOP = 6
 const TAP_MS = 600
+/** Quanto esperar o navegador devolver o contexto perdido antes de desistir da vista. */
+const CONTEXT_RESTORE_MS = 3000
 
 export class Viewer {
   private renderer: Renderer
@@ -84,6 +86,7 @@ export class Viewer {
   private jaw = 5
   private only: ArchOnly = null
   private numbers = true
+  private readOnly = false
   private dirty = true
   private requested = false
   private pointers = new Map<number, { x: number, y: number }>()
@@ -94,6 +97,7 @@ export class Viewer {
   private disposed = false
   private observer: ResizeObserver
   private timers: number[] = []
+  private restoreTimer: number | null = null
   private readonly reducedMotion: boolean
   private readonly listeners: Array<[string, (e: never) => void]> = []
 
@@ -122,10 +126,26 @@ export class Viewer {
 
   /* --- Estado vindo de fora ------------------------------------------------- */
 
-  setMarks(marks: OdontogramMark[]) { this.marks = marks; this.invalidate() }
-  setSelection(tooth: number | null, surface: OdontogramSurface | null) { this.tooth = tooth; this.surface = surface; this.invalidate() }
-  setBone(mode: BoneMode) { this.bone = mode; this.invalidate() }
-  setNumbers(on: boolean) { this.numbers = on; this.invalidate() }
+  setMarks(marks: OdontogramMark[]) {
+    this.marks = marks
+    this.invalidate()
+  }
+
+  setSelection(tooth: number | null, surface: OdontogramSurface | null) {
+    this.tooth = tooth
+    this.surface = surface
+    this.invalidate()
+  }
+
+  setBone(mode: BoneMode) {
+    this.bone = mode
+    this.invalidate()
+  }
+
+  setNumbers(on: boolean) {
+    this.numbers = on
+    this.invalidate()
+  }
 
   setJaw(degrees: number) {
     this.jaw = degrees
@@ -134,7 +154,16 @@ export class Viewer {
     else this.invalidate()
   }
 
-  themeChanged() { this.readPalette(); this.invalidate() }
+  /** Apresentação: gira e aproxima, mas não seleciona, não destaca o dente sob o ponteiro nem trata as setas. */
+  setReadonly(on: boolean) {
+    this.readOnly = on
+    if (on) this.setHover(null)
+  }
+
+  themeChanged() {
+    this.readPalette()
+    this.invalidate()
+  }
 
   private readPalette() {
     this.readColor ??= colorReader(this.stage)
@@ -158,7 +187,12 @@ export class Viewer {
   }
 
   private flyTo(to: CameraState, animate: boolean) {
-    if (!animate || this.reducedMotion) { this.cam = to; this.tween = null } else this.tween = { from: this.cam, to, start: performance.now() }
+    if (!animate || this.reducedMotion) {
+      this.cam = to
+      this.tween = null
+    } else {
+      this.tween = { from: this.cam, to, start: performance.now() }
+    }
     this.invalidate()
   }
 
@@ -212,7 +246,7 @@ export class Viewer {
   }
 
   private render() {
-    if (!this.renderer) return
+    if (this.renderer.lost) return
     const m = cameraMatrices(this.cam, this.size.w / this.size.h)
     this.viewProj = m.viewProj
     this.eye = m.eye
@@ -287,7 +321,7 @@ export class Viewer {
 
   private pickAt(x: number, y: number) {
     const { frame, viewProj } = this
-    if (!frame || !viewProj) return null
+    if (!frame || !viewProj || this.renderer.lost) return null
     return pickArch(this.renderer, frame, this.store, x, y, this.size, viewProj)
   }
 
@@ -313,7 +347,10 @@ export class Viewer {
       this.pointers.set(e.pointerId, p)
       this.tween = null
       if (this.pointers.size === 1) this.gesture = { start: p, last: p, moved: 0, time: performance.now(), multi: false }
-      else if (this.gesture) { this.gesture.multi = true; this.gesture.pinch = this.pinchState() }
+      else if (this.gesture) {
+        this.gesture.multi = true
+        this.gesture.pinch = this.pinchState()
+      }
     })
     this.on('pointermove', (e) => {
       const p = this.local(e)
@@ -350,11 +387,14 @@ export class Viewer {
       if (this.pointers.size > 0) return
       this.gesture = null
       this.invalidate()
-      if (!g || g.multi || g.moved >= TAP_SLOP || performance.now() - g.time > TAP_MS) return
+      if (this.readOnly || !g || g.multi || g.moved >= TAP_SLOP || performance.now() - g.time > TAP_MS) return
       const hit = this.pickAt(g.start.x, g.start.y)
       this.handlers.onSelect(hit ? hit.tooth : null, hit ? hit.surface : null)
     })
-    this.on('pointercancel', (e) => { this.pointers.delete(e.pointerId); this.gesture = null })
+    this.on('pointercancel', (e) => {
+      this.pointers.delete(e.pointerId)
+      this.gesture = null
+    })
     this.on('pointerleave', () => this.setHover(null))
     this.on('wheel', (e) => {
       // A roda só aproxima depois que a pessoa tocou no modelo (ou com Ctrl, gesto de pinça do
@@ -365,19 +405,34 @@ export class Viewer {
     }, { passive: false })
     this.on('contextmenu', e => e.preventDefault())
     this.on('keydown', (e) => {
-      if (e.key === '+' || e.key === '=') { this.zoomBy(0.88); e.preventDefault(); return }
-      if (e.key === '-') { this.zoomBy(1.14); e.preventDefault(); return }
-      if (e.key === 'Escape') { this.handlers.onSelect(null, null); return }
+      if (e.key === '+' || e.key === '=') {
+        this.zoomBy(0.88)
+        e.preventDefault()
+        return
+      }
+      if (e.key === '-') {
+        this.zoomBy(1.14)
+        e.preventDefault()
+        return
+      }
+      if (this.readOnly) return
+      if (e.key === 'Escape') {
+        this.handlers.onSelect(null, null)
+        return
+      }
       if (['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'].includes(e.key)) {
         e.preventDefault()
         this.handlers.onSelect(nextTooth(this.tooth, e.key as ArrowKey), null)
       }
     })
     this.on('webglcontextlost' as keyof HTMLElementEventMap, (e: Event) => {
+      // Sem preventDefault o navegador nunca restaura o contexto.
       e.preventDefault()
       this.store.dropGpu()
+      this.restoreTimer = window.setTimeout(() => this.handlers.onError(), CONTEXT_RESTORE_MS)
     })
     this.on('webglcontextrestored' as keyof HTMLElementEventMap, () => {
+      this.clearRestoreTimer()
       try {
         this.renderer = new Renderer(this.canvas)
         this.store.attach(this.renderer)
@@ -390,11 +445,11 @@ export class Viewer {
   }
 
   private hoverAt(p: { x: number, y: number }) {
-    if (this.hoverPending) return
+    if (this.readOnly || this.hoverPending) return
     this.hoverPending = true
     requestAnimationFrame(() => {
       this.hoverPending = false
-      if (this.disposed || this.pointers.size) return
+      if (this.disposed || this.readOnly || this.pointers.size) return
       const hit = this.pickAt(p.x, p.y)
       this.setHover(hit ? hit.tooth : null)
     })
@@ -407,11 +462,18 @@ export class Viewer {
     this.invalidate()
   }
 
+  private clearRestoreTimer() {
+    if (this.restoreTimer !== null) clearTimeout(this.restoreTimer)
+    this.restoreTimer = null
+  }
+
   dispose() {
     this.disposed = true
     this.observer.disconnect()
     for (const t of this.timers) clearTimeout(t)
+    this.clearRestoreTimer()
     for (const [type, fn] of this.listeners) this.canvas.removeEventListener(type, fn as EventListener)
     this.store.dispose()
+    this.renderer.release()
   }
 }

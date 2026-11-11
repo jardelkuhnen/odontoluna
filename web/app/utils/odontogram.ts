@@ -196,8 +196,8 @@ export function toothSummary(marks: OdontogramMark[], tooth: number): string {
 export type OdontogramView = 'arch' | 'compact' | '3d'
 
 export const VIEW_LABELS: Record<OdontogramView, string> = {
-  arch: 'Arcada',
-  compact: 'Compacta',
+  'arch': 'Arcada',
+  'compact': 'Compacta',
   '3d': '3D'
 }
 

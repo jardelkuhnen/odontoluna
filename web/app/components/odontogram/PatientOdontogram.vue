@@ -60,6 +60,13 @@ function select(tooth: number, surface: OdontogramSurface | null = null) {
   loadHistory()
 }
 
+/** Fecha o painel e zera tudo que dependia do dente: face em foco e histórico. */
+function clear() {
+  selected.value = null
+  selectedSurface.value = null
+  events.value = []
+}
+
 /** Roda uma gravação e recarrega marcações e histórico; erro de regra vira aviso. */
 async function run(action: () => Promise<unknown>) {
   isBusy.value = true
@@ -178,7 +185,7 @@ function remove(mark: OdontogramMark) {
           :selected-tooth="selected"
           :selected-surface="selectedSurface"
           @select="select"
-          @clear="selected = null"
+          @clear="clear"
         />
         <OdontogramChart
           v-else
@@ -209,7 +216,7 @@ function remove(mark: OdontogramMark) {
         :focus-surface="selectedSurface"
         @set="set"
         @remove="remove"
-        @close="selected = null"
+        @close="clear"
       />
     </UCard>
 
