@@ -52,6 +52,11 @@ const jaw = ref(5)
 const numbers = ref(true)
 const announcement = ref('')
 
+// Na apresentação não há troca de vista: o caminho é fechar e voltar à ficha.
+const unsupportedHint = computed(() => props.readonly
+  ? 'O navegador não liberou o WebGL. Feche a apresentação e use a vista Arcada ou Compacta na ficha, que mostram as mesmas marcações.'
+  : 'O navegador não liberou o WebGL. Use a vista Arcada ou Compacta, que mostram as mesmas marcações.')
+
 const coarse = import.meta.client && window.matchMedia('(pointer: coarse)').matches
 const hint = computed(() => props.readonly
   ? 'Arraste para girar.'
@@ -233,7 +238,7 @@ defineExpose({ screenOf })
         v-if="unsupported"
         icon="i-lucide-box"
         title="A vista 3D não abriu neste aparelho"
-        description="O navegador não liberou o WebGL. Use a vista Arcada ou Compacta, que mostram as mesmas marcações."
+        :description="unsupportedHint"
         class="absolute inset-0"
         data-testid="odontogram-3d-unsupported"
       />
