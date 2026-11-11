@@ -116,13 +116,23 @@ describe('crânio e mandíbula', () => {
 
   it('ficam dentro das caixas de amostragem', () => {
     for (const [m, box] of [[skull, SKULL_BOX], [mandible, MANDIBLE_BOX]] as const) {
+      let maxX = 0
+      let minY = Infinity
+      let maxY = -Infinity
+      let minZ = Infinity
+      let maxZ = -Infinity
       for (let k = 0; k < m.positions.length; k += 3) {
-        expect(Math.abs(m.positions[k]!)).toBeLessThan(box.x1 + 1)
-        expect(m.positions[k + 1]!).toBeGreaterThan(box.y0 - 1)
-        expect(m.positions[k + 1]!).toBeLessThan(box.y1 + 1)
-        expect(m.positions[k + 2]!).toBeGreaterThan(box.z0 - 1)
-        expect(m.positions[k + 2]!).toBeLessThan(box.z1 + 1)
+        maxX = Math.max(maxX, Math.abs(m.positions[k]!))
+        minY = Math.min(minY, m.positions[k + 1]!)
+        maxY = Math.max(maxY, m.positions[k + 1]!)
+        minZ = Math.min(minZ, m.positions[k + 2]!)
+        maxZ = Math.max(maxZ, m.positions[k + 2]!)
       }
+      expect(maxX).toBeLessThan(box.x1 + 1)
+      expect(minY).toBeGreaterThan(box.y0 - 1)
+      expect(maxY).toBeLessThan(box.y1 + 1)
+      expect(minZ).toBeGreaterThan(box.z0 - 1)
+      expect(maxZ).toBeLessThan(box.z1 + 1)
     }
   })
 
