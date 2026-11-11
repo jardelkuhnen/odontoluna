@@ -94,7 +94,9 @@ onBeforeUnmount(() => {
 })
 
 onMounted(async () => {
-  if (!canvas.value || !stage.value) return
+  // Em componente `.client` o Nuxt monta o gancho antes de renderizar o palco: espera o DOM.
+  await nextTick()
+  if (unmounted || !canvas.value || !stage.value) return
   stopTheme = followTheme(() => viewer?.themeChanged())
   try {
     const { Viewer: ViewerClass } = await import('~/utils/odontogram3d/gl/viewer')
