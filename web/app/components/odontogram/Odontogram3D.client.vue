@@ -7,6 +7,7 @@
  * Sem WebGL, mostra um aviso e não quebra.
  */
 import type { OdontogramMark, OdontogramSurface } from '~/types/api'
+import { surfaceLabel, toothSummary } from '~/utils/odontogram'
 import type { PresetName } from '~/utils/odontogram3d/camera'
 import { JAW_MAX } from '~/utils/odontogram3d/scene'
 import type { BoneMode } from '~/utils/odontogram3d/scene'
@@ -51,13 +52,15 @@ const bone = ref<BoneMode>('xray')
 const jaw = ref(5)
 const numbers = ref(true)
 const announcement = ref('')
+// `useId()` desloca os ids da hidratação do Nuxt; o componente só existe no cliente, então o uid da instância basta.
+const hintId = `odontogram-3d-hint-${getCurrentInstance()?.uid}`
 
 const coarse = import.meta.client && window.matchMedia('(pointer: coarse)').matches
 const hint = computed(() => props.readonly
   ? 'Arraste para girar.'
   : coarse
     ? 'Arraste para girar e use dois dedos para aproximar. Toque em um dente para ver as faces.'
-    : 'Arraste para girar; depois de clicar no modelo, a roda do mouse aproxima. Clique em um dente para ver as faces.')
+    : 'Arraste para girar; depois de clicar no modelo, a roda do mouse aproxima. Clique em um dente para ver as faces. Com o modelo em foco, as setas percorrem os dentes.')
 
 function handleSelect(tooth: number | null, surface: OdontogramSurface | null) {
   if (props.readonly) return
@@ -128,7 +131,10 @@ onMounted(async () => {
 watch(() => props.marks, marks => viewer?.setMarks(marks))
 watch(() => [props.selectedTooth, props.selectedSurface] as const, ([tooth, surface]) => {
   viewer?.setSelection(tooth ?? null, surface ?? null)
-  if (tooth) announcement.value = toothSummary(props.marks, tooth)
+  // Para o leitor de tela: dente e face a cada mudança, e o aviso de que a seleção saiu.
+  if (!tooth) announcement.value = 'Seleção removida'
+  else if (surface) announcement.value = `${toothSummary(props.marks, tooth)}. Face ${surfaceLabel(tooth, surface).toLowerCase()}`
+  else announcement.value = toothSummary(props.marks, tooth)
 })
 watch(() => props.readonly, on => viewer?.setReadonly(!!on))
 watch(bone, mode => viewer?.setBone(mode))
@@ -170,8 +176,10 @@ defineExpose({ screenOf })
         v-show="!unsupported"
         ref="canvas"
         tabindex="0"
-        role="img"
-        aria-label="Odontograma em 3D. Use as setas para percorrer os dentes."
+        role="application"
+        aria-roledescription="odontograma em 3D"
+        aria-label="Odontograma em 3D"
+        :aria-describedby="hintId"
         data-testid="odontogram-3d-canvas"
         class="block w-full h-full touch-none cursor-grab active:cursor-grabbing rounded-token-md outline-offset-[-2px]"
       />
@@ -200,7 +208,7 @@ defineExpose({ screenOf })
           <button
             v-if="l.number"
             type="button"
-            tabindex="-1"
+            :tabindex="l.selected ? 0 : -1"
             :disabled="readonly"
             class="absolute left-0 top-0 will-change-transform px-[3px] rounded-token-sm text-[11px] leading-[14px] font-semibold tnum"
             :class="[
@@ -301,6 +309,7 @@ defineExpose({ screenOf })
 
     <p
       v-if="!unsupported"
+      :id="hintId"
       class="text-caption text-muted"
     >
       {{ hint }}
