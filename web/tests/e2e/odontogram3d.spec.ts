@@ -34,6 +34,22 @@ async function toothPoint(page: Page, tooth: number) {
   return { x: box.x + p!.x, y: box.y + p!.y }
 }
 
+// Espera a câmera parar (a vista voa até o destino) e devolve o ponto do dente na página.
+async function settledToothPoint(page: Page, tooth: number) {
+  const read = () => page.evaluate(
+    t => (window as unknown as { __odontogram3d: { screenOf: (n: number) => { x: number, y: number } | null } }).__odontogram3d.screenOf(t),
+    tooth
+  )
+  let previous: { x: number, y: number } | null = null
+  await expect.poll(async () => {
+    const now = await read()
+    const still = !!now && !!previous && Math.hypot(now.x - previous.x, now.y - previous.y) < 0.5
+    previous = now
+    return still
+  }, { intervals: [100], timeout: 5_000 }).toBe(true)
+  return toothPoint(page, tooth)
+}
+
 test('o palco pinta e o osso, a abertura e as vistas não geram erro', async ({ page }) => {
   const errors = await openBench(page)
   const canvas = page.getByTestId('odontogram-3d-canvas')
@@ -73,6 +89,17 @@ for (const { tooth, kind, surface } of UPPER) {
     const { x, y } = await toothPoint(page, tooth)
     await page.mouse.click(x, y)
     await expect(page.getByTestId('last-select')).toHaveText(`Dente ${tooth}, face ${surface}`)
+  })
+}
+
+// Na vista de frente o centro da coroa é a face vestibular.
+for (const tooth of [11, 21, 31, 41]) {
+  test(`tocar no incisivo ${tooth} na vista de frente seleciona a face buccal`, async ({ page }) => {
+    await openBench(page)
+    await page.getByRole('tab', { name: 'Frente', exact: true }).click()
+    const { x, y } = await settledToothPoint(page, tooth)
+    await page.mouse.click(x, y)
+    await expect(page.getByTestId('last-select')).toHaveText(`Dente ${tooth}, face buccal`)
   })
 }
 
