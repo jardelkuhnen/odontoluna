@@ -210,9 +210,9 @@ defineExpose({ screenOf })
             type="button"
             :tabindex="l.selected ? 0 : -1"
             :disabled="readonly"
-            class="absolute left-0 top-0 will-change-transform px-[3px] rounded-token-sm text-[11px] leading-[14px] font-semibold tnum"
+            class="absolute left-0 top-0 will-change-transform px-1 rounded-token-sm text-micro tnum"
             :class="[
-              l.selected ? 'bg-[var(--color-odo-gold)] text-[var(--color-surface)]' : 'text-[var(--color-odo-outline)] bg-[color-mix(in_srgb,var(--color-odo-canvas)_72%,transparent)]',
+              l.selected ? 'bg-[var(--color-odo-gold)] text-[var(--color-surface)]' : 'text-[var(--color-odo-outline)] bg-[var(--color-odo-label-bg)]',
               readonly ? 'pointer-events-none' : 'pointer-events-auto cursor-pointer'
             ]"
             :style="{ transform: `translate(${l.number.x}px, ${l.number.y}px) translate(-50%, -50%)` }"
@@ -258,7 +258,7 @@ defineExpose({ screenOf })
       <p
         v-if="!unsupported && !ready"
         role="status"
-        class="absolute left-2.5 bottom-2.5 px-2 py-0.5 rounded-token-pill bg-surface text-muted text-[12px] font-medium shadow-token-xs"
+        class="absolute left-2.5 bottom-2.5 px-2 py-0.5 rounded-token-pill bg-surface text-muted text-caption shadow-token-xs"
       >
         Gerando o crânio…
       </p>
@@ -286,7 +286,7 @@ defineExpose({ screenOf })
           @update:model-value="(v: string) => (bone = v as BoneMode)"
         />
       </div>
-      <label class="flex items-center gap-2 grow min-w-[200px] max-w-xs">
+      <label class="flex items-center gap-2 grow min-w-48 max-w-xs">
         <span class="text-caption text-subtle whitespace-nowrap">Abertura da boca</span>
         <USlider
           v-model="jaw"
