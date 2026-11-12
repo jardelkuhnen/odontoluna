@@ -29,6 +29,13 @@ vi.mock('~/utils/odontogram3d/gl/viewer', () => ({
 
     setMarks() {}
     setSelection(tooth: number | null, surface: string | null) { this.selections.push([tooth, surface]) }
+    setBone() {}
+    setJaw() {}
+    setNumbers() {}
+    setReadonly() {}
+    applyPreset() {}
+    zoomBy() {}
+    screenOf() { return null }
     dispose() {}
     themeChanged() {}
   }
