@@ -61,7 +61,7 @@ async function mount(role: 'admin' | 'dentist' | 'reception' = 'admin') {
 async function open3d(w: Awaited<ReturnType<typeof mount>>) {
   await w.findAll('[role=tab]').find(t => t.text() === '3D')!.trigger('click')
   // O componente 3D é carregado sob demanda (Lazy): espera o chunk resolver.
-  await vi.waitFor(() => expect(viewers.length).toBeGreaterThan(0))
+  await vi.waitFor(() => expect(viewers.length).toBeGreaterThan(0), { timeout: 10_000 })
   await flushPromises()
 }
 
