@@ -6,10 +6,14 @@
  */
 import type { OdontogramMark } from '~/types/api'
 
-defineProps<{
+const props = withDefaults(defineProps<{
   dentition: Dentition
   marks: OdontogramMark[]
-}>()
+  /** Vista que estava ativa na ficha; a 3D só vale para dentição permanente. */
+  view?: OdontogramView
+}>(), { view: 'arch' })
+
+const show3d = computed(() => props.view === '3d' && viewSupportsDentition(props.view, props.dentition))
 
 const emit = defineEmits<{ close: [] }>()
 
@@ -73,7 +77,14 @@ onBeforeUnmount(() => {
       </header>
 
       <div class="flex flex-1 items-center">
+        <LazyOdontogram3D
+          v-if="show3d"
+          :marks="marks"
+          readonly
+          class="w-full"
+        />
         <OdontogramArch
+          v-else
           :dentition="dentition"
           :marks="marks"
           readonly

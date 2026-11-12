@@ -338,20 +338,31 @@ This delivers immediate recognition without the wall-of-red effect that wears do
 
 ### 7.2 Odontogram
 
-The odontogram has its own CSS variables (legacy, in `main.css`). They must be **derived from the new tokens**, not redefined:
+The odontogram has three views (Arcada, Compacta, 3D) and a full-screen presentation mode. The arch map, the 3D view and the presentation read the `--color-odo-*` tokens in `tokens.css`; the old `--odontogram-*` variables no longer exist. Never hardcode a hex in an odontogram component.
 
-| Odontogram var | Light source | Dark source |
-|---|---|---|
-| `--odontogram-bg` | `--color-surface-muted` | `--color-surface-muted` |
-| `--odontogram-fill` | `--color-surface` | `--color-surface` |
-| `--odontogram-fill-shade` | `--color-surface-sunken` | `--color-surface-sunken` |
-| `--odontogram-outline` | `rgba(15,17,22,0.55)` | `rgba(255,250,240,0.55)` |
-| `--odontogram-detail` | `rgba(15,17,22,0.20)` | `rgba(255,250,240,0.20)` |
-| `--odontogram-selected` | `--color-primary` | `--color-primary` |
+| Token | Light | Dark | Used for |
+|---|---|---|---|
+| `--color-odo-canvas` | `#F6EFE6` | `#26221D` | Stage background (arch map, 3D canvas, presentation) |
+| `--color-odo-tooth` | `#FFFBF4` | `#E9E0D2` | Tooth fill (crown) |
+| `--color-odo-outline` | `#8B7765` | `#A8957F` | Tooth outline, tooth numbers |
+| `--color-odo-gold` | `#C9A24B` | `#E0BC66` | Selected tooth or face |
+| `--color-odo-gold-glow` | `rgba(201,162,75,.45)` | `rgba(224,188,102,.45)` | Glow around the selected tooth (arch map) |
+| `--color-odo-root` | `#E6D0A4` | `#C4AE84` | Tooth root (3D only) |
+| `--color-odo-bone` | `#E9DCC6` | `#9C8F7B` | Skull and mandible (3D only) |
 
-Treatment colour codes in `TreatmentIcons.ts` carry clinical meaning. **Do not change them.** Verify each maintains 4.5:1 contrast against the new fill in both modes; if any fails, adjust the icon colour, not the importance.
+Warm tones on purpose (principle 7): the canvas is a nude, the tooth is ivory, the outline is taupe and the selection is gold.
 
-Force `compact` density. Tooltip uses `--shadow-md` and a whisper border.
+**Mark colours** come from the semantic tokens, not from `--color-odo-*`: existing = `--color-info-accent` (blue), planned = `--color-danger-accent` (red). The mark *kind* is never carried by colour alone: restorations are solid, cavities are striped, sealants are dotted (patterns in `OdontogramDefs`), and every kind has a glyph (`OdontogramGlyph`). The 3D view applies the same rule in its face shader.
+
+The mark colours carry clinical meaning (existing vs planned). **Do not change which colour means what.** Each one must keep 4.5:1 contrast against the tooth fill (`--color-odo-tooth`) in both modes; if one fails, adjust the colour value of the accent token, never the meaning. Measured on the current tokens: `--color-info-accent` is 3.97:1 (light) and 1.27:1 (dark), `--color-danger-accent` is 4.68:1 (light) and 2.12:1 (dark). Only the red in light mode reaches 4.5:1; the kind cue (pattern and glyph) is what keeps the marks readable until the values are adjusted.
+
+**3D view.**
+- The WebGL code reads the tokens above, plus `--color-info-accent` and `--color-danger-accent`, with `getComputedStyle` (`gl/viewer.ts`, `readPalette`). It reads them again when the theme changes (`prefers-color-scheme`, or `class`/`data-theme` on `<html>`), so dark mode needs no extra code.
+- Tooth numbers and mark glyphs are HTML over the canvas, not drawn in GL: they use the same `tnum` numerals, `--color-odo-outline` text and the glyph colours of the other views. The selected number takes `--color-odo-gold` as background.
+- Controls (camera presets, bone mode, jaw opening, numbers) use `SegmentedControl`, `USlider`, `USwitch` and `UButton` from the design system; the stage has a `rounded-token-md` corner and no border or shadow.
+- Motion: the camera flight between presets is skipped under `prefers-reduced-motion: reduce`.
+- The model is illustrative (generated geometry, not an exam). The interface says so; keep that text when editing the view.
+- Without WebGL, or with a mixed or deciduous dentition, the view shows an `EmptyState` with a way out (use Arcada/Compacta, or switch to permanent teeth) instead of an empty stage.
 
 ### 7.3 Calendar (weekly + daily)
 

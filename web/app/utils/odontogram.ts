@@ -193,11 +193,17 @@ export function toothSummary(marks: OdontogramMark[], tooth: number): string {
  * Vista em arcada: dentes em SVG por tipo, dispostos em ferradura.
  * ------------------------------------------------------------------------- */
 
-export type OdontogramView = 'arch' | 'compact'
+export type OdontogramView = 'arch' | 'compact' | '3d'
 
 export const VIEW_LABELS: Record<OdontogramView, string> = {
-  arch: 'Arcada',
-  compact: 'Compacta'
+  'arch': 'Arcada',
+  'compact': 'Compacta',
+  '3d': '3D'
+}
+
+/** A vista 3D só tem os dentes permanentes; as outras aceitam qualquer dentição. */
+export function viewSupportsDentition(view: OdontogramView, dentition: Dentition): boolean {
+  return view !== '3d' || dentition === 'permanent'
 }
 
 export type ToothType = 'incisor' | 'canine' | 'premolar' | 'molar'

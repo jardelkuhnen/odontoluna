@@ -13,6 +13,8 @@ export default {
   coverageAnalysis: 'all',
   mutate: [
     'app/utils/**/*.ts',
+    // Código de GPU e DOM (WebGL): coberto pelo E2E, fora da mutação (plano O3D, D2).
+    '!app/utils/odontogram3d/gl/**',
     'app/composables/**/*.ts'
   ],
   incremental: true,
