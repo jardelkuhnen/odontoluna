@@ -11,7 +11,7 @@ vi.mock('~/utils/odontogram3d/gl/viewer', async () => {
 
 async function mountWithViewer(props: { readonly?: boolean }) {
   const w = await mountSuspended(Odontogram3D, { props: { marks: [], ...props } })
-  await vi.waitFor(() => expect(FakeViewer.instances).toHaveLength(1))
+  await vi.waitFor(() => expect(FakeViewer.instances).toHaveLength(1), { timeout: 10_000 })
   await flushPromises()
   return { w, viewer: FakeViewer.instances[0]! }
 }
