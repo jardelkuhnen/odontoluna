@@ -393,8 +393,8 @@ Testes não dependem de ordem nem de dados de outro teste.
 ### Testes de mutação (sempre)
 
 - Todo PR que muda lógica roda teste de mutação **no código alterado** em
-  relação à `main`. Ferramentas e motivo em
-  `docs/adr/0002-testes-de-mutacao.md`.
+  relação à `main`, localmente; a CI mede o Go só no release (abaixo).
+  Ferramentas e motivo em `docs/adr/0002-testes-de-mutacao.md`.
 - Go: `gremlins unleash --diff main --threshold-efficacy 80`, sobre a suíte
   de unidade (sem a tag `integration`).
 - Frontend: Stryker com `@stryker-mutator/vitest-runner`, modo
@@ -403,7 +403,18 @@ Testes não dependem de ordem nem de dados de outro teste.
   código alterado. Mutante sobrevivente vira teste novo, não exceção.
 - Mutante equivalente (não muda comportamento) pode ser ignorado com
   comentário explicando o motivo no PR.
-- A CI roda os dois e bloqueia o merge abaixo do limite.
+- **Quando a CI roda** (`docs/adr/0012-mutacao-so-em-release.md`):
+  - **Go:** só em branch `release/*` (push ou `workflow_dispatch`), pelo
+    workflow `mutation-release.yml`, sobre o diff desde a tag anterior e
+    com o mesmo limite. **Não roda no PR** (o `gremlins` muta o módulo
+    inteiro, ~22 min, quando o diff não tem Go). Rodar
+    `make -C api mutation` localmente antes do PR continua sendo do autor.
+    Mutante vivo achado no release vira issue para quem o causou e PR só de
+    testes antes de publicar a tag (ADR 0012). Sem proteção de branch, o
+    workflow vermelho é um sinal, não um bloqueio.
+  - **Frontend:** o Stryker **não roda na CI**. Rodar
+    `npm run test:mutation` localmente continua obrigatório em PR que
+    muda lógica do `web`; a verificação por máquina é a JBK-127.
 
 ---
 
@@ -489,7 +500,8 @@ checkout principal.
 - [ ] Testes novos passando; `make -C api test lint` e `npm run lint test`
       verdes.
 - [ ] Teste de mutação no código alterado com eficácia ≥ 80%
-      (`make -C api mutation`, `npm run test:mutation`).
+      (`make -C api mutation`, `npm run test:mutation`), rodado localmente.
+      A CI mede só o Go e só em `release/*`; o Stryker não roda nela (§11).
 - [ ] Migração com `Down` funcional; `make sqlc` rodado.
 - [ ] Tela nova usa o design system e foi comparada (captura Playwright) com
       a tela equivalente do DentalPin.

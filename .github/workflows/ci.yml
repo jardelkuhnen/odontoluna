@@ -23,8 +23,6 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-        with:
-          fetch-depth: 0 # o teste de mutação compara com a base do PR
       - id: detect
         run: echo "present=$([ -f api/go.mod ] && echo true || echo false)" >> "$GITHUB_OUTPUT"
       - if: steps.detect.outputs.present == 'true'
@@ -52,12 +50,6 @@ jobs:
       - name: Testes (Postgres real via testcontainers)
         if: steps.detect.outputs.present == 'true'
         run: go test -tags integration ./...
-        working-directory: api
-      - name: Teste de mutação no código alterado (eficácia ≥ 80%)
-        if: steps.detect.outputs.present == 'true' && github.event_name == 'pull_request'
-        run: |
-          go install github.com/go-gremlins/gremlins/cmd/gremlins@v0.6.0
-          make mutation MUTATION_BASE=origin/${{ github.base_ref }}
         working-directory: api
 
   # Benchmarks da API (docs/benchmarks.md). No PR roda os benchmarks do PR e

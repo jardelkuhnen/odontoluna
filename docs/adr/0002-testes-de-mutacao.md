@@ -3,6 +3,11 @@
 - **Status:** aceito
 - **Data:** 2026-09-24
 
+> **Substituído em parte pelo [0012](0012-mutacao-so-em-release.md):**
+> o item 4 da decisão (a CI roda os dois no PR) mudou. A mutação Go roda no
+> CI só em branch `release/*`, sobre o acumulado desde a tag anterior; o
+> PR não a roda; o Stryker não roda no CI. O resto deste ADR vale.
+
 ## Contexto
 
 Boa parte do código é escrita por agentes (AGENTS.md §14). Cobertura de
