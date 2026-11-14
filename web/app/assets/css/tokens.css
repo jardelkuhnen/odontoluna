@@ -47,6 +47,15 @@
   /* Vista 3D: raiz do dente e osso (cores do mock) */
   --color-odo-root: #E6D0A4;
   --color-odo-bone: #E9DCC6;
+  /* Vista 3D, estrutura do dente em corte: cada camada tem a cor da face cortada */
+  --color-anat-enamel: #CCD8DD;
+  --color-anat-dentin: #E9C87E;
+  --color-anat-pulp: #D5606A;
+  --color-anat-cementum: #C49C61;
+  --color-anat-ligament: #A8626E;
+  --color-anat-bone: #EFE3CC;
+  --color-anat-bone-pore: #D6C29E;
+  --color-anat-gum: #E7A6A2;
   --color-odo-label-bg: color-mix(in srgb, var(--color-odo-canvas) 72%, transparent);
   /* Marcações (existente = azul, planejada = vermelho): ≥ 3:1 contra o dente, o fundo
      e a superfície nos dois temas (WCAG 1.4.11). Teste: tests/unit/utils/odontogramContrast.test.ts */
@@ -115,6 +124,14 @@
   --color-odo-gold-glow: rgba(224, 188, 102, 0.45);
   --color-odo-root: #C4AE84;
   --color-odo-bone: #9C8F7B;
+  --color-anat-enamel: #B9C8CE;
+  --color-anat-dentin: #D6B467;
+  --color-anat-pulp: #D5606A;
+  --color-anat-cementum: #A9844E;
+  --color-anat-ligament: #9A5562;
+  --color-anat-bone: #CDBFA6;
+  --color-anat-bone-pore: #A39378;
+  --color-anat-gum: #D48E8C;
   --color-odo-label-bg: color-mix(in srgb, var(--color-odo-canvas) 72%, transparent);
   /* O dente claro pede marcação mais escura; os accents claros do tema (info/danger) somem nele. */
   --color-odo-existing: #0B7BBF;

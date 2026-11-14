@@ -5,6 +5,10 @@
  * teste de mutação, e é coberto pelo E2E (docs/adr: exceção da §11).
  */
 import type { OdontogramKind, OdontogramMark, OdontogramStatus, OdontogramSurface } from '~/types/api'
+import {
+  buildStructureFrame, cutDepth, cutExtent, cutOffset, defaultCut, structureCenterY, structureView
+} from '~/utils/odontogram3d/anatomy'
+import type { Anatomy, AnatomyPalette, Cut, CutAxis, LayerKey } from '~/utils/odontogram3d/anatomy'
 import { buildMandibleMesh, buildSkullMesh } from '~/utils/odontogram3d/bone'
 import {
   blendCamera, cameraMatrices, lightDirection, orbit, pan, presetView, pxPerMm, rescaleDistance, tweenProgress, zoom
@@ -16,7 +20,7 @@ import {
   LAYOUT, badgeSizePx, buildArchFrame, nextTooth, numberFacesCamera, placeLabels
 } from '~/utils/odontogram3d/scene'
 import type { ArchFrame, ArrowKey, BoneMode, Palette, Rgb } from '~/utils/odontogram3d/scene'
-import { MeshStore, drawArchFrame, pickArch } from '~/utils/odontogram3d/gl/draw'
+import { MeshStore, drawArchFrame, drawStructureFrame, pickArch } from '~/utils/odontogram3d/gl/draw'
 import { Renderer } from '~/utils/odontogram3d/gl/renderer'
 import type { RecoveryResult, ViewerTiming } from '~/utils/odontogram3d/perf'
 
@@ -28,9 +32,17 @@ export interface LabelPosition {
   badge: { kind: OdontogramKind, status: OdontogramStatus, x: number, y: number, size: number } | null
 }
 
+/** Corte do dente aberto: o eixo e a profundidade do controle (0 a 90 %). */
+export interface CutState {
+  axis: CutAxis
+  depth: number
+}
+
 export interface ViewerHandlers {
   /** Toque ou clique: dente e face sob o ponto; dente `null` limpa a seleção. */
   onSelect: (tooth: number | null, surface: OdontogramSurface | null) => void
+  /** Escape dentro da estrutura. */
+  onExitStructure: () => void
   onLabels: (labels: LabelPosition[]) => void
   /** Girar, mover ou aproximar à mão: a vista pronta deixa de valer. */
   onManualView: () => void
@@ -92,10 +104,23 @@ export interface DeviceInfo {
   cores: number | null
 }
 
+/** Dente aberto em corte; `cut.offset` é a posição real do plano, em mm. */
+interface Structure {
+  tooth: number
+  anatomy: Anatomy
+  cut: Cut
+  support: boolean
+  focus: LayerKey | null
+  /** Câmera e vista pronta da arcada, para voltar. */
+  saved: { cam: CameraState, preset: PresetName | null }
+}
+
 export class Viewer {
   private renderer: Renderer
   private readonly store: MeshStore
   private palette!: Palette
+  private anatomyColors!: AnatomyPalette
+  private structure: Structure | null = null
   private cam: CameraState
   private tween: { from: CameraState, to: CameraState, start: number } | null = null
   private size: Size = { w: 2, h: 2 }
@@ -212,12 +237,17 @@ export class Viewer {
   }
 
   private readPalette() {
-    this.palette = readColors(this.stage, (read) => {
+    readColors(this.stage, (read) => {
       const c = (name: string) => read(`var(${name})`)
-      return {
+      this.palette = {
         canvas: c('--color-odo-canvas'), tooth: c('--color-odo-tooth'), root: c('--color-odo-root'),
         outline: c('--color-odo-outline'), gold: c('--color-odo-gold'), bone: c('--color-odo-bone'),
         existing: c('--color-odo-existing'), planned: c('--color-odo-planned')
+      }
+      this.anatomyColors = {
+        enamel: c('--color-anat-enamel'), dentin: c('--color-anat-dentin'), pulp: c('--color-anat-pulp'),
+        cementum: c('--color-anat-cementum'), ligament: c('--color-anat-ligament'), bone: c('--color-anat-bone'),
+        bonePore: c('--color-anat-bone-pore'), gum: c('--color-anat-gum')
       }
     })
   }
@@ -242,8 +272,79 @@ export class Viewer {
   }
 
   zoomBy(factor: number) {
-    this.cam = zoom(this.cam, factor, 'arch')
+    this.cam = zoom(this.cam, factor, this.structure ? 'structure' : 'arch')
     this.manual()
+    this.invalidate()
+  }
+
+  /* --- Estrutura do dente (corte) --------------------------------------------- */
+
+  /** Abre o dente em corte, no corte que melhor o mostra. `null` se o dente não existe na vista. */
+  enterStructure(tooth: number): CutState | null {
+    if (this.structure || !LAYOUT.some(t => t.tooth === tooth)) return null
+    const cut = defaultCut(tooth)
+    this.structure = {
+      tooth, anatomy: this.store.anatomy(tooth), cut, support: true, focus: null,
+      saved: { cam: this.cam, preset: this.preset }
+    }
+    this.preset = null
+    this.setHover(null)
+    this.handlers.onLabels([])
+    this.frameStructure(false)
+    return this.cutState()
+  }
+
+  exitStructure() {
+    const s = this.structure
+    if (!s) return
+    this.structure = null
+    this.preset = s.saved.preset
+    this.tween = null
+    this.cam = s.saved.cam
+    this.invalidate()
+  }
+
+  /** Enquadra o dente de frente para a face cortada. */
+  frameStructure(animate = true) {
+    const s = this.structure
+    if (!s) return
+    this.flyTo(structureView(s.cut.axis, structureCenterY(s.tooth, s.anatomy), s.anatomy.radius, this.size), animate)
+  }
+
+  /** Eixo e profundidade do corte aberto. */
+  cutState(): CutState | null {
+    const s = this.structure
+    return s && { axis: s.cut.axis, depth: cutDepth(s.cut.offset, cutExtent(s.anatomy, s.cut.axis)) }
+  }
+
+  /** Troca o plano: o novo corte começa pelo meio do dente e a câmera vai para o lado dele. */
+  setCutAxis(axis: CutAxis): CutState | null {
+    const s = this.structure
+    if (s && s.cut.axis !== axis) {
+      s.cut = { axis, offset: 0 }
+      this.frameStructure(true)
+    }
+    this.invalidate()
+    return this.cutState()
+  }
+
+  /** Profundidade em %: 0 não corta, 50 passa pelo meio. */
+  setCutDepth(depth: number) {
+    const s = this.structure
+    if (!s) return
+    s.cut = { axis: s.cut.axis, offset: cutOffset(depth, cutExtent(s.anatomy, s.cut.axis)) }
+    this.invalidate()
+  }
+
+  setSupport(on: boolean) {
+    if (!this.structure) return
+    this.structure.support = on
+    this.invalidate()
+  }
+
+  setLayerFocus(layer: LayerKey | null) {
+    if (!this.structure) return
+    this.structure.focus = layer
     this.invalidate()
   }
 
@@ -296,13 +397,21 @@ export class Viewer {
     const m = cameraMatrices(this.cam, this.size.w / this.size.h)
     this.viewProj = m.viewProj
     this.eye = m.eye
-    this.frame = buildArchFrame({
-      marks: this.marks, selectedTooth: this.tooth, selectedSurface: this.surface, hoverTooth: this.hover,
-      bone: this.bone, jawDegrees: this.jaw, only: this.only, palette: this.palette
-    })
     this.renderer.begin({
       viewProj: m.viewProj, eye: m.eye, light: lightDirection(m.view, m.eye, this.cam.target),
       background: this.palette.canvas, pxPerMm: pxPerMm(this.size, this.cam.dist)
+    })
+    const s = this.structure
+    if (s) {
+      drawStructureFrame(this.renderer, buildStructureFrame({
+        tooth: s.tooth, anatomy: s.anatomy, cut: s.cut, support: s.support, focus: s.focus,
+        marks: this.marks, palette: this.palette, colors: this.anatomyColors
+      }), this.store, s.tooth)
+      return
+    }
+    this.frame = buildArchFrame({
+      marks: this.marks, selectedTooth: this.tooth, selectedSurface: this.surface, hoverTooth: this.hover,
+      bone: this.bone, jawDegrees: this.jaw, only: this.only, palette: this.palette
     })
     drawArchFrame(this.renderer, this.frame, this.store)
     this.handlers.onLabels(this.placeLabels())
@@ -540,7 +649,7 @@ export class Viewer {
       this.gesture = null
       this.invalidate()
       // Só o botão principal (ou o toque) seleciona: o direito panorâmica e o do meio não fazem nada.
-      if (e.button !== 0 || this.readOnly || !g || g.multi || g.moved >= TAP_SLOP || performance.now() - g.time > TAP_MS) return
+      if (e.button !== 0 || this.readOnly || !g || g.multi || g.moved >= TAP_SLOP || performance.now() - g.time > TAP_MS || this.structure) return
       const hit = this.pickAt(g.start.x, g.start.y)
       this.handlers.onSelect(hit ? hit.tooth : null, hit ? hit.surface : null)
     })
@@ -566,6 +675,10 @@ export class Viewer {
       if (e.key === '-') {
         this.zoomBy(1.14)
         e.preventDefault()
+        return
+      }
+      if (this.structure) {
+        if (e.key === 'Escape') this.handlers.onExitStructure()
         return
       }
       if (this.readOnly) return
@@ -602,11 +715,11 @@ export class Viewer {
   }
 
   private hoverAt(p: { x: number, y: number }) {
-    if (this.readOnly || this.hoverPending) return
+    if (this.readOnly || this.hoverPending || this.structure) return
     this.hoverPending = true
     requestAnimationFrame(() => {
       this.hoverPending = false
-      if (this.disposed || this.readOnly || this.pointers.size) return
+      if (this.disposed || this.readOnly || this.pointers.size || this.structure) return
       const hit = this.pickAt(p.x, p.y)
       this.setHover(hit ? hit.tooth : null)
     })

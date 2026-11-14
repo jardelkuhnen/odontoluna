@@ -11,6 +11,7 @@ describe('Odontogram3D', () => {
     await vi.waitFor(() => expect(w.find('[data-testid=odontogram-3d-unsupported]').exists()).toBe(true), { timeout: 10_000 })
     expect(w.text()).toContain('A vista 3D não abriu neste aparelho')
     expect(w.text()).not.toContain('Abertura da boca')
+    expect(w.find('[data-testid=structure-open]').exists()).toBe(false)
     expect(w.find('[data-testid^="tooth-label-"]').exists()).toBe(false)
   })
 

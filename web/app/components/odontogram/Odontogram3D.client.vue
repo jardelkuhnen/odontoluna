@@ -4,14 +4,18 @@
  * vistas Arcada e Compacta. Só roda no cliente; o WebGL e a geometria vêm de
  * um chunk carregado ao montar (fora do carregamento inicial da ficha).
  * `readonly` (apresentação) mantém girar e aproximar, mas não seleciona.
- * Sem WebGL, mostra um aviso e não quebra.
+ * Com um dente selecionado, o botão "Ver estrutura do dente" abre o dente em
+ * corte (esmalte, dentina, polpa, cemento, ligamento, osso e gengiva); o painel
+ * do dente não muda. Sem WebGL, mostra um aviso e não quebra.
  */
 import type { OdontogramMark, OdontogramSurface } from '~/types/api'
+import { DEPTH_MAX, hasNaturalStructure } from '~/utils/odontogram3d/anatomy'
+import type { CutAxis, LayerKey } from '~/utils/odontogram3d/anatomy'
 import { surfaceLabel, toothSummary } from '~/utils/odontogram'
 import type { PresetName } from '~/utils/odontogram3d/camera'
 import { JAW_MAX } from '~/utils/odontogram3d/scene'
 import type { BoneMode } from '~/utils/odontogram3d/scene'
-import type { DeviceInfo, LabelPosition, Viewer } from '~/utils/odontogram3d/gl/viewer'
+import type { CutState, DeviceInfo, LabelPosition, Viewer } from '~/utils/odontogram3d/gl/viewer'
 import { frameStats, makeReport } from '~/utils/odontogram3d/perf'
 import type { FrameStats, RecoveryResult, ViewerTiming } from '~/utils/odontogram3d/perf'
 
@@ -40,6 +44,11 @@ const BONE_OPTIONS = [
   { value: 'solid', label: 'Sólido' },
   { value: 'xray', label: 'Raio-X' },
   { value: 'none', label: 'Oculto' }
+]
+
+const CUT_OPTIONS = [
+  { value: 'md', label: 'Mésio-distal' },
+  { value: 'vl', label: 'Vestíbulo-lingual' }
 ]
 
 // Medição em aparelho real (O3D-10): `?perf=1` mostra o painel. O relógio parte daqui, da escolha da vista.
@@ -87,15 +96,27 @@ const unsupportedHint = computed(() => props.readonly
   ? 'O navegador não liberou o WebGL. Feche a apresentação e use a vista Arcada ou Compacta na ficha, que mostram as mesmas marcações.'
   : 'O navegador não liberou o WebGL. Use a vista Arcada ou Compacta, que mostram as mesmas marcações.')
 
+// Estrutura do dente em corte: o dente aberto (null: vista da arcada) e os controles do corte.
+const structureTooth = ref<number | null>(null)
+const cutAxis = ref<CutAxis>('md')
+const depth = ref(50)
+const support = ref(true)
+const focus = ref<LayerKey | null>(null)
+
 const coarse = import.meta.client && window.matchMedia('(pointer: coarse)').matches
+const natural = computed(() => !!props.selectedTooth && hasNaturalStructure(props.marks, props.selectedTooth))
 // A geometria é gerada, não um exame: o aviso acompanha a dica em todos os modos (ficha, dente
-// selecionado e apresentação).
+// selecionado, estrutura e apresentação).
 const ILLUSTRATIVE = 'O modelo 3D é ilustrativo.'
-const hint = computed(() => props.readonly
-  ? `Arraste para girar. ${ILLUSTRATIVE}`
-  : coarse
+const hint = computed(() => {
+  if (structureTooth.value) {
+    return `Arraste para girar. Mova a profundidade para o corte atravessar o dente. ${coarse ? 'Toque' : 'Clique'} em uma camada para vê-la inteira dentro do dente. ${ILLUSTRATIVE}`
+  }
+  if (props.readonly) return `Arraste para girar. ${ILLUSTRATIVE}`
+  return coarse
     ? `Arraste para girar e use dois dedos para aproximar. Toque em um dente para ver as faces. ${ILLUSTRATIVE}`
-    : `Arraste para girar; depois de clicar no modelo, a roda do mouse aproxima. Clique em um dente para ver as faces. Com o modelo em foco, as setas percorrem os dentes. ${ILLUSTRATIVE}`)
+    : `Arraste para girar; depois de clicar no modelo, a roda do mouse aproxima. Clique em um dente para ver as faces. Com o modelo em foco, as setas percorrem os dentes. ${ILLUSTRATIVE}`
+})
 
 function handleSelect(tooth: number | null, surface: OdontogramSurface | null) {
   if (props.readonly) return
@@ -155,6 +176,7 @@ onMounted(async () => {
           device.value = viewer.device()
         }
       },
+      onExitStructure: closeStructure,
       onError: showFallback
     })
   } catch {
@@ -175,6 +197,10 @@ watch(() => [props.selectedTooth, props.selectedSurface] as const, ([tooth, surf
   else if (surface) announcement.value = `${toothSummary(props.marks, tooth)}. Face ${surfaceLabel(tooth, surface).toLowerCase()}`
   else announcement.value = toothSummary(props.marks, tooth)
 })
+// A estrutura é do dente selecionado: sem ele, ou se ele perdeu a estrutura natural (ausente, implante), fecha.
+watch(() => [props.selectedTooth, natural.value] as const, ([tooth, ok]) => {
+  if (structureTooth.value && (tooth !== structureTooth.value || !ok)) closeStructure()
+})
 watch(() => props.readonly, on => viewer?.setReadonly(!!on))
 watch(bone, mode => viewer?.setBone(mode))
 watch(jaw, degrees => viewer?.setJaw(degrees))
@@ -185,8 +211,58 @@ function applyPreset(name: string) {
   viewer?.applyPreset(name as PresetName)
 }
 
+function showCut(cut: CutState) {
+  cutAxis.value = cut.axis
+  depth.value = cut.depth
+}
+
+function openStructure() {
+  const tooth = props.selectedTooth
+  if (!viewer || !tooth || structureTooth.value || !natural.value) return
+  const cut = viewer.enterStructure(tooth)
+  if (!cut) return
+  structureTooth.value = tooth
+  support.value = true
+  focus.value = null
+  showCut(cut)
+  announcement.value = `Estrutura do dente ${tooth} em corte.`
+}
+
+function closeStructure() {
+  if (!structureTooth.value) return
+  viewer?.exitStructure()
+  structureTooth.value = null
+  focus.value = null
+}
+
+function setCutAxis(axis: string) {
+  const cut = viewer?.setCutAxis(axis as CutAxis)
+  if (cut) showCut(cut)
+}
+
+function setDepth(value: number) {
+  depth.value = value
+  viewer?.setCutDepth(value)
+}
+
+function setSupport(on: boolean) {
+  support.value = on
+  viewer?.setSupport(on)
+}
+
+function setFocus(layer: LayerKey | null) {
+  focus.value = layer
+  viewer?.setLayerFocus(layer)
+}
+
 function zoomBy(factor: number) {
   viewer?.zoomBy(factor)
+}
+
+/** Volta à vista inicial: a da arcada, ou o enquadramento do corte. */
+function resetView() {
+  if (structureTooth.value) viewer?.frameStructure()
+  else applyPreset('default')
 }
 
 /** Centro do dente na tela (pixels CSS do palco), ou null se não está visível. */
@@ -203,7 +279,27 @@ defineExpose({ screenOf })
     data-testid="odontogram-3d"
   >
     <template v-if="!unsupported">
+      <div
+        v-if="structureTooth"
+        class="flex flex-wrap items-center gap-3"
+      >
+        <UButton
+          icon="i-lucide-arrow-left"
+          color="neutral"
+          variant="outline"
+          label="Voltar à arcada"
+          data-testid="structure-back"
+          @click="closeStructure"
+        />
+        <h3
+          class="text-h3 text-default"
+          data-testid="structure-title"
+        >
+          Estrutura do dente {{ structureTooth }}
+        </h3>
+      </div>
       <SegmentedControl
+        v-else
         :model-value="preset"
         :options="PRESET_OPTIONS"
         aria-label="Vista da câmera"
@@ -278,7 +374,7 @@ defineExpose({ screenOf })
           variant="outline"
           size="sm"
           aria-label="Voltar à vista inicial"
-          @click="applyPreset('default')"
+          @click="resetView"
         />
         <UButton
           icon="i-lucide-plus"
@@ -296,6 +392,27 @@ defineExpose({ screenOf })
           aria-label="Afastar"
           @click="zoomBy(1.25)"
         />
+      </div>
+
+      <div
+        v-if="!unsupported && selectedTooth && !structureTooth"
+        class="absolute left-2 top-2 flex flex-col items-start gap-1.5 max-w-[calc(100%-4rem)]"
+      >
+        <UButton
+          icon="i-lucide-layers"
+          size="sm"
+          label="Ver estrutura do dente"
+          :disabled="!natural"
+          data-testid="structure-open"
+          @click="openStructure"
+        />
+        <p
+          v-if="!natural"
+          class="px-2 py-0.5 rounded-token-pill bg-surface text-muted text-[12px] shadow-token-xs"
+          data-testid="structure-unavailable"
+        >
+          Dente ausente ou com implante: a estrutura natural não se aplica.
+        </p>
       </div>
 
       <p
@@ -317,7 +434,49 @@ defineExpose({ screenOf })
     </div>
 
     <div
-      v-if="!unsupported && !readonly"
+      v-if="!unsupported && structureTooth"
+      class="flex flex-wrap items-center gap-x-5 gap-y-2.5"
+    >
+      <div class="flex items-center gap-2">
+        <span class="text-caption text-subtle">Corte</span>
+        <SegmentedControl
+          :model-value="cutAxis"
+          :options="CUT_OPTIONS"
+          aria-label="Corte"
+          @update:model-value="setCutAxis"
+        />
+      </div>
+      <label class="flex items-center gap-2 grow min-w-[200px] max-w-xs">
+        <span class="text-caption text-subtle whitespace-nowrap">Profundidade</span>
+        <USlider
+          :model-value="depth"
+          :min="0"
+          :max="DEPTH_MAX"
+          :step="1"
+          class="grow"
+          aria-label="Profundidade"
+          @update:model-value="(v: number | number[] | undefined) => setDepth(Array.isArray(v) ? v[0] ?? 0 : v ?? 0)"
+        />
+        <output
+          class="text-caption text-muted tnum min-w-[4ch] text-right"
+          data-testid="cut-output"
+        >{{ depth }}%</output>
+      </label>
+      <USwitch
+        :model-value="support"
+        label="Osso e gengiva"
+        @update:model-value="setSupport"
+      />
+    </div>
+
+    <ToothLayersLegend
+      v-if="!unsupported && structureTooth"
+      :model-value="focus"
+      @update:model-value="setFocus"
+    />
+
+    <div
+      v-if="!unsupported && !readonly && !structureTooth"
       class="flex flex-wrap items-center gap-x-5 gap-y-2.5"
     >
       <div class="flex items-center gap-2">
