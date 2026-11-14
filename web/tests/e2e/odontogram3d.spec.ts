@@ -12,7 +12,7 @@ async function gotoHydrated(page: Page, url: string) {
   })
 }
 
-async function openBench(page: Page, mode: 'light' | 'dark' = 'light') {
+async function openBench(page: Page, mode: 'light' | 'dark' = 'light', query = '') {
   const errors: string[] = []
   page.on('console', (m) => {
     if (m.type() === 'error') errors.push(m.text())
@@ -21,7 +21,7 @@ async function openBench(page: Page, mode: 'light' | 'dark' = 'light') {
   await page.addInitScript((m) => {
     localStorage.setItem('nuxt-color-mode', m)
   }, mode)
-  await gotoHydrated(page, '/_odontogram3d')
+  await gotoHydrated(page, `/_odontogram3d${query}`)
   // O osso é gerado depois da primeira imagem.
   await expect(page.getByText('Gerando o crânio…')).toBeHidden({ timeout: 20_000 })
   return errors
@@ -462,4 +462,50 @@ test.describe('ficha do paciente, vista 3D (API simulada)', () => {
     await expect(presentation.getByTestId('odontogram-3d-canvas')).toBeVisible()
     await expect(presentation).toContainText('O modelo 3D é ilustrativo.')
   })
+})
+
+// Medição em aparelho real (O3D-10): o painel só existe com ?perf=1.
+test('sem ?perf=1 o painel de medição não aparece', async ({ page }) => {
+  await openBench(page)
+  await expect(page.getByTestId('perf-panel')).toHaveCount(0)
+})
+
+test('?perf=1 mostra os tempos, mede o giro e copia a linha da tabela', async ({ page, context }) => {
+  await context.grantPermissions(['clipboard-read', 'clipboard-write'])
+  const errors = await openBench(page, 'light', '?perf=1')
+  await expect(page.getByTestId('perf-panel')).toBeVisible()
+  // Com o osso pronto, os dois tempos têm valor e a malha aparece entre parênteses.
+  await expect(page.getByTestId('perf-teeth')).toHaveText(/^\d+,\d{2} s$/)
+  await expect(page.getByTestId('perf-bone')).toHaveText(/^\d+,\d{2} s \(malha \d+,\d{2} s\)$/)
+  await expect(page.getByTestId('perf-run-spin')).toHaveText('Medir giro (3 s)')
+  await expect(page.getByTestId('perf-device')).toContainText('WebGL')
+
+  await page.getByTestId('perf-run-spin').click()
+  // O giro registra quadros: a linha ganha "q/s".
+  await expect(page.getByTestId('perf-line')).toContainText('q/s', { timeout: 15_000 })
+
+  await page.getByTestId('perf-name').fill('Teste | Chromium')
+  await expect(page.getByTestId('perf-line')).toContainText('| Teste / Chromium |')
+  await page.getByTestId('perf-copy').click()
+  const copied = await page.evaluate(() => navigator.clipboard.readText())
+  expect(copied).toContain('| Aparelho | Dentes | Osso | Giro | Contexto |')
+  expect(copied).toContain('| Teste / Chromium |')
+  expect(errors).toEqual([])
+})
+
+test('a vista se refaz sozinha depois de perder o contexto WebGL', async ({ page }) => {
+  const errors = await openBench(page, 'light', '?perf=1')
+  const canvas = page.getByTestId('odontogram-3d-canvas')
+  expect((await canvas.screenshot()).length).toBeGreaterThan(20_000)
+
+  await page.getByTestId('perf-run-context').click()
+  await expect(page.getByTestId('perf-line')).toContainText('voltou em', { timeout: 15_000 })
+  await expect(page.getByTestId('odontogram-3d-unsupported')).toHaveCount(0)
+  // Depois de restaurar, o palco volta a ter a cena (não fica em branco).
+  await page.waitForTimeout(300)
+  expect((await canvas.screenshot()).length).toBeGreaterThan(20_000)
+  // E continua interativo: tocar num número seleciona o dente.
+  await page.getByTestId('tooth-label-11').click()
+  await expect(page.getByTestId('last-select')).toHaveText('Dente 11')
+  expect(errors).toEqual([])
 })

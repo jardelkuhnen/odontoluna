@@ -48,6 +48,15 @@ describe('sampleCurve', () => {
 })
 
 describe('curveAt', () => {
+  it('segmento de comprimento zero não gera NaN (divisão protegida)', () => {
+    const curve = { pts: [[0, 0], [0, 0], [3, 0]] as Array<[number, number]>, len: [0, 0, 3] }
+    const c = curveAt(curve, 0)
+    expect([c.x, c.z, c.tx, c.tz].every(Number.isFinite)).toBe(true)
+    expect(c.x).toBe(0)
+    const d = curveAt({ pts: [[2, 5], [2, 5]], len: [0, 0] }, 1)
+    expect(d).toEqual({ x: 2, z: 5, tx: 0, tz: 0 })
+  })
+
   const curve = sampleCurve(ARCH_CURVES.lower)
 
   it('em s=0 devolve o início', () => {
