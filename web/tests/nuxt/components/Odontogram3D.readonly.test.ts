@@ -25,7 +25,14 @@ describe('Odontogram3D: somente leitura', () => {
     const { w, viewer } = await mountWithViewer({ readonly: true })
     expect(viewer.setReadonly).toHaveBeenCalledWith(true)
     expect(w.text()).toContain('Arraste para girar.')
+    expect(w.text()).toContain('O modelo 3D é ilustrativo.')
     expect(w.text()).not.toContain('Abertura da boca')
+  })
+
+  it('fora da apresentação o aviso de ilustrativo continua com um dente selecionado', async () => {
+    const { w } = await mountWithViewer({})
+    await w.setProps({ selectedTooth: 11 })
+    expect(w.text()).toContain('O modelo 3D é ilustrativo.')
   })
 
   it('não emite select nem clear', async () => {

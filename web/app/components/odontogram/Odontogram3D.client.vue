@@ -61,11 +61,14 @@ const unsupportedHint = computed(() => props.readonly
   : 'O navegador não liberou o WebGL. Use a vista Arcada ou Compacta, que mostram as mesmas marcações.')
 
 const coarse = import.meta.client && window.matchMedia('(pointer: coarse)').matches
+// A geometria é gerada, não um exame: o aviso acompanha a dica em todos os modos (ficha, dente
+// selecionado e apresentação).
+const ILLUSTRATIVE = 'O modelo 3D é ilustrativo.'
 const hint = computed(() => props.readonly
-  ? 'Arraste para girar.'
+  ? `Arraste para girar. ${ILLUSTRATIVE}`
   : coarse
-    ? 'Arraste para girar e use dois dedos para aproximar. Toque em um dente para ver as faces.'
-    : 'Arraste para girar; depois de clicar no modelo, a roda do mouse aproxima. Clique em um dente para ver as faces. Com o modelo em foco, as setas percorrem os dentes.')
+    ? `Arraste para girar e use dois dedos para aproximar. Toque em um dente para ver as faces. ${ILLUSTRATIVE}`
+    : `Arraste para girar; depois de clicar no modelo, a roda do mouse aproxima. Clique em um dente para ver as faces. Com o modelo em foco, as setas percorrem os dentes. ${ILLUSTRATIVE}`)
 
 function handleSelect(tooth: number | null, surface: OdontogramSurface | null) {
   if (props.readonly) return
