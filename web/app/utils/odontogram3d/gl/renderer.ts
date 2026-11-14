@@ -85,7 +85,7 @@ export class Renderer {
 
   constructor(canvas: HTMLCanvasElement) {
     const attrs: WebGLContextAttributes = { antialias: true, alpha: false, stencil: true, depth: true, premultipliedAlpha: false }
-    let gl: WebGLRenderingContext | WebGL2RenderingContext | null = null
+    let gl: WebGLRenderingContext | WebGL2RenderingContext | null
     let isGl2 = false
     try {
       gl = canvas.getContext('webgl2', attrs)

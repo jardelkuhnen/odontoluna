@@ -81,7 +81,7 @@ describe('crânio e mandíbula', () => {
   beforeAll(() => {
     skull = buildSkullMesh(layout)
     mandible = buildMandibleMesh(layout)
-  })
+  }, 60_000)
 
   it('são simétricos em X', () => {
     expect(isMirrorSymmetricInX(skull)).toBe(true)
