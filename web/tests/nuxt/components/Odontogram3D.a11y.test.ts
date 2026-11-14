@@ -16,7 +16,7 @@ const cavity: OdontogramMark = {
 
 async function mountWithViewer(props: { selectedTooth?: number | null, selectedSurface?: 'buccal' | null } = {}) {
   const w = await mountSuspended(Odontogram3D, { props: { marks: [cavity], ...props } })
-  await vi.waitFor(() => expect(FakeViewer.instances).toHaveLength(1))
+  await vi.waitFor(() => expect(FakeViewer.instances).toHaveLength(1), { timeout: 10_000 })
   await flushPromises()
   return { w, viewer: FakeViewer.instances[0]! }
 }

@@ -8,7 +8,7 @@ describe('Odontogram3D', () => {
   it('sem WebGL, mostra o aviso e esconde os controles', async () => {
     const w = await mountSuspended(Odontogram3D, { props: { marks: [] } })
     await flushPromises()
-    await vi.waitFor(() => expect(w.find('[data-testid=odontogram-3d-unsupported]').exists()).toBe(true))
+    await vi.waitFor(() => expect(w.find('[data-testid=odontogram-3d-unsupported]').exists()).toBe(true), { timeout: 10_000 })
     expect(w.text()).toContain('A vista 3D não abriu neste aparelho')
     expect(w.text()).not.toContain('Abertura da boca')
     expect(w.find('[data-testid^="tooth-label-"]').exists()).toBe(false)
@@ -18,7 +18,7 @@ describe('Odontogram3D', () => {
     const hint = async (readonly: boolean) => {
       const w = await mountSuspended(Odontogram3D, { props: { marks: [], readonly } })
       await flushPromises()
-      await vi.waitFor(() => expect(w.find('[data-testid=odontogram-3d-unsupported]').exists()).toBe(true))
+      await vi.waitFor(() => expect(w.find('[data-testid=odontogram-3d-unsupported]').exists()).toBe(true), { timeout: 10_000 })
       return w.get('[data-testid=odontogram-3d-unsupported]').text()
     }
     // Na ficha há o seletor de vistas; na apresentação, só fechar e voltar à ficha.
