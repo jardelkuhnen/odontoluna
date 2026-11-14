@@ -83,6 +83,10 @@ describe('PatientOdontogram, vista 3D', () => {
     expect(w.find('[data-testid=odontogram-3d]').exists()).toBe(true)
     expect(w.find('[data-testid=odontogram-3d-permanent-only]').exists()).toBe(false)
     expect(w.text()).toContain('O modelo 3D é ilustrativo.')
+    // Com um dente selecionado o aviso fica: ele mora na dica da vista, não na linha de "toque em um dente".
+    touch(11)
+    await flushPromises()
+    expect(w.text()).toContain('O modelo 3D é ilustrativo.')
   })
 
   it('dentição decídua ou mista: estado vazio, e "Ver permanentes" volta ao 3D', async () => {
