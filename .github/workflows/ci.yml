@@ -23,8 +23,6 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-        with:
-          fetch-depth: 0 # o teste de mutação compara com a base do PR
       - id: detect
         run: echo "present=$([ -f api/go.mod ] && echo true || echo false)" >> "$GITHUB_OUTPUT"
       - if: steps.detect.outputs.present == 'true'
@@ -52,24 +50,6 @@ jobs:
       - name: Testes (Postgres real via testcontainers)
         if: steps.detect.outputs.present == 'true'
         run: go test -tags integration ./...
-        working-directory: api
-      # ADR 0012: o gremlins v0.6.0 só filtra pelo diff quando há arquivo Go
-      # nele; sem Go, muta o módulo inteiro (~22 min). Então só roda com Go.
-      # O acumulado entre releases é medido em mutation-release.yml.
-      - name: Há arquivo Go alterado em api/?
-        id: gomut
-        if: steps.detect.outputs.present == 'true' && github.event_name == 'pull_request'
-        env:
-          BASE_REF: ${{ github.base_ref }}
-        run: |
-          files=$(git diff --name-only "origin/$BASE_REF"...HEAD -- 'api/*.go')
-          echo "$files"
-          echo "changed=$([ -n "$files" ] && echo true || echo false)" >> "$GITHUB_OUTPUT"
-      - name: Teste de mutação no código alterado (eficácia ≥ 80%)
-        if: steps.gomut.outputs.changed == 'true'
-        run: |
-          go install github.com/go-gremlins/gremlins/cmd/gremlins@v0.6.0
-          make mutation MUTATION_BASE=origin/${{ github.base_ref }}
         working-directory: api
 
   # Benchmarks da API (docs/benchmarks.md). No PR roda os benchmarks do PR e

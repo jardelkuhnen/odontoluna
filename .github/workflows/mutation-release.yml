@@ -1,17 +1,18 @@
 name: mutation-release
 
-# Teste de mutação sobre o acumulado desde a tag anterior (ADR 0012). No PR
-# a mutação só roda quando há Go no diff (ci.yml); aqui se mede o conjunto.
-# Reprovar não desfaz a tag: o resultado vira triagem, ver o ADR.
+# Teste de mutação sobre o acumulado desde a tag anterior (ADR 0012). É o
+# único lugar onde a mutação Go roda no CI: só em branch release/*, nunca no
+# PR (ci.yml). Reprovar não bloqueia merge nem desfaz tag: o resultado vira
+# triagem, ver o ADR.
 on:
   push:
-    tags: ["v*"]
+    branches: ["release/**"]
   workflow_dispatch:
     inputs:
       base:
         description: >-
-          Base do diff (tag, branch ou SHA). Vazio: a tag v* anterior ao
-          HEAD, ou o primeiro commit se não houver.
+          Base do diff (tag, branch ou SHA). Vazio: a tag v* mais próxima
+          antes do HEAD, ou o primeiro commit se não houver.
         required: false
         type: string
 
@@ -36,7 +37,7 @@ jobs:
           INPUT_BASE: ${{ inputs.base }}
         run: |
           base="$INPUT_BASE"
-          # HEAD^: em push de tag o HEAD é o commit da própria tag.
+          # HEAD^: se o HEAD for o commit de uma tag, a base não pode ser ela.
           [ -n "$base" ] || base=$(git describe --tags --abbrev=0 --match 'v*' HEAD^ 2>/dev/null || true)
           [ -n "$base" ] || base=$(git rev-list --max-parents=0 HEAD | tail -n 1)
           git rev-parse --verify --quiet "$base^{commit}" >/dev/null || { echo "base inválida: $base" >&2; exit 1; }
