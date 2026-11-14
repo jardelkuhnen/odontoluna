@@ -78,14 +78,17 @@ const focus = ref<LayerKey | null>(null)
 
 const coarse = import.meta.client && window.matchMedia('(pointer: coarse)').matches
 const natural = computed(() => !!props.selectedTooth && hasNaturalStructure(props.marks, props.selectedTooth))
+// A geometria é gerada, não um exame: o aviso acompanha a dica em todos os modos (ficha, dente
+// selecionado, estrutura e apresentação).
+const ILLUSTRATIVE = 'O modelo 3D é ilustrativo.'
 const hint = computed(() => {
   if (structureTooth.value) {
-    return `Arraste para girar. Mova a profundidade para o corte atravessar o dente. ${coarse ? 'Toque' : 'Clique'} em uma camada para vê-la inteira dentro do dente.`
+    return `Arraste para girar. Mova a profundidade para o corte atravessar o dente. ${coarse ? 'Toque' : 'Clique'} em uma camada para vê-la inteira dentro do dente. ${ILLUSTRATIVE}`
   }
-  if (props.readonly) return 'Arraste para girar.'
+  if (props.readonly) return `Arraste para girar. ${ILLUSTRATIVE}`
   return coarse
-    ? 'Arraste para girar e use dois dedos para aproximar. Toque em um dente para ver as faces.'
-    : 'Arraste para girar; depois de clicar no modelo, a roda do mouse aproxima. Clique em um dente para ver as faces. Com o modelo em foco, as setas percorrem os dentes.'
+    ? `Arraste para girar e use dois dedos para aproximar. Toque em um dente para ver as faces. ${ILLUSTRATIVE}`
+    : `Arraste para girar; depois de clicar no modelo, a roda do mouse aproxima. Clique em um dente para ver as faces. Com o modelo em foco, as setas percorrem os dentes. ${ILLUSTRATIVE}`
 })
 
 function handleSelect(tooth: number | null, surface: OdontogramSurface | null) {

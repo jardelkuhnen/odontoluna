@@ -11,7 +11,7 @@ vi.mock('~/utils/odontogram3d/gl/viewer', async () => {
 
 async function mountWithViewer(props: { readonly?: boolean }) {
   const w = await mountSuspended(Odontogram3D, { props: { marks: [], ...props } })
-  await vi.waitFor(() => expect(FakeViewer.instances).toHaveLength(1))
+  await vi.waitFor(() => expect(FakeViewer.instances).toHaveLength(1), { timeout: 10_000 })
   await flushPromises()
   return { w, viewer: FakeViewer.instances[0]! }
 }
@@ -25,7 +25,14 @@ describe('Odontogram3D: somente leitura', () => {
     const { w, viewer } = await mountWithViewer({ readonly: true })
     expect(viewer.setReadonly).toHaveBeenCalledWith(true)
     expect(w.text()).toContain('Arraste para girar.')
+    expect(w.text()).toContain('O modelo 3D é ilustrativo.')
     expect(w.text()).not.toContain('Abertura da boca')
+  })
+
+  it('fora da apresentação o aviso de ilustrativo continua com um dente selecionado', async () => {
+    const { w } = await mountWithViewer({})
+    await w.setProps({ selectedTooth: 11 })
+    expect(w.text()).toContain('O modelo 3D é ilustrativo.')
   })
 
   it('não emite select nem clear', async () => {

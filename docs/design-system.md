@@ -349,6 +349,7 @@ The odontogram has three views (Arcada, Compacta, 3D) and a full-screen presenta
 | `--color-odo-gold-glow` | `rgba(201,162,75,.45)` | `rgba(224,188,102,.45)` | Glow around the selected tooth (arch map) |
 | `--color-odo-root` | `#E6D0A4` | `#C4AE84` | Tooth root (3D only) |
 | `--color-odo-bone` | `#E9DCC6` | `#9C8F7B` | Skull and mandible (3D only) |
+| `--color-odo-label-bg` | `canvas` at 72% (`color-mix(in srgb, var(--color-odo-canvas) 72%, transparent)`) | same formula, on the dark canvas | Background of the tooth-number labels over the 3D canvas (3D only); follows the canvas, so it needs no value per mode |
 | `--color-odo-existing` | `#0284C7` | `#0B7BBF` | Existing mark (blue) |
 | `--color-odo-planned` | `#DC2626` | `#D53030` | Planned mark (red) |
 

@@ -198,9 +198,7 @@ function remove(mark: OdontogramMark) {
           v-if="selected === null"
           class="text-center text-caption text-muted"
         >
-          {{ view === '3d'
-            ? 'Toque em um dente para ver as faces e o histórico. O modelo 3D é ilustrativo.'
-            : 'Toque em um dente para ver as faces e o histórico.' }}
+          Toque em um dente para ver as faces e o histórico.
         </p>
         <OdontogramLegend />
       </div>
