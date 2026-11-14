@@ -11,6 +11,7 @@
 import type { OdontogramMark, OdontogramSurface } from '~/types/api'
 import { DEPTH_MAX, hasNaturalStructure } from '~/utils/odontogram3d/anatomy'
 import type { CutAxis, LayerKey } from '~/utils/odontogram3d/anatomy'
+import { surfaceLabel, toothSummary } from '~/utils/odontogram'
 import type { PresetName } from '~/utils/odontogram3d/camera'
 import { JAW_MAX } from '~/utils/odontogram3d/scene'
 import type { BoneMode } from '~/utils/odontogram3d/scene'
@@ -51,7 +52,6 @@ const CUT_OPTIONS = [
 const canvas = ref<HTMLCanvasElement>()
 const stage = ref<HTMLElement>()
 let viewer: Viewer | null = null
-let stopTheme: (() => void) | null = null
 
 const unsupported = ref(false)
 const ready = ref(false)
@@ -61,6 +61,13 @@ const bone = ref<BoneMode>('xray')
 const jaw = ref(5)
 const numbers = ref(true)
 const announcement = ref('')
+// `useId()` desloca os ids da hidratação do Nuxt; o componente só existe no cliente, então o uid da instância basta.
+const hintId = `odontogram-3d-hint-${getCurrentInstance()?.uid}`
+
+// Na apresentação não há troca de vista: o caminho é fechar e voltar à ficha.
+const unsupportedHint = computed(() => props.readonly
+  ? 'O navegador não liberou o WebGL. Feche a apresentação e use a vista Arcada ou Compacta na ficha, que mostram as mesmas marcações.'
+  : 'O navegador não liberou o WebGL. Use a vista Arcada ou Compacta, que mostram as mesmas marcações.')
 
 // Estrutura do dente em corte: o dente aberto (null: vista da arcada) e os controles do corte.
 const structureTooth = ref<number | null>(null)
@@ -78,7 +85,7 @@ const hint = computed(() => {
   if (props.readonly) return 'Arraste para girar.'
   return coarse
     ? 'Arraste para girar e use dois dedos para aproximar. Toque em um dente para ver as faces.'
-    : 'Arraste para girar; depois de clicar no modelo, a roda do mouse aproxima. Clique em um dente para ver as faces.'
+    : 'Arraste para girar; depois de clicar no modelo, a roda do mouse aproxima. Clique em um dente para ver as faces. Com o modelo em foco, as setas percorrem os dentes.'
 })
 
 function handleSelect(tooth: number | null, surface: OdontogramSurface | null) {
@@ -87,57 +94,80 @@ function handleSelect(tooth: number | null, surface: OdontogramSurface | null) {
   else emit('select', tooth, surface)
 }
 
+/** Segue a troca de tema (claro/escuro) e devolve a função que para de seguir. */
+function followTheme(onChange: () => void): () => void {
+  const media = window.matchMedia('(prefers-color-scheme: dark)')
+  media.addEventListener('change', onChange)
+  const observer = new MutationObserver(onChange)
+  observer.observe(document.documentElement, { attributes: true, attributeFilter: ['class', 'data-theme'] })
+  return () => {
+    media.removeEventListener('change', onChange)
+    observer.disconnect()
+  }
+}
+
+function showFallback() {
+  viewer?.dispose()
+  viewer = null
+  unsupported.value = true
+}
+
+// Registrados antes do `await` de `onMounted`: depois dele o Vue já não tem instância ativa.
+let unmounted = false
+let stopTheme = () => {}
+onBeforeUnmount(() => {
+  unmounted = true
+  stopTheme()
+  viewer?.dispose()
+  viewer = null
+})
+
 onMounted(async () => {
-  // Numa carga direta da página, o Nuxt só renderiza o conteúdo de um componente `.client`
-  // depois do primeiro onMounted: o canvas existe no próximo ciclo.
+  // Em componente `.client` o Nuxt monta o gancho antes de renderizar o palco: espera o DOM.
   await nextTick()
-  if (!canvas.value || !stage.value) return
+  if (unmounted || !canvas.value || !stage.value) return
+  stopTheme = followTheme(() => viewer?.themeChanged())
   try {
     const { Viewer: ViewerClass } = await import('~/utils/odontogram3d/gl/viewer')
+    // Desmontou enquanto o chunk carregava: não cria um Viewer sem dono.
+    if (unmounted) return
     viewer = new ViewerClass(canvas.value, stage.value, {
       onSelect: handleSelect,
-      onOpenStructure: (tooth) => { if (tooth === props.selectedTooth) openStructure() },
+      onLabels: (list) => {
+        labels.value = list
+      },
+      onManualView: () => {
+        preset.value = ''
+      },
+      onReady: () => {
+        ready.value = true
+      },
       onExitStructure: closeStructure,
-      onLabels: (list) => { labels.value = list },
-      onManualView: () => { preset.value = '' },
-      onReady: () => { ready.value = true },
-      onError: () => { unsupported.value = true }
+      onError: showFallback
     })
   } catch {
     // Sem WebGL (ou contexto negado): o aviso toma o lugar do palco.
-    viewer = null
-    unsupported.value = true
+    showFallback()
     return
   }
+  viewer.setReadonly(!!props.readonly)
   viewer.setMarks(props.marks)
   viewer.setSelection(props.selectedTooth ?? null, props.selectedSurface ?? null)
-
-  const retheme = () => viewer?.themeChanged()
-  const media = window.matchMedia('(prefers-color-scheme: dark)')
-  media.addEventListener('change', retheme)
-  const observer = new MutationObserver(retheme)
-  observer.observe(document.documentElement, { attributes: true, attributeFilter: ['class', 'data-theme'] })
-  stopTheme = () => {
-    media.removeEventListener('change', retheme)
-    observer.disconnect()
-  }
-})
-
-onBeforeUnmount(() => {
-  stopTheme?.()
-  viewer?.dispose()
-  viewer = null
 })
 
 watch(() => props.marks, marks => viewer?.setMarks(marks))
 watch(() => [props.selectedTooth, props.selectedSurface] as const, ([tooth, surface]) => {
   viewer?.setSelection(tooth ?? null, surface ?? null)
-  if (tooth && !structureTooth.value) announcement.value = toothSummary(props.marks, tooth)
+  // Para o leitor de tela: dente e face a cada mudança, e o aviso de que a seleção saiu.
+  if (!tooth) announcement.value = 'Seleção removida'
+  else if (surface) announcement.value = `${toothSummary(props.marks, tooth)}. Face ${surfaceLabel(tooth, surface).toLowerCase()}`
+  else announcement.value = toothSummary(props.marks, tooth)
 })
 // A estrutura é do dente selecionado: sem ele, ou se ele perdeu a estrutura natural (ausente, implante), fecha.
 watch(() => [props.selectedTooth, natural.value] as const, ([tooth, ok]) => {
   if (structureTooth.value && (tooth !== structureTooth.value || !ok)) closeStructure()
 })
+watch(() => props.readonly, on => viewer?.setReadonly(!!on))
 watch(bone, mode => viewer?.setBone(mode))
 watch(jaw, degrees => viewer?.setJaw(degrees))
 watch(numbers, on => viewer?.setNumbers(on))
@@ -251,8 +281,10 @@ defineExpose({ screenOf })
         v-show="!unsupported"
         ref="canvas"
         tabindex="0"
-        role="img"
-        aria-label="Odontograma em 3D. Use as setas para percorrer os dentes e Enter para abrir a estrutura do dente selecionado."
+        role="application"
+        aria-roledescription="odontograma em 3D"
+        aria-label="Odontograma em 3D"
+        :aria-describedby="hintId"
         data-testid="odontogram-3d-canvas"
         class="block w-full h-full touch-none cursor-grab active:cursor-grabbing rounded-token-md outline-offset-[-2px]"
       />
@@ -268,7 +300,7 @@ defineExpose({ screenOf })
           <span
             v-if="l.badge"
             class="absolute left-0 top-0 will-change-transform"
-            :class="l.badge.status === 'planned' ? 'text-[var(--color-danger-accent)]' : 'text-[var(--color-info-accent)]'"
+            :class="l.badge.status === 'planned' ? 'text-[var(--color-odo-planned)]' : 'text-[var(--color-odo-existing)]'"
             :style="{ transform: `translate(${l.badge.x - l.badge.size / 2}px, ${l.badge.y - l.badge.size / 2}px)`, width: `${l.badge.size}px`, height: `${l.badge.size}px` }"
             :data-testid="`tooth-badge-${l.tooth}`"
           >
@@ -281,10 +313,11 @@ defineExpose({ screenOf })
           <button
             v-if="l.number"
             type="button"
-            tabindex="-1"
-            class="absolute left-0 top-0 will-change-transform px-[3px] rounded-token-sm text-[11px] leading-[14px] font-semibold tnum"
+            :tabindex="l.selected ? 0 : -1"
+            :disabled="readonly"
+            class="absolute left-0 top-0 will-change-transform px-1 rounded-token-sm text-micro tnum"
             :class="[
-              l.selected ? 'bg-[var(--color-odo-gold)] text-[var(--color-surface)]' : 'text-[var(--color-odo-outline)] bg-[color-mix(in_srgb,var(--color-odo-canvas)_72%,transparent)]',
+              l.selected ? 'bg-[var(--color-odo-gold)] text-[var(--color-surface)]' : 'text-[var(--color-odo-outline)] bg-[var(--color-odo-label-bg)]',
               readonly ? 'pointer-events-none' : 'pointer-events-auto cursor-pointer'
             ]"
             :style="{ transform: `translate(${l.number.x}px, ${l.number.y}px) translate(-50%, -50%)` }"
@@ -351,7 +384,7 @@ defineExpose({ screenOf })
       <p
         v-if="!unsupported && !ready"
         role="status"
-        class="absolute left-2.5 bottom-2.5 px-2 py-0.5 rounded-token-pill bg-surface text-muted text-[12px] font-medium shadow-token-xs"
+        class="absolute left-2.5 bottom-2.5 px-2 py-0.5 rounded-token-pill bg-surface text-muted text-caption shadow-token-xs"
       >
         Gerando o crânio…
       </p>
@@ -360,7 +393,7 @@ defineExpose({ screenOf })
         v-if="unsupported"
         icon="i-lucide-box"
         title="A vista 3D não abriu neste aparelho"
-        description="O navegador não liberou o WebGL. Use a vista Arcada ou Compacta, que mostram as mesmas marcações."
+        :description="unsupportedHint"
         class="absolute inset-0"
         data-testid="odontogram-3d-unsupported"
       />
@@ -421,7 +454,7 @@ defineExpose({ screenOf })
           @update:model-value="(v: string) => (bone = v as BoneMode)"
         />
       </div>
-      <label class="flex items-center gap-2 grow min-w-[200px] max-w-xs">
+      <label class="flex items-center gap-2 grow min-w-48 max-w-xs">
         <span class="text-caption text-subtle whitespace-nowrap">Abertura da boca</span>
         <USlider
           v-model="jaw"
@@ -443,7 +476,8 @@ defineExpose({ screenOf })
     </div>
 
     <p
-      v-if="!unsupported && (!readonly || structureTooth)"
+      v-if="!unsupported"
+      :id="hintId"
       class="text-caption text-muted"
     >
       {{ hint }}

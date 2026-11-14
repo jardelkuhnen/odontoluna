@@ -338,20 +338,40 @@ This delivers immediate recognition without the wall-of-red effect that wears do
 
 ### 7.2 Odontogram
 
-The odontogram has its own CSS variables (legacy, in `main.css`). They must be **derived from the new tokens**, not redefined:
+The odontogram has three views (Arcada, Compacta, 3D) and a full-screen presentation mode. The arch map, the 3D view and the presentation read the `--color-odo-*` tokens in `tokens.css`; the old `--odontogram-*` variables no longer exist. Never hardcode a hex in an odontogram component.
 
-| Odontogram var | Light source | Dark source |
+| Token | Light | Dark | Used for |
+|---|---|---|---|
+| `--color-odo-canvas` | `#F6EFE6` | `#26221D` | Stage background (arch map, 3D canvas, presentation) |
+| `--color-odo-tooth` | `#FFFBF4` | `#E9E0D2` | Tooth fill (crown) |
+| `--color-odo-outline` | `#8B7765` | `#A8957F` | Tooth outline, tooth numbers |
+| `--color-odo-gold` | `#C9A24B` | `#E0BC66` | Selected tooth or face |
+| `--color-odo-gold-glow` | `rgba(201,162,75,.45)` | `rgba(224,188,102,.45)` | Glow around the selected tooth (arch map) |
+| `--color-odo-root` | `#E6D0A4` | `#C4AE84` | Tooth root (3D only) |
+| `--color-odo-bone` | `#E9DCC6` | `#9C8F7B` | Skull and mandible (3D only) |
+| `--color-odo-existing` | `#0284C7` | `#0B7BBF` | Existing mark (blue) |
+| `--color-odo-planned` | `#DC2626` | `#D53030` | Planned mark (red) |
+
+Warm tones on purpose (principle 7): the canvas is a nude, the tooth is ivory, the outline is taupe and the selection is gold.
+
+**Mark colours** come from their own tokens, `--color-odo-existing` (blue) and `--color-odo-planned` (red), not from the semantic accents: in dark mode the tooth stays light ivory, so a mark needs a darker blue and red than the accents used on dark surfaces (`--color-info-accent`, `--color-danger-accent`, which are light there and would vanish on the tooth). `statusColor` returns these tokens. The mark *kind* is never carried by colour alone: restorations are solid, cavities are striped, sealants are dotted (patterns in `OdontogramDefs`), and every kind has a glyph (`OdontogramGlyph`). The 3D view applies the same rule in its face shader.
+
+The mark colours carry clinical meaning (existing vs planned). **Do not change which colour means what.** Each one must keep 3:1 contrast (WCAG 1.4.11, non-text) against the tooth fill (`--color-odo-tooth`), the stage (`--color-odo-canvas`) and the surface (`--color-surface`) in both modes. Measured against the tooth, in all three views (Arcada, Compacta, 3D):
+
+| Mark | Light | Dark |
 |---|---|---|
-| `--odontogram-bg` | `--color-surface-muted` | `--color-surface-muted` |
-| `--odontogram-fill` | `--color-surface` | `--color-surface` |
-| `--odontogram-fill-shade` | `--color-surface-sunken` | `--color-surface-sunken` |
-| `--odontogram-outline` | `rgba(15,17,22,0.55)` | `rgba(255,250,240,0.55)` |
-| `--odontogram-detail` | `rgba(15,17,22,0.20)` | `rgba(255,250,240,0.20)` |
-| `--odontogram-selected` | `--color-primary` | `--color-primary` |
+| `--color-odo-existing` | 3.97:1 | 3.49:1 |
+| `--color-odo-planned` | 4.68:1 | 3.74:1 |
 
-Treatment colour codes in `TreatmentIcons.ts` carry clinical meaning. **Do not change them.** Verify each maintains 4.5:1 contrast against the new fill in both modes; if any fails, adjust the icon colour, not the importance.
+`tests/unit/utils/odontogramContrast.test.ts` computes these ratios from `tokens.css` and fails when a mark token drops below 3:1 in either theme.
 
-Force `compact` density. Tooltip uses `--shadow-md` and a whisper border.
+**3D view.**
+- The WebGL code reads the tokens above, plus `--color-odo-existing` and `--color-odo-planned`, with `getComputedStyle` (`gl/viewer.ts`, `readPalette`). It reads them again when the theme changes (`prefers-color-scheme`, or `class`/`data-theme` on `<html>`), so dark mode needs no extra code.
+- Tooth numbers and mark glyphs are HTML over the canvas, not drawn in GL: they use the same `tnum` numerals, `--color-odo-outline` text and the glyph colours of the other views. The selected number takes `--color-odo-gold` as background.
+- Controls (camera presets, bone mode, jaw opening, numbers) use `SegmentedControl`, `USlider`, `USwitch` and `UButton` from the design system; the stage has a `rounded-token-md` corner and no border or shadow.
+- Motion: the camera flight between presets is skipped under `prefers-reduced-motion: reduce`.
+- The model is illustrative (generated geometry, not an exam). The interface says so; keep that text when editing the view.
+- Without WebGL, or with a mixed or deciduous dentition, the view shows an `EmptyState` with a way out (use Arcada/Compacta, or switch to permanent teeth) instead of an empty stage.
 
 ### 7.3 Calendar (weekly + daily)
 

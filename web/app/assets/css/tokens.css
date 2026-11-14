@@ -56,6 +56,11 @@
   --color-anat-bone: #EFE3CC;
   --color-anat-bone-pore: #D6C29E;
   --color-anat-gum: #E7A6A2;
+  --color-odo-label-bg: color-mix(in srgb, var(--color-odo-canvas) 72%, transparent);
+  /* Marcações (existente = azul, planejada = vermelho): ≥ 3:1 contra o dente, o fundo
+     e a superfície nos dois temas (WCAG 1.4.11). Teste: tests/unit/utils/odontogramContrast.test.ts */
+  --color-odo-existing: #0284C7;
+  --color-odo-planned: #DC2626;
 
   /* Radius */
   --radius-xs: 4px;
@@ -127,6 +132,10 @@
   --color-anat-bone: #CDBFA6;
   --color-anat-bone-pore: #A39378;
   --color-anat-gum: #D48E8C;
+  --color-odo-label-bg: color-mix(in srgb, var(--color-odo-canvas) 72%, transparent);
+  /* O dente claro pede marcação mais escura; os accents claros do tema (info/danger) somem nele. */
+  --color-odo-existing: #0B7BBF;
+  --color-odo-planned: #D53030;
 
   /* Shadows disabled in dark — elevation via surface colour */
   --shadow-xs: none;

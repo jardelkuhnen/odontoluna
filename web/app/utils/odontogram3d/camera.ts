@@ -148,18 +148,21 @@ export function zoom(cam: CameraState, factor: number, mode: 'arch' | 'structure
   return { ...cam, dist: clamp(cam.dist * factor, lo, hi) }
 }
 
+/** Eixos da tela (direita e cima) no mundo, lidos da matriz de vista. */
+export function cameraAxes(view: Mat4): { right: Vec3, up: Vec3 } {
+  return { right: [view[0]!, view[4]!, view[8]!], up: [view[1]!, view[5]!, view[9]!] }
+}
+
 /** Desloca o alvo no plano da tela, `dx` e `dy` em pixels. */
 export function pan(cam: CameraState, view: Mat4, pxMm: number, dx: number, dy: number): CameraState {
   const mmPerPx = 1 / pxMm
-  const right: Vec3 = [view[0]!, view[4]!, view[8]!]
-  const up: Vec3 = [view[1]!, view[5]!, view[9]!]
+  const { right, up } = cameraAxes(view)
   return { ...cam, target: V3.add(cam.target, V3.add(V3.scale(right, -dx * mmPerPx), V3.scale(up, dy * mmPerPx))) }
 }
 
 /** Luz presa à câmera, vinda de cima e da esquerda. */
 export function lightDirection(view: Mat4, eye: Vec3, target: Vec3): Vec3 {
-  const right: Vec3 = [view[0]!, view[4]!, view[8]!]
-  const up: Vec3 = [view[1]!, view[5]!, view[9]!]
+  const { right, up } = cameraAxes(view)
   const back = V3.norm(V3.sub(eye, target))
   return V3.norm(V3.add(V3.add(V3.scale(right, -0.4), V3.scale(up, 0.6)), V3.scale(back, 0.75)))
 }

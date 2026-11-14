@@ -40,8 +40,6 @@ export interface CutState {
 export interface ViewerHandlers {
   /** Toque ou clique: dente e face sob o ponto; dente `null` limpa a seleção. */
   onSelect: (tooth: number | null, surface: OdontogramSurface | null) => void
-  /** Enter com um dente selecionado: pede a estrutura (quem decide se o dente a tem é quem chama). */
-  onOpenStructure: (tooth: number) => void
   /** Escape dentro da estrutura. */
   onExitStructure: () => void
   onLabels: (labels: LabelPosition[]) => void
@@ -79,6 +77,8 @@ interface Gesture {
 
 const TAP_SLOP = 6
 const TAP_MS = 600
+/** Quanto esperar o navegador devolver o contexto perdido antes de desistir da vista. */
+const CONTEXT_RESTORE_MS = 3000
 
 /** Dente aberto em corte; `cut.offset` é a posição real do plano, em mm. */
 interface Structure {
@@ -111,6 +111,7 @@ export class Viewer {
   private jaw = 5
   private only: ArchOnly = null
   private numbers = true
+  private readOnly = false
   private dirty = true
   private requested = false
   private pointers = new Map<number, { x: number, y: number }>()
@@ -121,6 +122,7 @@ export class Viewer {
   private disposed = false
   private observer: ResizeObserver
   private timers: number[] = []
+  private restoreTimer: number | null = null
   private readonly reducedMotion: boolean
   private readonly listeners: Array<[string, (e: never) => void]> = []
 
@@ -177,6 +179,12 @@ export class Viewer {
     else this.invalidate()
   }
 
+  /** Apresentação: gira e aproxima, mas não seleciona, não destaca o dente sob o ponteiro nem trata as setas. */
+  setReadonly(on: boolean) {
+    this.readOnly = on
+    if (on) this.setHover(null)
+  }
+
   themeChanged() {
     this.readPalette()
     this.invalidate()
@@ -188,7 +196,7 @@ export class Viewer {
     this.palette = {
       canvas: c('--color-odo-canvas'), tooth: c('--color-odo-tooth'), root: c('--color-odo-root'),
       outline: c('--color-odo-outline'), gold: c('--color-odo-gold'), bone: c('--color-odo-bone'),
-      existing: c('--color-info-accent'), planned: c('--color-danger-accent')
+      existing: c('--color-odo-existing'), planned: c('--color-odo-planned')
     }
     this.anatomyColors = {
       enamel: c('--color-anat-enamel'), dentin: c('--color-anat-dentin'), pulp: c('--color-anat-pulp'),
@@ -339,7 +347,7 @@ export class Viewer {
   }
 
   private render() {
-    if (!this.renderer) return
+    if (this.renderer.lost) return
     const m = cameraMatrices(this.cam, this.size.w / this.size.h)
     this.viewProj = m.viewProj
     this.eye = m.eye
@@ -422,7 +430,7 @@ export class Viewer {
 
   private pickAt(x: number, y: number) {
     const { frame, viewProj } = this
-    if (!frame || !viewProj) return null
+    if (!frame || !viewProj || this.renderer.lost) return null
     return pickArch(this.renderer, frame, this.store, x, y, this.size, viewProj)
   }
 
@@ -488,7 +496,7 @@ export class Viewer {
       if (this.pointers.size > 0) return
       this.gesture = null
       this.invalidate()
-      if (!g || g.multi || g.moved >= TAP_SLOP || performance.now() - g.time > TAP_MS || this.structure) return
+      if (this.readOnly || !g || g.multi || g.moved >= TAP_SLOP || performance.now() - g.time > TAP_MS || this.structure) return
       const hit = this.pickAt(g.start.x, g.start.y)
       this.handlers.onSelect(hit ? hit.tooth : null, hit ? hit.surface : null)
     })
@@ -520,11 +528,7 @@ export class Viewer {
         if (e.key === 'Escape') this.handlers.onExitStructure()
         return
       }
-      if (e.key === 'Enter' && this.tooth) {
-        this.handlers.onOpenStructure(this.tooth)
-        e.preventDefault()
-        return
-      }
+      if (this.readOnly) return
       if (e.key === 'Escape') {
         this.handlers.onSelect(null, null)
         return
@@ -535,10 +539,13 @@ export class Viewer {
       }
     })
     this.on('webglcontextlost' as keyof HTMLElementEventMap, (e: Event) => {
+      // Sem preventDefault o navegador nunca restaura o contexto.
       e.preventDefault()
       this.store.dropGpu()
+      this.restoreTimer = window.setTimeout(() => this.handlers.onError(), CONTEXT_RESTORE_MS)
     })
     this.on('webglcontextrestored' as keyof HTMLElementEventMap, () => {
+      this.clearRestoreTimer()
       try {
         this.renderer = new Renderer(this.canvas)
         this.store.attach(this.renderer)
@@ -551,11 +558,11 @@ export class Viewer {
   }
 
   private hoverAt(p: { x: number, y: number }) {
-    if (this.hoverPending || this.structure) return
+    if (this.readOnly || this.hoverPending || this.structure) return
     this.hoverPending = true
     requestAnimationFrame(() => {
       this.hoverPending = false
-      if (this.disposed || this.pointers.size || this.structure) return
+      if (this.disposed || this.readOnly || this.pointers.size || this.structure) return
       const hit = this.pickAt(p.x, p.y)
       this.setHover(hit ? hit.tooth : null)
     })
@@ -568,11 +575,18 @@ export class Viewer {
     this.invalidate()
   }
 
+  private clearRestoreTimer() {
+    if (this.restoreTimer !== null) clearTimeout(this.restoreTimer)
+    this.restoreTimer = null
+  }
+
   dispose() {
     this.disposed = true
     this.observer.disconnect()
     for (const t of this.timers) clearTimeout(t)
+    this.clearRestoreTimer()
     for (const [type, fn] of this.listeners) this.canvas.removeEventListener(type, fn as EventListener)
     this.store.dispose()
+    this.renderer.release()
   }
 }

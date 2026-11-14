@@ -90,6 +90,24 @@ consulta, com modelos prontos, vínculo opcional a um dente e anexos.
 Mapa dentário (numeração FDI, dentição permanente e decídua) para registrar
 estado de cada dente e superfície, condições e tratamentos por dente.
 
+### Odontograma em 3D
+Terceira vista do odontograma, ao lado de Arcada e Compacta: arcadas,
+crânio e mandíbula em 3D, com as mesmas marcações (estado, tipo e face de
+cada dente). Gira, aproxima e seleciona o dente ou a face; a edição
+continua no painel do dente. Atalhos de câmera (perspectiva, frente,
+direita, esquerda, superior, inferior e crânio), osso sólido, em raio-X ou
+oculto, abertura da boca e números dos dentes ligáveis. Funciona com
+mouse, toque e teclado (setas percorrem os dentes). Só dentição
+permanente: com decídua ou mista, a tela avisa e oferece o atalho para os
+permanentes. Sem WebGL, avisa e indica as outras vistas. A anatomia é
+gerada por código, aproximada e ilustrativa (não substitui exame), e o
+modelo carrega só ao abrir a vista, sem peso na ficha.
+
+### Apresentação do odontograma
+Tela cheia para mostrar o odontograma ao paciente, sem edição. Abre na
+vista ativa da ficha; quando for a 3D, o paciente pode girar e aproximar o
+modelo, mas não seleciona dentes.
+
 ### Histórico do odontograma
 Consulta do odontograma em qualquer data passada e do histórico de cada
 dente ao longo do tempo.

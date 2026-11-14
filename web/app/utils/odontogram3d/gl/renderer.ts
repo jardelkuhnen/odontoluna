@@ -67,6 +67,24 @@ interface Program {
 
 const NO_FACES = new Float32Array(20)
 
+const CONTEXT_ATTRS: WebGLContextAttributes = { antialias: true, alpha: false, stencil: true, depth: true, premultipliedAlpha: false }
+
+/** Abre o contexto: WebGL 2 se houver, senão WebGL 1. `getContext` pode lançar (contexto negado). */
+function createContext(canvas: HTMLCanvasElement): { gl: WebGLRenderingContext | WebGL2RenderingContext, isGl2: boolean } {
+  const open = (type: string) => {
+    try {
+      return canvas.getContext(type, CONTEXT_ATTRS) as WebGLRenderingContext | WebGL2RenderingContext | null
+    } catch {
+      return null
+    }
+  }
+  const gl2 = open('webgl2')
+  if (gl2) return { gl: gl2, isGl2: true }
+  const gl = open('webgl') ?? open('experimental-webgl')
+  if (!gl) throw new Error('webgl-unavailable')
+  return { gl, isGl2: false }
+}
+
 export class Renderer {
   readonly gl: WebGLRenderingContext | WebGL2RenderingContext
   readonly canvas: HTMLCanvasElement
@@ -84,19 +102,7 @@ export class Renderer {
   private height = 2
 
   constructor(canvas: HTMLCanvasElement) {
-    const attrs: WebGLContextAttributes = { antialias: true, alpha: false, stencil: true, depth: true, premultipliedAlpha: false }
-    let gl: WebGLRenderingContext | WebGL2RenderingContext | null
-    let isGl2 = false
-    try {
-      gl = canvas.getContext('webgl2', attrs)
-      isGl2 = !!gl
-    } catch { gl = null }
-    if (!gl) {
-      try {
-        gl = (canvas.getContext('webgl', attrs) || canvas.getContext('experimental-webgl', attrs)) as WebGLRenderingContext | null
-      } catch { gl = null }
-    }
-    if (!gl) throw new Error('webgl-unavailable')
+    const { gl, isGl2 } = createContext(canvas)
     this.gl = gl
     this.canvas = canvas
     this.uint32 = isGl2 || !!gl.getExtension('OES_element_index_uint')
@@ -113,7 +119,8 @@ export class Renderer {
   private program(vsSrc: string, fsSrc: string): Program {
     const gl = this.gl
     const compile = (type: number, src: string): WebGLShader => {
-      const s = gl.createShader(type)!
+      const s = gl.createShader(type)
+      if (!s) throw new Error('shader: o contexto não criou o shader')
       gl.shaderSource(s, src)
       gl.compileShader(s)
       if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) throw new Error(`shader: ${gl.getShaderInfoLog(s)}`)
@@ -129,8 +136,8 @@ export class Renderer {
     const u: Program['u'] = {}
     const count = gl.getProgramParameter(p, gl.ACTIVE_UNIFORMS) as number
     for (let i = 0; i < count; i++) {
-      const info = gl.getActiveUniform(p, i)!
-      u[info.name.replace(/\[0\]$/, '')] = gl.getUniformLocation(p, info.name)
+      const info = gl.getActiveUniform(p, i)
+      if (info) u[info.name.replace(/\[0\]$/, '')] = gl.getUniformLocation(p, info.name)
     }
     return { p, u }
   }
@@ -173,6 +180,16 @@ export class Renderer {
       out.type = small ? gl.UNSIGNED_SHORT : gl.UNSIGNED_INT
     }
     return out
+  }
+
+  /** O navegador tirou o contexto (aba em segundo plano, GPU reiniciada): nada pode ser desenhado. */
+  get lost(): boolean {
+    return this.gl.isContextLost()
+  }
+
+  /** Devolve o contexto ao navegador, que limita quantos ficam abertos ao mesmo tempo. */
+  release(): void {
+    if (!this.lost) this.gl.getExtension('WEBGL_lose_context')?.loseContext()
   }
 
   dispose(mesh: GpuMesh | null | undefined): void {

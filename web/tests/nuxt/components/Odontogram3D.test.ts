@@ -7,12 +7,24 @@ describe('Odontogram3D', () => {
   // O happy-dom não tem WebGL: o componente mostra o aviso e não quebra.
   it('sem WebGL, mostra o aviso e esconde os controles', async () => {
     const w = await mountSuspended(Odontogram3D, { props: { marks: [] } })
-    // O chunk do visualizador carrega sob demanda: espera o aviso em vez de um tempo fixo.
-    await vi.waitFor(() => expect(w.find('[data-testid=odontogram-3d-unsupported]').exists()).toBe(true), { timeout: 4000 })
+    await flushPromises()
+    await vi.waitFor(() => expect(w.find('[data-testid=odontogram-3d-unsupported]').exists()).toBe(true))
     expect(w.text()).toContain('A vista 3D não abriu neste aparelho')
     expect(w.text()).not.toContain('Abertura da boca')
     expect(w.find('[data-testid=structure-open]').exists()).toBe(false)
     expect(w.find('[data-testid^="tooth-label-"]').exists()).toBe(false)
+  })
+
+  it('o aviso só aponta para vistas que a tela oferece', async () => {
+    const hint = async (readonly: boolean) => {
+      const w = await mountSuspended(Odontogram3D, { props: { marks: [], readonly } })
+      await flushPromises()
+      await vi.waitFor(() => expect(w.find('[data-testid=odontogram-3d-unsupported]').exists()).toBe(true))
+      return w.get('[data-testid=odontogram-3d-unsupported]').text()
+    }
+    // Na ficha há o seletor de vistas; na apresentação, só fechar e voltar à ficha.
+    expect(await hint(false)).toContain('Use a vista Arcada ou Compacta')
+    expect(await hint(true)).toContain('Feche a apresentação e use a vista Arcada ou Compacta na ficha')
   })
 
   it('expõe screenOf e devolve null sem a vista', async () => {
