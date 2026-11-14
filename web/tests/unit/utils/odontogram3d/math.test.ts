@@ -274,6 +274,13 @@ describe('M4: pontos, direções e projeção', () => {
 })
 
 describe('M4: normais', () => {
+  it('matriz singular dá normais finitas (divisão protegida)', () => {
+    const n = M4.normal3(M4.scale(1, 1, 0))
+    expect(n).toHaveLength(9)
+    expect(Array.from(n).every(Number.isFinite)).toBe(true)
+    expect(Array.from(M4.normal3(new Float32Array(16))).every(Number.isFinite)).toBe(true)
+  })
+
   it('escala não uniforme usa a inversa transposta', () => {
     expectVec(apply3(M4.normal3(M4.scale(2, 1, 1)), [1, 1, 0]), [0.5, 1, 0])
     expectVec(apply3(M4.normal3(M4.scale(1, 4, 1)), [0, 1, 1]), [0, 0.25, 1])

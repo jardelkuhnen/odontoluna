@@ -1,4 +1,4 @@
-import { beforeAll, describe, expect, it } from 'vitest'
+import { beforeAll, describe, expect, it, vi } from 'vitest'
 import {
   MANDIBLE_BODY, MANDIBLE_BOX, RAMUS, SKULL_BOX, buildMandibleMesh, buildSkullMesh, lowerBorder,
   makeMandibleSdf, makeSkullSdf, sdSockets, socketsFor
@@ -9,6 +9,10 @@ import { rootAxis } from '~/utils/odontogram3d/teeth'
 import { signedVolume } from '~/utils/odontogram3d/mesh'
 import type { Mesh } from '~/utils/odontogram3d/mesh'
 import { edgeStats, isMirrorSymmetricInX } from './helpers'
+
+// A malha dos 32 dentes e a dos ossos levam mais de 5 s com o código instrumentado
+// do Stryker e a CPU disputada; o teste de mutação não pode falhar na rodada inicial.
+vi.setConfig({ testTimeout: 30_000 })
 
 const layout = layoutTeeth()
 

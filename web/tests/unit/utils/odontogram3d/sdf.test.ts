@@ -362,3 +362,17 @@ describe('surfaceNets', () => {
     expect(edgeStats({ indices: new Uint32Array([0, 1, 2, 0, 1, 3]) }).nonManifold).toBe(1)
   })
 })
+
+describe('surfaceNets: campo sem gradiente', () => {
+  // A diferença central usa passo de 0,7 mm; com células de 4 mm o vértice fica
+  // longe da borda do degrau e o gradiente dá zero.
+  it('campo em degrau: normais finitas, e as sem gradiente ficam nulas (divisão protegida)', () => {
+    const step = (x: number, y: number, z: number): number => (x * x + y * y + z * z < 100 ? -1 : 1)
+    const m = surfaceNets(step, { x1: 16, y0: -16, y1: 16, z0: -16, z1: 16 }, 4)
+    expect(m.positions.length).toBeGreaterThan(0)
+    expect(m.normals).toHaveLength(m.positions.length)
+    expect(Array.from(m.normals).every(Number.isFinite)).toBe(true)
+    const zero = (v: number): boolean => m.normals[v * 3] === 0 && m.normals[v * 3 + 1] === 0 && m.normals[v * 3 + 2] === 0
+    expect(Array.from({ length: m.positions.length / 3 }, (_, v) => v).some(zero)).toBe(true)
+  })
+})
