@@ -1,4 +1,4 @@
-import { expect, test, type Page } from '@playwright/test'
+import { expect, test, type Locator, type Page } from '@playwright/test'
 
 // A vista 3D usa WebGL; em máquina sem GPU o Chromium só o abre com o SwiftShader (software) liberado.
 test.use({ launchOptions: { args: ['--enable-unsafe-swiftshader'] } })
@@ -35,6 +35,17 @@ async function toothPoint(page: Page, tooth: number) {
   expect(p, `dente ${tooth} visível`).not.toBeNull()
   const box = (await page.getByTestId('odontogram-3d-canvas').boundingBox())!
   return { x: box.x + p!.x, y: box.y + p!.y }
+}
+
+// Espera o palco parar de mudar (a câmera voa até o destino).
+async function settledCanvas(canvas: Locator) {
+  let previous: Buffer | null = null
+  await expect.poll(async () => {
+    const now = await canvas.screenshot()
+    const still = !!previous && Buffer.compare(previous, now) === 0
+    previous = now
+    return still
+  }, { intervals: [150], timeout: 5_000 }).toBe(true)
 }
 
 // Espera a câmera parar (a vista voa até o destino) e devolve o ponto do dente na página.
@@ -93,16 +104,71 @@ for (const { tooth, kind, surface } of UPPER) {
   })
 }
 
-// Na vista de frente o centro da coroa é a face vestibular.
-for (const tooth of [11, 21, 31, 41]) {
-  test(`tocar no incisivo ${tooth} na vista de frente seleciona a face buccal`, async ({ page }) => {
+// O centro da coroa é a face vestibular na vista que a mostra de frente, em qualquer tipo de dente:
+// a de frente para os incisivos e a lateral para pré-molares e molares (de frente, o canino esconde
+// o pré-molar e o pré-molar esconde o molar).
+const BUCCAL = [
+  { tooth: 11, kind: 'incisivo', view: 'Frente' },
+  { tooth: 21, kind: 'incisivo', view: 'Frente' },
+  { tooth: 31, kind: 'incisivo', view: 'Frente' },
+  { tooth: 41, kind: 'incisivo', view: 'Frente' },
+  { tooth: 15, kind: 'pré-molar', view: 'Direita' },
+  { tooth: 35, kind: 'pré-molar', view: 'Esquerda' },
+  { tooth: 16, kind: 'molar', view: 'Direita' },
+  { tooth: 36, kind: 'molar', view: 'Esquerda' }
+]
+for (const { tooth, kind, view } of BUCCAL) {
+  test(`tocar no ${kind} ${tooth} na vista ${view.toLowerCase()} seleciona a face buccal`, async ({ page }) => {
     await openBench(page)
-    await page.getByRole('tab', { name: 'Frente', exact: true }).click()
+    await page.getByRole('tab', { name: view, exact: true }).click()
     const { x, y } = await settledToothPoint(page, tooth)
     await page.mouse.click(x, y)
     await expect(page.getByTestId('last-select')).toHaveText(`Dente ${tooth}, face buccal`)
   })
 }
+
+test('o botão direito não seleciona o dente', async ({ page }) => {
+  await openBench(page)
+  const { x, y } = await settledToothPoint(page, 11)
+  await page.mouse.click(x, y, { button: 'right' })
+  await page.mouse.click(x, y, { button: 'middle' })
+  await expect(page.getByTestId('last-select')).toHaveText('Nenhum dente selecionado')
+  // O mesmo ponto, com o botão principal, seleciona: o ponto estava mesmo sobre o dente.
+  await page.mouse.click(x, y)
+  await expect(page.getByTestId('last-select')).toHaveText(/^Dente 11/)
+})
+
+test('com a câmera parada, redesenhar não relê a GPU para conferir os glifos', async ({ page }) => {
+  await openBench(page)
+  await page.evaluate(() => {
+    const w = window as unknown as { __reads: number }
+    w.__reads = 0
+    for (const C of [WebGL2RenderingContext, WebGLRenderingContext]) {
+      const proto = C.prototype as unknown as { readPixels: (...args: unknown[]) => unknown }
+      const original = proto.readPixels
+      proto.readPixels = function (this: unknown, ...args: unknown[]) {
+        w.__reads++
+        return original.apply(this, args)
+      }
+    }
+  })
+  const reads = () => page.evaluate(() => (window as unknown as { __reads: number }).__reads)
+  const reset = () => page.evaluate(() => {
+    (window as unknown as { __reads: number }).__reads = 0
+  })
+
+  // Mudar a vista muda quem está à frente: a primeira imagem parada lê a GPU.
+  await page.getByRole('tab', { name: 'Frente', exact: true }).click()
+  await settledToothPoint(page, 11)
+  await expect.poll(reads).toBeGreaterThan(0)
+
+  // Ligar e desligar os números redesenha o quadro sem mudar a resposta: nenhuma leitura nova.
+  await reset()
+  await page.getByRole('switch', { name: 'Números' }).click()
+  await page.getByRole('switch', { name: 'Números' }).click()
+  await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))))
+  expect(await reads()).toBe(0)
+})
 
 test('os números são botões que selecionam o dente', async ({ page }) => {
   await openBench(page)
@@ -250,7 +316,7 @@ test.describe('ficha do paciente, vista 3D (API simulada)', () => {
     await expect(page.getByTestId('odontogram-3d-canvas')).toBeVisible()
     await expect(page.getByText('Gerando o crânio…')).toBeHidden({ timeout: 20_000 })
     await page.getByRole('tab', { name: 'Superior', exact: true }).click()
-    await page.waitForTimeout(400)
+    await settledCanvas(page.getByTestId('odontogram-3d-canvas'))
     await touchAnyTooth(page)
     await expect(page.locator('[data-testid^="face-"][aria-pressed=true]')).toHaveCount(1)
 
@@ -291,5 +357,6 @@ test.describe('ficha do paciente, vista 3D (API simulada)', () => {
     await page.getByRole('tab', { name: '3D', exact: true }).click()
     await page.getByTestId('open-presentation').click()
     await expect(presentation.getByTestId('odontogram-3d-canvas')).toBeVisible()
+    await expect(presentation).toContainText('O modelo 3D é ilustrativo.')
   })
 })
