@@ -39,18 +39,25 @@ export interface ViewerHandlers {
   onError: () => void
 }
 
-/** Cor CSS (token) em RGB 0–1, lida por um elemento de prova. */
-function colorReader(host: HTMLElement): (value: string) => Rgb {
+/**
+ * Lê cores CSS (tokens) em RGB 0–1 por um elemento de prova, que só fica no
+ * `host` enquanto `read` roda.
+ */
+function readColors<T>(host: HTMLElement, read: (color: (value: string) => Rgb) => T): T {
   const probe = document.createElement('span')
   probe.style.display = 'none'
   host.appendChild(probe)
-  return (value) => {
-    probe.style.color = ''
-    probe.style.color = value
-    const text = getComputedStyle(probe).color
-    const nums = (text.match(/-?\d*\.?\d+(e-?\d+)?/g) || []).map(Number)
-    const [r = 0, g = 0, b = 0] = nums
-    return text.startsWith('color(') ? [r, g, b] : [r / 255, g / 255, b / 255]
+  try {
+    return read((value) => {
+      probe.style.color = ''
+      probe.style.color = value
+      const text = getComputedStyle(probe).color
+      const nums = (text.match(/-?\d*\.?\d+(e-?\d+)?/g) || []).map(Number)
+      const [r = 0, g = 0, b = 0] = nums
+      return text.startsWith('color(') ? [r, g, b] : [r / 255, g / 255, b / 255]
+    })
+  } finally {
+    probe.remove()
   }
 }
 
@@ -70,7 +77,7 @@ const CONTEXT_RESTORE_MS = 3000
 
 export class Viewer {
   private renderer: Renderer
-  private store!: MeshStore
+  private readonly store: MeshStore
   private palette!: Palette
   private cam: CameraState
   private tween: { from: CameraState, to: CameraState, start: number } | null = null
@@ -94,8 +101,11 @@ export class Viewer {
   private preset: PresetName | null = 'default'
   private hoverPending = false
   private badgeSeen = new Map<number, boolean>()
+  /** Chave do que decide quem está à frente (câmera, malhas) na última vez que `badgeSeen` foi lida da GPU. */
+  private badgeKey = ''
+  private marksVersion = 0
   private disposed = false
-  private observer: ResizeObserver
+  private readonly observer = new ResizeObserver(() => this.resize())
   private timers: number[] = []
   private restoreTimer: number | null = null
   private readonly reducedMotion: boolean
@@ -103,31 +113,37 @@ export class Viewer {
 
   constructor(private canvas: HTMLCanvasElement, private stage: HTMLElement, private handlers: ViewerHandlers) {
     this.renderer = new Renderer(canvas)
-    this.reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches
-    this.cam = presetView('default', this.size, this.jaw).camera
-    this.readPalette()
     this.store = new MeshStore(this.renderer)
-    this.bind()
-    this.observer = new ResizeObserver(() => this.resize())
-    this.observer.observe(stage)
-    this.resize()
-    this.applyPreset('default', false)
-    // O osso é a parte cara: gera depois da primeira imagem, em duas fatias.
-    this.timers.push(window.setTimeout(() => {
-      this.store.setBone('skull', buildSkullMesh(LAYOUT))
-      this.invalidate()
+    try {
+      this.reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches
+      this.cam = presetView('default', this.size, this.jaw).camera
+      this.readPalette()
+      this.bind()
+      this.observer.observe(stage)
+      this.resize()
+      this.applyPreset('default', false)
+      // O osso é a parte cara: gera depois da primeira imagem, em duas fatias.
       this.timers.push(window.setTimeout(() => {
-        this.store.setBone('mandible', buildMandibleMesh(LAYOUT))
+        this.store.setBone('skull', buildSkullMesh(LAYOUT))
         this.invalidate()
-        this.handlers.onReady()
-      }, 30))
-    }, 60))
+        this.timers.push(window.setTimeout(() => {
+          this.store.setBone('mandible', buildMandibleMesh(LAYOUT))
+          this.invalidate()
+          this.handlers.onReady()
+        }, 30))
+      }, 60))
+    } catch (err) {
+      // Quem recebe a exceção não tem o Viewer para chamar `dispose()`: o contexto WebGL sairia sem `release()`.
+      this.dispose()
+      throw err
+    }
   }
 
   /* --- Estado vindo de fora ------------------------------------------------- */
 
   setMarks(marks: OdontogramMark[]) {
     this.marks = marks
+    this.marksVersion++
     this.invalidate()
   }
 
@@ -166,16 +182,15 @@ export class Viewer {
   }
 
   private readPalette() {
-    this.readColor ??= colorReader(this.stage)
-    const c = (name: string) => this.readColor(`var(${name})`)
-    this.palette = {
-      canvas: c('--color-odo-canvas'), tooth: c('--color-odo-tooth'), root: c('--color-odo-root'),
-      outline: c('--color-odo-outline'), gold: c('--color-odo-gold'), bone: c('--color-odo-bone'),
-      existing: c('--color-info-accent'), planned: c('--color-danger-accent')
-    }
+    this.palette = readColors(this.stage, (read) => {
+      const c = (name: string) => read(`var(${name})`)
+      return {
+        canvas: c('--color-odo-canvas'), tooth: c('--color-odo-tooth'), root: c('--color-odo-root'),
+        outline: c('--color-odo-outline'), gold: c('--color-odo-gold'), bone: c('--color-odo-bone'),
+        existing: c('--color-info-accent'), planned: c('--color-danger-accent')
+      }
+    })
   }
-
-  private readColor!: (value: string) => Rgb
 
   /* --- Câmera --------------------------------------------------------------- */
 
@@ -280,22 +295,24 @@ export class Viewer {
   private placeLabels(): LabelPosition[] {
     const frame = this.frame
     if (!frame) return []
-    const settled = !this.gesture && !this.tween
+    // O glifo só vale se o dente for mesmo o da frente naquele ponto. A leitura da GPU é cara: só
+    // com a câmera parada e só quando algo que muda quem está à frente mudou desde a última leitura.
+    // Selecionar, passar o ponteiro e ligar os números redesenham o quadro sem mudar a resposta.
+    const key = this.pickKey()
+    const refresh = !this.gesture && !this.tween && key !== this.badgeKey
     const found = frame.labels.map((l) => {
       const p = this.numbers && numberFacesCamera(l, this.eye) ? this.project(l.numberAnchor) : null
       return { l, p }
     })
     const shown = placeLabels(
-      found.filter(f => f.p).map(f => ({ tooth: f.l.tooth, x: f.p!.x, y: f.p!.y, selected: f.l.selected })),
+      found.flatMap(({ l, p }) => p ? [{ tooth: l.tooth, x: p.x, y: p.y, selected: l.selected }] : []),
       this.size
     )
-    return found.map(({ l, p }) => {
+    const out = found.map(({ l, p }) => {
       let badge: LabelPosition['badge'] = null
       if (l.badge) {
         const c = this.project(l.centre)
-        // O glifo só vale se o dente for mesmo o da frente naquele ponto. A leitura da GPU é cara:
-        // com a câmera em movimento vale a última resposta.
-        if (c && settled) {
+        if (c && refresh) {
           const hit = this.pickAt(c.x, c.y)
           this.badgeSeen.set(l.tooth, !!hit && hit.tooth === l.tooth)
         }
@@ -305,6 +322,16 @@ export class Viewer {
       }
       return { tooth: l.tooth, selected: l.selected, number: p && shown.has(l.tooth) ? { x: p.x, y: p.y } : null, badge }
     })
+    if (refresh) this.badgeKey = key
+    return out
+  }
+
+  /** O que decide quem está à frente em cada ponto: câmera, tamanho, abertura, vista, osso e marcações. */
+  private pickKey(): string {
+    return [
+      this.viewProj?.join(','), this.size.w, this.size.h, this.jaw, this.only, this.bone,
+      this.marksVersion, this.store.hasBone('skull'), this.store.hasBone('mandible')
+    ].join('|')
   }
 
   /* --- Entrada: toque, mouse e teclado ----------------------------------------- */
@@ -387,7 +414,8 @@ export class Viewer {
       if (this.pointers.size > 0) return
       this.gesture = null
       this.invalidate()
-      if (this.readOnly || !g || g.multi || g.moved >= TAP_SLOP || performance.now() - g.time > TAP_MS) return
+      // Só o botão principal (ou o toque) seleciona: o direito panorâmica e o do meio não fazem nada.
+      if (e.button !== 0 || this.readOnly || !g || g.multi || g.moved >= TAP_SLOP || performance.now() - g.time > TAP_MS) return
       const hit = this.pickAt(g.start.x, g.start.y)
       this.handlers.onSelect(hit ? hit.tooth : null, hit ? hit.surface : null)
     })
@@ -436,6 +464,7 @@ export class Viewer {
       try {
         this.renderer = new Renderer(this.canvas)
         this.store.attach(this.renderer)
+        this.badgeKey = ''
         this.resize()
         this.invalidate()
       } catch {

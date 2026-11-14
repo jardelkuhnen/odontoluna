@@ -12,13 +12,10 @@ import type { Mesh } from '~/utils/odontogram3d/mesh'
 import { FRAG_CAP, FRAG_GHOST, FRAG_PICK, FRAG_SOLID, VERT, VERT_CAP } from '~/utils/odontogram3d/gl/shaders'
 
 /** Malha na GPU: posição e normal intercaladas (24 bytes por vértice). */
-export interface GpuMesh {
-  vbo: WebGLBuffer
-  ibo?: WebGLBuffer
-  indexed: boolean
-  count: number
-  type?: number
-}
+export type GpuMesh = { vbo: WebGLBuffer, count: number } & (
+  | { indexed: false }
+  | { indexed: true, ibo: WebGLBuffer, type: number }
+)
 
 /** Dados que valem para o quadro inteiro. */
 export interface FrameUniforms {
@@ -62,7 +59,8 @@ export type PickDraw = (mesh: GpuMesh, model: Mat4, id: number, tooth: boolean, 
 
 interface Program {
   p: WebGLProgram
-  u: Record<string, WebGLUniformLocation | null>
+  /** Local do uniform; `null` se o shader o descartou. O WebGL ignora `null` em `gl.uniform*`. */
+  u: (name: string) => WebGLUniformLocation | null
 }
 
 const NO_FACES = new Float32Array(20)
@@ -105,15 +103,21 @@ export class Renderer {
     const { gl, isGl2 } = createContext(canvas)
     this.gl = gl
     this.canvas = canvas
-    this.uint32 = isGl2 || !!gl.getExtension('OES_element_index_uint')
-    this.stencil = !!gl.getContextAttributes()?.stencil
-    this.solid = this.program(VERT, FRAG_SOLID)
-    this.ghost = this.program(VERT, FRAG_GHOST)
-    this.pickProg = this.program(VERT, FRAG_PICK)
-    this.cap = this.program(VERT_CAP, FRAG_CAP)
-    this.capBuffer = gl.createBuffer()
-    gl.enable(gl.DEPTH_TEST)
-    gl.depthFunc(gl.LEQUAL)
+    try {
+      this.uint32 = isGl2 || !!gl.getExtension('OES_element_index_uint')
+      this.stencil = !!gl.getContextAttributes()?.stencil
+      this.solid = this.program(VERT, FRAG_SOLID)
+      this.ghost = this.program(VERT, FRAG_GHOST)
+      this.pickProg = this.program(VERT, FRAG_PICK)
+      this.cap = this.program(VERT_CAP, FRAG_CAP)
+      this.capBuffer = gl.createBuffer()
+      gl.enable(gl.DEPTH_TEST)
+      gl.depthFunc(gl.LEQUAL)
+    } catch (err) {
+      // Shader que não compila: o contexto já foi aberto e ninguém mais o devolve.
+      this.release()
+      throw err
+    }
   }
 
   private program(vsSrc: string, fsSrc: string): Program {
@@ -133,13 +137,13 @@ export class Renderer {
     gl.bindAttribLocation(p, 1, 'aNor')
     gl.linkProgram(p)
     if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new Error(`link: ${gl.getProgramInfoLog(p)}`)
-    const u: Program['u'] = {}
+    const locations = new Map<string, WebGLUniformLocation | null>()
     const count = gl.getProgramParameter(p, gl.ACTIVE_UNIFORMS) as number
     for (let i = 0; i < count; i++) {
       const info = gl.getActiveUniform(p, i)
-      if (info) u[info.name.replace(/\[0\]$/, '')] = gl.getUniformLocation(p, info.name)
+      if (info) locations.set(info.name.replace(/\[0\]$/, ''), gl.getUniformLocation(p, info.name))
     }
-    return { p, u }
+    return { p, u: name => locations.get(name) ?? null }
   }
 
   /** Sobe a malha para a GPU (posição + normal intercaladas). */
@@ -171,15 +175,12 @@ export class Renderer {
     const vbo = gl.createBuffer()
     gl.bindBuffer(gl.ARRAY_BUFFER, vbo)
     gl.bufferData(gl.ARRAY_BUFFER, data, gl.STATIC_DRAW)
-    const out: GpuMesh = { vbo, indexed, count: indexed ? indices.length : total }
-    if (indexed) {
-      const small = count <= 65535
-      out.ibo = gl.createBuffer()
-      gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, out.ibo)
-      gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, small ? new Uint16Array(indices) : indices, gl.STATIC_DRAW)
-      out.type = small ? gl.UNSIGNED_SHORT : gl.UNSIGNED_INT
-    }
-    return out
+    if (!indexed) return { vbo, indexed, count: total }
+    const small = count <= 65535
+    const ibo = gl.createBuffer()
+    gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, ibo)
+    gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, small ? new Uint16Array(indices) : indices, gl.STATIC_DRAW)
+    return { vbo, indexed, ibo, count: indices.length, type: small ? gl.UNSIGNED_SHORT : gl.UNSIGNED_INT }
   }
 
   /** O navegador tirou o contexto (aba em segundo plano, GPU reiniciada): nada pode ser desenhado. */
@@ -195,7 +196,7 @@ export class Renderer {
   dispose(mesh: GpuMesh | null | undefined): void {
     if (!mesh) return
     this.gl.deleteBuffer(mesh.vbo)
-    if (mesh.ibo) this.gl.deleteBuffer(mesh.ibo)
+    if (mesh.indexed) this.gl.deleteBuffer(mesh.ibo)
   }
 
   /** Ajusta o buffer do canvas ao tamanho em pixels CSS vezes a densidade de pixels. */
@@ -232,30 +233,30 @@ export class Renderer {
     if (this.current === prog) return
     gl.useProgram(prog.p)
     this.current = prog
-    if (prog.u.uViewProj) gl.uniformMatrix4fv(prog.u.uViewProj, false, this.frame.viewProj)
-    if (prog.u.uEye) gl.uniform3fv(prog.u.uEye, this.frame.eye)
-    if (prog.u.uLight) gl.uniform3fv(prog.u.uLight, this.frame.light)
-    if (prog.u.uPxPerMm) gl.uniform1f(prog.u.uPxPerMm, this.frame.pxPerMm || 4)
+    gl.uniformMatrix4fv(prog.u('uViewProj'), false, this.frame.viewProj)
+    gl.uniform3fv(prog.u('uEye'), this.frame.eye)
+    gl.uniform3fv(prog.u('uLight'), this.frame.light)
+    gl.uniform1f(prog.u('uPxPerMm'), this.frame.pxPerMm || 4)
   }
 
-  private bind(mesh: GpuMesh, model: Mat4): void {
+  private bind(prog: Program, mesh: GpuMesh, model: Mat4): void {
     const gl = this.gl
-    const u = this.current!.u
+    const u = prog.u
     gl.bindBuffer(gl.ARRAY_BUFFER, mesh.vbo)
     gl.enableVertexAttribArray(0)
     gl.vertexAttribPointer(0, 3, gl.FLOAT, false, 24, 0)
     gl.enableVertexAttribArray(1)
     gl.vertexAttribPointer(1, 3, gl.FLOAT, false, 24, 12)
-    if (mesh.indexed) gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, mesh.ibo!)
-    gl.uniformMatrix4fv(u.uModel!, false, model)
-    if (u.uNormalMat) gl.uniformMatrix3fv(u.uNormalMat, false, M4.normal3(model))
+    if (mesh.indexed) gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, mesh.ibo)
+    gl.uniformMatrix4fv(u('uModel'), false, model)
+    gl.uniformMatrix3fv(u('uNormalMat'), false, M4.normal3(model))
     // Matriz espelhada (dentes do lado oposto) inverte o sentido dos triângulos.
     gl.frontFace(M4.det3(model) < 0 ? gl.CW : gl.CCW)
   }
 
   private draw(mesh: GpuMesh): void {
     const gl = this.gl
-    if (mesh.indexed) gl.drawElements(gl.TRIANGLES, mesh.count, mesh.type!, 0)
+    if (mesh.indexed) gl.drawElements(gl.TRIANGLES, mesh.count, mesh.type, 0)
     else gl.drawArrays(gl.TRIANGLES, 0, mesh.count)
   }
 
@@ -264,27 +265,27 @@ export class Renderer {
     const gl = this.gl
     this.use(this.solid)
     const u = this.solid.u
-    this.bind(mesh, model)
-    gl.uniform3fv(u.uColor!, mat.color)
-    gl.uniform3fv(u.uColor2!, mat.color2 ?? mat.color)
-    gl.uniform1f(u.uTooth!, mat.tooth ? 1 : 0)
-    gl.uniform3fv(u.uCrown!, mat.crown ?? [1, 0, 0])
-    gl.uniform2fv(u.uTable!, mat.table ?? [0, 0])
-    gl.uniform4fv(u.uFace!, mat.faces ?? NO_FACES)
-    gl.uniform4fv(u.uTint!, mat.tint ?? [0, 0, 0, 0])
-    gl.uniform3fv(u.uRim!, mat.rim)
-    gl.uniform1f(u.uRimK!, mat.rimK ?? 0.5)
-    gl.uniform3fv(u.uSel!, mat.sel ?? [0, -1, 0])
-    gl.uniform3fv(u.uGold!, mat.gold ?? [1, 0.8, 0.3])
-    gl.uniform1f(u.uSpec!, mat.spec ?? 0)
-    gl.uniform1f(u.uAlpha!, mat.alpha ?? 1)
-    gl.uniform1f(u.uFlat!, mat.flat ? 1 : 0)
-    gl.uniform1f(u.uDim!, mat.dim ?? 0)
+    this.bind(this.solid, mesh, model)
+    gl.uniform3fv(u('uColor'), mat.color)
+    gl.uniform3fv(u('uColor2'), mat.color2 ?? mat.color)
+    gl.uniform1f(u('uTooth'), mat.tooth ? 1 : 0)
+    gl.uniform3fv(u('uCrown'), mat.crown ?? [1, 0, 0])
+    gl.uniform2fv(u('uTable'), mat.table ?? [0, 0])
+    gl.uniform4fv(u('uFace'), mat.faces ?? NO_FACES)
+    gl.uniform4fv(u('uTint'), mat.tint ?? [0, 0, 0, 0])
+    gl.uniform3fv(u('uRim'), mat.rim)
+    gl.uniform1f(u('uRimK'), mat.rimK ?? 0.5)
+    gl.uniform3fv(u('uSel'), mat.sel ?? [0, -1, 0])
+    gl.uniform3fv(u('uGold'), mat.gold ?? [1, 0.8, 0.3])
+    gl.uniform1f(u('uSpec'), mat.spec ?? 0)
+    gl.uniform1f(u('uAlpha'), mat.alpha ?? 1)
+    gl.uniform1f(u('uFlat'), mat.flat ? 1 : 0)
+    gl.uniform1f(u('uDim'), mat.dim ?? 0)
     if (mat.clip) {
-      gl.uniform1f(u.uClipOn!, 1)
-      gl.uniform4fv(u.uClip!, mat.clip)
+      gl.uniform1f(u('uClipOn'), 1)
+      gl.uniform4fv(u('uClip'), mat.clip)
     } else {
-      gl.uniform1f(u.uClipOn!, 0)
+      gl.uniform1f(u('uClipOn'), 0)
     }
     this.draw(mesh)
   }
@@ -293,9 +294,9 @@ export class Renderer {
   drawGhost(mesh: GpuMesh, model: Mat4, mat: GhostMaterial): void {
     const gl = this.gl
     this.use(this.ghost)
-    this.bind(mesh, model)
-    gl.uniform3fv(this.ghost.u.uColor!, mat.color)
-    gl.uniform3fv(this.ghost.u.uGhost!, mat.ghost)
+    this.bind(this.ghost, mesh, model)
+    gl.uniform3fv(this.ghost.u('uColor'), mat.color)
+    gl.uniform3fv(this.ghost.u('uGhost'), mat.ghost)
     this.draw(mesh)
   }
 
@@ -339,14 +340,14 @@ export class Renderer {
     gl.stencilOpSeparate(gl.FRONT, gl.KEEP, gl.KEEP, gl.DECR_WRAP)
     this.use(this.solid)
     for (const m of meshes) {
-      this.bind(m.mesh, m.model)
+      this.bind(this.solid, m.mesh, m.model)
       const u = this.solid.u
-      gl.uniform1f(u.uTooth!, 0)
-      gl.uniform1f(u.uClipOn!, 1)
-      gl.uniform4fv(u.uClip!, plane)
-      gl.uniform1f(u.uFlat!, 1)
-      gl.uniform1f(u.uAlpha!, 1)
-      gl.uniform3fv(u.uColor!, mat.color)
+      gl.uniform1f(u('uTooth'), 0)
+      gl.uniform1f(u('uClipOn'), 1)
+      gl.uniform4fv(u('uClip'), plane)
+      gl.uniform1f(u('uFlat'), 1)
+      gl.uniform1f(u('uAlpha'), 1)
+      gl.uniform3fv(u('uColor'), mat.color)
       this.draw(m.mesh)
     }
     gl.colorMask(true, true, true, true)
@@ -364,12 +365,12 @@ export class Renderer {
     gl.enableVertexAttribArray(0)
     gl.vertexAttribPointer(0, 3, gl.FLOAT, false, 12, 0)
     gl.disableVertexAttribArray(1)
-    gl.uniform3fv(u.uColor!, mat.color)
-    gl.uniform3fv(u.uColorB!, mat.colorB ?? mat.color)
-    gl.uniform1f(u.uTexture!, mat.texture ? 1 : 0)
-    gl.uniform3fv(u.uAxisU!, quad.u)
-    gl.uniform3fv(u.uAxisV!, quad.v)
-    gl.uniform1f(u.uShade!, mat.shade ?? 1)
+    gl.uniform3fv(u('uColor'), mat.color)
+    gl.uniform3fv(u('uColorB'), mat.colorB ?? mat.color)
+    gl.uniform1f(u('uTexture'), mat.texture ? 1 : 0)
+    gl.uniform3fv(u('uAxisU'), quad.u)
+    gl.uniform3fv(u('uAxisV'), quad.v)
+    gl.uniform1f(u('uShade'), mat.shade ?? 1)
     gl.drawArrays(gl.TRIANGLES, 0, 6)
     gl.disable(gl.POLYGON_OFFSET_FILL)
     gl.disable(gl.STENCIL_TEST)
@@ -416,11 +417,11 @@ export class Renderer {
     this.current = null
     this.use(this.pickProg)
     drawFn((mesh, model, id, tooth, crown, table) => {
-      this.bind(mesh, model)
-      gl.uniform1f(this.pickProg.u.uId!, id)
-      gl.uniform1f(this.pickProg.u.uTooth!, tooth ? 1 : 0)
-      gl.uniform3fv(this.pickProg.u.uCrown!, crown ?? [1, 0, 0])
-      gl.uniform2fv(this.pickProg.u.uTable!, table ?? [0, 0])
+      this.bind(this.pickProg, mesh, model)
+      gl.uniform1f(this.pickProg.u('uId'), id)
+      gl.uniform1f(this.pickProg.u('uTooth'), tooth ? 1 : 0)
+      gl.uniform3fv(this.pickProg.u('uCrown'), crown ?? [1, 0, 0])
+      gl.uniform2fv(this.pickProg.u('uTable'), table ?? [0, 0])
       this.draw(mesh)
     })
     const px = new Uint8Array(4)
@@ -428,6 +429,7 @@ export class Renderer {
     gl.bindFramebuffer(gl.FRAMEBUFFER, null)
     this.frame = saved
     this.current = null
-    return { id: px[0]!, face: px[1]! - 1, hit: px[3]! > 0 }
+    const [id = 0, face = 0, , alpha = 0] = px
+    return { id, face: face - 1, hit: alpha > 0 }
   }
 }
