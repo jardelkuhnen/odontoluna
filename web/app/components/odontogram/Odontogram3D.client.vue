@@ -207,7 +207,7 @@ defineExpose({ screenOf })
           <span
             v-if="l.badge"
             class="absolute left-0 top-0 will-change-transform"
-            :class="l.badge.status === 'planned' ? 'text-[var(--color-danger-accent)]' : 'text-[var(--color-info-accent)]'"
+            :class="l.badge.status === 'planned' ? 'text-[var(--color-odo-planned)]' : 'text-[var(--color-odo-existing)]'"
             :style="{ transform: `translate(${l.badge.x - l.badge.size / 2}px, ${l.badge.y - l.badge.size / 2}px)`, width: `${l.badge.size}px`, height: `${l.badge.size}px` }"
             :data-testid="`tooth-badge-${l.tooth}`"
           >
