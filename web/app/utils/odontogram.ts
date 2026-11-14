@@ -171,7 +171,7 @@ export function eventChange(e: Pick<OdontogramEvent, 'from_status' | 'to_status'
 
 /** Cor da marcação: azul para o que existe, vermelho para o planejado. */
 export function statusColor(status: OdontogramStatus): string {
-  return status === 'planned' ? 'var(--color-danger-accent)' : 'var(--color-info-accent)'
+  return status === 'planned' ? 'var(--color-odo-planned)' : 'var(--color-odo-existing)'
 }
 
 /**
