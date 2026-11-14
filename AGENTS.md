@@ -403,7 +403,18 @@ Testes não dependem de ordem nem de dados de outro teste.
   código alterado. Mutante sobrevivente vira teste novo, não exceção.
 - Mutante equivalente (não muda comportamento) pode ser ignorado com
   comentário explicando o motivo no PR.
-- A CI roda os dois e bloqueia o merge abaixo do limite.
+- **Quando a CI roda** (`docs/adr/0012-mutacao-no-pr-e-no-release.md`):
+  - **Go, no PR:** só se o PR alterar arquivo `*.go` em `api/` (sem Go, o
+    `gremlins` muta o módulo inteiro, ~22 min). Abaixo do limite o job
+    `api` reprova; sem proteção de branch, o merge só é barrado por
+    convenção.
+  - **Go, no release:** o workflow `mutation-release.yml` (tag `v*` ou
+    `workflow_dispatch`) mede o acumulado desde a tag anterior, com o mesmo
+    limite. Mutante vivo achado só ali vira issue para quem o causou e um
+    PR só de testes antes do próximo release (ADR 0012).
+  - **Frontend:** o Stryker **não roda na CI**. Rodar
+    `npm run test:mutation` localmente continua obrigatório em PR que
+    muda lógica do `web`; a verificação por máquina é a JBK-127.
 
 ---
 
@@ -489,7 +500,9 @@ checkout principal.
 - [ ] Testes novos passando; `make -C api test lint` e `npm run lint test`
       verdes.
 - [ ] Teste de mutação no código alterado com eficácia ≥ 80%
-      (`make -C api mutation`, `npm run test:mutation`).
+      (`make -C api mutation`, `npm run test:mutation`). Na CI só o Go roda
+      no PR (quando há `*.go` em `api/`) e no release; o Stryker é local
+      (§11).
 - [ ] Migração com `Down` funcional; `make sqlc` rodado.
 - [ ] Tela nova usa o design system e foi comparada (captura Playwright) com
       a tela equivalente do DentalPin.
