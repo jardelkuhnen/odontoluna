@@ -258,8 +258,7 @@ test.describe('ficha do paciente, vista 3D (API simulada)', () => {
     const before = await canvas.screenshot()
     await page.locator('[data-testid^="face-"][aria-pressed=true]').click()
     await expect.poll(() => puts.length).toBe(1)
-    await page.waitForTimeout(400)
-    expect(Buffer.compare(before, await canvas.screenshot())).not.toBe(0)
+    await expect.poll(async () => Buffer.compare(before, await canvas.screenshot())).not.toBe(0)
   })
 
   test('dentição decídua: estado vazio, e "Ver permanentes" volta ao 3D', async ({ page }) => {

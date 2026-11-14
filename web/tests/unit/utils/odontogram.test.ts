@@ -168,13 +168,13 @@ describe('rótulos', () => {
 
 describe('cores e preenchimentos', () => {
   it('azul existente, vermelho planejado', () => {
-    expect(statusColor('existing')).toBe('var(--color-info-accent)')
-    expect(statusColor('planned')).toBe('var(--color-danger-accent)')
+    expect(statusColor('existing')).toBe('var(--color-odo-existing)')
+    expect(statusColor('planned')).toBe('var(--color-odo-planned)')
   })
 
   it('restauração é sólida; cárie e selante usam padrão', () => {
-    expect(faceFill('restoration', 'existing')).toBe('var(--color-info-accent)')
-    expect(faceFill('restoration', 'planned')).toBe('var(--color-danger-accent)')
+    expect(faceFill('restoration', 'existing')).toBe('var(--color-odo-existing)')
+    expect(faceFill('restoration', 'planned')).toBe('var(--color-odo-planned)')
     expect(faceFill('cavity', 'planned')).toBe('url(#odo-cavity-planned)')
     expect(faceFill('sealant', 'existing')).toBe('url(#odo-sealant-existing)')
   })

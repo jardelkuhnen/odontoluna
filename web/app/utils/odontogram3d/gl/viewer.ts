@@ -201,7 +201,7 @@ export class Viewer {
     this.palette = {
       canvas: c('--color-odo-canvas'), tooth: c('--color-odo-tooth'), root: c('--color-odo-root'),
       outline: c('--color-odo-outline'), gold: c('--color-odo-gold'), bone: c('--color-odo-bone'),
-      existing: c('--color-info-accent'), planned: c('--color-danger-accent')
+      existing: c('--color-odo-existing'), planned: c('--color-odo-planned')
     }
   }
 

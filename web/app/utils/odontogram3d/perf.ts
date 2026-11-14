@@ -96,7 +96,7 @@ export function reportRow(device: string, r: PerfReport): string {
     ? `${r.spin.fps.toFixed(0)} q/s (p95 ${r.spin.p95Ms.toFixed(0)} ms) ${mark(v.spin)}`
     : '—'
   const recovery = r.recovery
-    ? r.recovery.ms === null ? `não voltou ${mark('miss')}` : `voltou em ${r.recovery.ms.toFixed(0)} ms ${mark('ok')}`
+    ? r.recovery.ms === null ? 'não voltou ❌' : `voltou em ${r.recovery.ms.toFixed(0)} ms ${mark('ok')}`
     : '—'
   const bone = r.boneMs === null ? '—' : `${seconds(r.boneMs)} (malha ${seconds(r.boneBuildMs)}) ${mark(v.bone)}`
   const teeth = r.teethMs === null ? '—' : `${seconds(r.teethMs)} ${mark(v.teeth)}`
