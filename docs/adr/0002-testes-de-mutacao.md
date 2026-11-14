@@ -3,6 +3,11 @@
 - **Status:** aceito
 - **Data:** 2026-09-24
 
+> **Substituído em parte pelo [0012](0012-mutacao-no-pr-e-no-release.md):**
+> o item 4 da decisão (a CI roda os dois no PR) mudou. No PR a mutação Go
+> roda só quando há arquivo Go alterado; há também um workflow de release
+> sobre o acumulado; o Stryker não roda no CI. O resto deste ADR vale.
+
 ## Contexto
 
 Boa parte do código é escrita por agentes (AGENTS.md §14). Cobertura de
