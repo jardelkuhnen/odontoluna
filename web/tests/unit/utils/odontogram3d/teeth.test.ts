@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import {
   DETAIL, POSTERIOR_PROFILE, TOOTH_SPECS, anteriorCrown, buildBandMesh, buildBracketMesh, buildCrown,
   buildImplantMesh, buildRootTube, buildRootsMesh, buildToothMesh, buildTrunk, crownRadiusAt, isPosterior,
@@ -8,6 +8,10 @@ import type { Arch, PosteriorSpec } from '~/utils/odontogram3d/teeth'
 import { signedVolume } from '~/utils/odontogram3d/mesh'
 import type { Mesh } from '~/utils/odontogram3d/mesh'
 import { isClosed } from './helpers'
+
+// A malha dos 32 dentes e a dos ossos levam mais de 5 s com o código instrumentado
+// do Stryker e a CPU disputada; o teste de mutação não pode falhar na rodada inicial.
+vi.setConfig({ testTimeout: 30_000 })
 
 const vol = (m: Mesh): number => signedVolume(m.positions, m.indices)
 
@@ -236,6 +240,30 @@ describe('raízes', () => {
     expect(isClosed(canal)).toBe(true)
     expect(vol(canal)).toBeGreaterThan(0)
     expect(vol(canal)).toBeLessThan(vol(tube) / 3)
+  })
+
+  it('canalScale escala o raio do canal: o volume vai com o quadrado', () => {
+    const one = vol(buildRootTube(root, DETAIL.arch, { canal: true }))
+    const two = vol(buildRootTube(root, DETAIL.arch, { canal: true, canalScale: 2 }))
+    expect(two / one).toBeGreaterThan(3.6)
+    expect(two / one).toBeLessThan(4.4)
+  })
+
+  it('raiz achatada (rb > 1,5 ra) tem o canal alargado em 1,7 só em Z', () => {
+    const straight = { ...root, x: 0, z: 0, sx: 0, sz: 0, bx: 0, bz: 0, ra: 1 }
+    const width = (m: Mesh, j: number): number => {
+      let lo = Infinity
+      let hi = -Infinity
+      for (let k = 0; k < m.positions.length; k += 3) {
+        lo = Math.min(lo, m.positions[k + j]!)
+        hi = Math.max(hi, m.positions[k + j]!)
+      }
+      return hi - lo
+    }
+    const round = buildRootTube({ ...straight, rb: 1.5 }, DETAIL.arch, { canal: true })
+    const flat = buildRootTube({ ...straight, rb: 1.6 }, DETAIL.arch, { canal: true })
+    expect(width(flat, 0)).toBeCloseTo(width(round, 0), 6)
+    expect(width(flat, 2) / width(round, 2)).toBeCloseTo(1.7, 2)
   })
 
   it('grow positivo engorda e negativo afina o tubo', () => {
