@@ -288,8 +288,9 @@ o pior bug possível no produto.
   `goose create`): a versão é um timestamp UTC
   (`YYYYMMDDHHMMSS_nome.sql`), nunca o próximo número sequencial. As
   antigas `00001`–`00012` ficam como estão. A versão precisa ser maior que
-  a maior da `main`: o `migrate up` recusa migração fora de ordem e a CI
-  (`scripts/check-migrations.sh`) reprova o PR. Se a `main` recebeu uma
+  a maior da branch-base do PR (`develop`; `main` em hotfix, §14): o
+  `migrate up` recusa migração fora de ordem e a CI
+  (`scripts/check-migrations.sh`) reprova o PR. Se a branch-base recebeu uma
   migração mais nova que a sua, recrie a sua com o comando acima.
 - Depois de alterar `db/queries` ou migrações: `make sqlc`. O código em
   `internal/db` é gerado e não é editado à mão.
@@ -394,10 +395,11 @@ Testes não dependem de ordem nem de dados de outro teste.
 ### Testes de mutação (sempre)
 
 - Todo PR que muda lógica roda teste de mutação **no código alterado** em
-  relação à `main`, localmente; a CI mede o Go só no release (abaixo).
+  relação à branch-base do PR (`develop`; `main` em hotfix, §14),
+  localmente; a CI mede o Go só no release (abaixo).
   Ferramentas e motivo em `docs/adr/0002-testes-de-mutacao.md`.
-- Go: `gremlins unleash --diff main --threshold-efficacy 80`, sobre a suíte
-  de unidade (sem a tag `integration`).
+- Go: `gremlins unleash --diff <branch-base> --threshold-efficacy 80`, sobre
+  a suíte de unidade (sem a tag `integration`).
 - Frontend: Stryker com `@stryker-mutator/vitest-runner`, modo
   `--incremental`, `thresholds.break: 80`.
 - Critério: **eficácia ≥ 80%** (mutantes mortos ÷ mutantes cobertos) no
@@ -407,8 +409,9 @@ Testes não dependem de ordem nem de dados de outro teste.
 - **Quando a CI roda** (`docs/adr/0012-mutacao-so-em-release.md`):
   - **Go:** só em branch `release/*` (push ou `workflow_dispatch`), pelo
     workflow `mutation-release.yml`, sobre o diff desde a tag anterior e
-    com o mesmo limite. **Não roda no PR** (o `gremlins` muta o módulo
-    inteiro, ~22 min, quando o diff não tem Go). Rodar
+    com o mesmo limite. O resultado aparece no PR da release para a `main`
+    (veja "Branches", §14). **Não roda no PR de feature** (o `gremlins`
+    muta o módulo inteiro, ~22 min, quando o diff não tem Go). Rodar
     `make -C api mutation` localmente antes do PR continua sendo do autor.
     Mutante vivo achado no release vira issue para quem o causou e PR só de
     testes antes de publicar a tag (ADR 0012). Sem proteção de branch, o
@@ -430,7 +433,7 @@ make -C api seed                      # dados de demonstração
 make -C api build                     # compila cmd/* em api/bin/
 make -C api test                      # testes backend (unidade + integração)
 make -C api test-unit                 # só unidade, sem banco
-make -C api mutation                  # gremlins no diff contra a main
+make -C api mutation                  # gremlins no diff contra a branch-base
 make -C api bench                     # benchmarks da API (docs/benchmarks.md)
 make -C api lint                      # golangci-lint
 cd web && npm run dev | npm run lint | npm run test | npm run e2e
@@ -526,7 +529,7 @@ checkout principal.
   `platform/*`, `components/ui/*`) só mudam em tarefas que os listem
   explicitamente.
 - Migrações novas: criar com `make -C api migration name=<nome>`
-  (timestamp, §9); se a `main` recebeu uma mais nova, recriar a sua.
+  (timestamp, §9); se a branch-base recebeu uma mais nova, recriar a sua.
 - Cada agente trabalha em sua própria worktree/branch; merge só com CI verde.
 - Decisão de arquitetura nova (dependência, padrão, exceção a este arquivo):
   registrar em `docs/adr/NNNN-titulo.md` antes de implementar.
@@ -537,6 +540,41 @@ checkout principal.
   editado e impedem encerrar com lint/testes vermelhos. Quando um hook
   reclamar, corrija a causa; não contorne o hook nem edite os scripts de
   `scripts/` sem tarefa que os liste.
+
+### Branches
+
+| Tipo de trabalho | Sai de (`origin/...`) | PR para (branch-base) |
+|------------------|-----------------------|-----------------------|
+| Feature, correção comum, docs, chore | `develop` | `develop` |
+| Release (`release/AAAA-MM-DD`) | `develop` | `main` |
+| Hotfix (`hotfix/*`) | `main` | `main` |
+| Backport (`main` → `develop`) | `main` | `develop` |
+
+- `develop` é a branch de integração: toda feature e toda release nova
+  nasce de `origin/develop`.
+- `main` só é origem de **hotfix** (correção urgente de algo já publicado)
+  e do backport. Release sai da `develop`, nunca da `main`.
+- Antes de criar a branch: `git fetch origin` e partir da ponta atualizada da
+  origem da tabela. Na dúvida sobre ser hotfix, **não** é: usar `develop`.
+- Branch-base é a coluna "PR para" da tabela; é nela que valem a ordem das
+  migrações (§9) e o diff do teste de mutação (§11).
+
+**Release**, passo a passo (feito por pessoa, não pelo agente):
+
+1. Criar `release/AAAA-MM-DD` (data da release, ex.: `release/2026-11-15`) a
+   partir de `origin/develop`.
+2. Abrir o PR da release para a `main`. O push em `release/*` dispara o
+   teste de mutação do Go (§11), e o resultado aparece nesse PR.
+3. Com a CI verde, mesclar na `main`.
+4. Abrir o PR de **backport** da `main` para a `develop` e mesclar.
+5. Gerar a tag a partir da `main`.
+6. Publicar o último commit da `main`: API no Render (Manual Deploy) e web
+   na Vercel (`cd web && vercel --prod`), conforme `docs/deploy-teste.md`.
+
+**Hotfix:** branch `hotfix/*` a partir de `origin/main`, PR para a `main`.
+Depois de mesclado, o hotfix volta para a `develop` por PR de **backport**
+(`main` → `develop`), igual ao passo 4 da release, para a correção não se
+perder na próxima release.
 
 ### Fluxo de entrega (worktree do Orca vinculada ao Linear)
 
@@ -550,8 +588,9 @@ confirmação a cada passo. Comandos detalhados na skill `orca-linear`
 2. **Desenvolvimento:** implementar até cumprir a §13.
 3. **Conclusão:**
    - commits no padrão da §16 com `Refs: <ID>` e `git push -u origin HEAD`;
-   - `gh pr create --base main` com título no padrão da §16 e corpo com
-     resumo, como testar e `Closes <ID>`;
+   - `gh pr create --base <branch-base>` (`develop`; `main` só em hotfix,
+     veja "Branches") com título no padrão da §16 e corpo com resumo,
+     como testar e `Closes <ID>`;
    - `orca linear attach --current --url <url-do-pr> --title "PR"`;
    - um único comentário de conclusão com o link do PR e 2–4 frases de
      resumo (`orca linear comment add --current --body-file -`);

@@ -78,9 +78,9 @@ Conferido em `api/cmd/cli/main.go`, `api/Makefile` e `docs/deploy-teste.md`.
    userinfo (`://`, credencial e `@` antes do host), não mostre essa saída.
    `web/.nuxtrc`, se aparecer, fica como está e entra no registro final. Não
    atribua sujeira local à migration.
-3. Fast-forward de `main` só se o pedido autorizar aplicar a revisão já
-   mergeada e o worktree estiver limpo: `git switch main` (se precisar) e
-   `git pull --ff-only origin main`. Se divergir, pare. Não faça merge,
+3. Fast-forward de `develop` só se o pedido autorizar aplicar a revisão já
+   mergeada e o worktree estiver limpo: `git switch develop` (se precisar) e
+   `git pull --ff-only origin develop`. Se divergir, pare. Não faça merge,
    rebase nem force. Worktree sujo não recebe pull. Se a autorização for o
    checkout atual, não atualize o git.
 4. Confirme que cada arquivo de migration pretendido existe em
