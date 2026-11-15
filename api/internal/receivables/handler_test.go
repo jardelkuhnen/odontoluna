@@ -12,6 +12,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -84,6 +85,7 @@ func (a api) createID(path, body string) string {
 type clinic struct {
 	testutil.Tenant
 	api      api
+	pool     *pgxpool.Pool
 	patient  string
 	proc     string // Ortodontia, R$ 2.700,00
 	accepted string
@@ -99,7 +101,7 @@ func newFixture(t *testing.T) fixture {
 	h := server.New(testutil.Config(), logging.New(io.Discard), env.Pool, &mail.FakeSender{})
 	setup := func(tn testutil.Tenant) clinic {
 		a := api{t: t, h: h, token: tn.Admin.Token}
-		c := clinic{Tenant: tn, api: a}
+		c := clinic{Tenant: tn, api: a, pool: env.Pool}
 		c.patient = a.createID("/api/v1/patients", `{"full_name":"Paciente `+tn.Clinic.TradeName+`"}`)
 		cat := a.createID("/api/v1/procedure-categories", `{"name":"Geral"}`)
 		c.proc = a.createID("/api/v1/procedures", fmt.Sprintf(

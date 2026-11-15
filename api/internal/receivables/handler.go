@@ -1,6 +1,8 @@
 package receivables
 
 import (
+	"encoding/csv"
+	"log/slog"
 	"net/http"
 	"time"
 
@@ -63,4 +65,76 @@ func quoteID(w http.ResponseWriter, r *http.Request) (uuid.UUID, bool) {
 		return uuid.Nil, false
 	}
 	return id, true
+}
+
+// parseFilter lê ?status=&due=&dentist_id=&q= da lista, do resumo e da exportação.
+func parseFilter(r *http.Request) (Filter, error) {
+	q := r.URL.Query()
+	return newFilter(q.Get("status"), q.Get("due"), q.Get("dentist_id"), q.Get("q"))
+}
+
+// List atende GET /receivables?status=&due=&dentist_id=&q=&page=&page_size=.
+func (h *Handler) List(w http.ResponseWriter, r *http.Request) {
+	f, err := parseFilter(r)
+	if err != nil {
+		httpx.WriteError(w, err)
+		return
+	}
+	page, err := httpx.ParsePagination(r)
+	if err != nil {
+		httpx.WriteError(w, err)
+		return
+	}
+	ctx := r.Context()
+	rows, total, err := h.svc.List(ctx, auth.ClinicID(ctx), f, page, time.Now())
+	if err != nil {
+		httpx.WriteError(w, err)
+		return
+	}
+	httpx.WriteList(w, toReceivables(rows), page, total)
+}
+
+// Summary atende GET /receivables/summary (mesmos filtros da lista, que só
+// valem para groups).
+func (h *Handler) Summary(w http.ResponseWriter, r *http.Request) {
+	f, err := parseFilter(r)
+	if err != nil {
+		httpx.WriteError(w, err)
+		return
+	}
+	ctx := r.Context()
+	s, err := h.svc.Summary(ctx, auth.ClinicID(ctx), f, time.Now())
+	if err != nil {
+		httpx.WriteError(w, err)
+		return
+	}
+	httpx.WriteJSON(w, http.StatusOK, toSummary(s))
+}
+
+// Export atende GET /receivables/export: o CSV do filtro atual, sem
+// paginação. Vai com BOM para o Excel reconhecer o UTF-8.
+func (h *Handler) Export(w http.ResponseWriter, r *http.Request) {
+	f, err := parseFilter(r)
+	if err != nil {
+		httpx.WriteError(w, err)
+		return
+	}
+	ctx, now := r.Context(), time.Now()
+	rows, err := h.svc.Export(ctx, auth.ClinicID(ctx), f, now)
+	if err != nil {
+		httpx.WriteError(w, err)
+		return
+	}
+	w.Header().Set("Content-Type", "text/csv; charset=utf-8")
+	w.Header().Set("Content-Disposition", `attachment; filename="contas-a-receber-`+dateOf(now).Format(dateLayout)+`.csv"`)
+	if _, err := w.Write([]byte("\xEF\xBB\xBF")); err != nil {
+		slog.Error("write csv", "err", err)
+		return
+	}
+	cw := csv.NewWriter(w)
+	cw.Comma = ';'
+	cw.UseCRLF = true
+	if err := cw.WriteAll(csvRecords(rows)); err != nil {
+		slog.Error("write csv", "err", err)
+	}
 }

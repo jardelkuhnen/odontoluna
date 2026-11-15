@@ -3,6 +3,7 @@ package receivables
 import (
 	"context"
 	"errors"
+	"time"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
@@ -81,4 +82,78 @@ func toModel(row db.QuoteInstallment) Installment {
 		in.Method = &m
 	}
 	return in
+}
+
+// Scope é o recorte que as queries de leitura da lista aplicam: dentista e
+// busca (nulos e vazio não filtram) e o mês corrente.
+type Scope struct {
+	DentistID   *uuid.UUID
+	NamePattern string
+	QuoteNumber *int32
+	MonthStart  time.Time
+	MonthEnd    time.Time
+}
+
+// Sources lê as três origens das contas a receber: orçamentos aceitos (com as
+// parcelas, ou sem elas) e cobranças de visita.
+func (r *Repository) Sources(ctx context.Context, clinicID uuid.UUID, sc Scope) ([]QuoteSource, []ChargeSource, error) {
+	insts, err := r.q.ListReceivableInstallments(ctx, db.ListReceivableInstallmentsParams{
+		ClinicID: clinicID, DentistID: sc.DentistID, NamePattern: sc.NamePattern, QuoteNumber: sc.QuoteNumber,
+		MonthStart: sc.MonthStart, MonthEnd: sc.MonthEnd,
+	})
+	if err != nil {
+		return nil, nil, err
+	}
+	balances, err := r.q.ListReceivableQuoteBalances(ctx, db.ListReceivableQuoteBalancesParams{
+		ClinicID: clinicID, DentistID: sc.DentistID, NamePattern: sc.NamePattern, QuoteNumber: sc.QuoteNumber,
+		MonthStart: sc.MonthStart, MonthEnd: sc.MonthEnd,
+	})
+	if err != nil {
+		return nil, nil, err
+	}
+	charges, err := r.q.ListReceivableVisitCharges(ctx, db.ListReceivableVisitChargesParams{
+		ClinicID: clinicID, DentistID: sc.DentistID, NamePattern: sc.NamePattern,
+		MonthStart: sc.MonthStart, MonthEnd: sc.MonthEnd,
+	})
+	if err != nil {
+		return nil, nil, err
+	}
+
+	var quotes []QuoteSource
+	// as parcelas vêm ordenadas por orçamento e número
+	for _, row := range insts {
+		if n := len(quotes); n == 0 || quotes[n-1].QuoteID != row.QuoteID {
+			quotes = append(quotes, QuoteSource{
+				QuoteID: row.QuoteID, PatientID: row.PatientID, PatientName: row.PatientName, Number: row.QuoteNumber,
+				NetPaidCents: br.Cents(row.NetPaidCents), Last: lastPayment(row.LastMethod, row.LastInstallments),
+			})
+		}
+		q := &quotes[len(quotes)-1]
+		in := Installment{
+			ID: row.InstallmentID, QuoteID: row.QuoteID, Number: row.InstallmentNumber, DueDate: row.DueDate,
+			AmountCents: br.Cents(row.AmountCents),
+		}
+		if row.Method != nil {
+			m := payments.Method(*row.Method)
+			in.Method = &m
+		}
+		q.Installments = append(q.Installments, in)
+	}
+	for _, row := range balances {
+		quotes = append(quotes, QuoteSource{
+			QuoteID: row.QuoteID, PatientID: row.PatientID, PatientName: row.PatientName, Number: row.QuoteNumber,
+			TotalCents: br.Cents(row.TotalCents), NetPaidCents: br.Cents(row.NetPaidCents), AcceptedOn: row.AcceptedOn,
+			Last: lastPayment(row.LastMethod, row.LastInstallments),
+		})
+	}
+
+	chargeSources := make([]ChargeSource, len(charges))
+	for i, row := range charges {
+		chargeSources[i] = ChargeSource{
+			ID: row.ChargeID, PatientID: row.PatientID, PatientName: row.PatientName, PlanNumber: row.PlanNumber,
+			ProcedureName: row.ProcedureName, ChargeDate: row.ChargeDate, AmountCents: br.Cents(row.AmountCents),
+			NetPaidCents: br.Cents(row.NetPaidCents), Last: lastPayment(row.LastMethod, row.LastInstallments),
+		}
+	}
+	return quotes, chargeSources, nil
 }
