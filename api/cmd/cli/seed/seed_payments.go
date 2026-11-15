@@ -55,37 +55,65 @@ func paymentAmount(total, due br.Cents, percent int64) br.Cents {
 	return total.Percent(percent)
 }
 
-// seedPayments grava pagamentos e um estorno nos orçamentos aceitos, pelo
-// service (mesmas regras da API). Usa o pool, como seedQuotes. Orçamento que
-// já tem pagamento é pulado, então rodar de novo não duplica nada.
-func seedPayments(ctx context.Context, pool *pgxpool.Pool, clinicID uuid.UUID, now time.Time) error {
+// demoBilling reúne os services do faturamento que o seed usa: pacientes,
+// orçamentos e pagamentos, montados sobre o pool como na API.
+type demoBilling struct {
+	patients *patients.Service
+	quotes   *quotes.Service
+	payments *payments.Service
+}
+
+func newDemoBilling(pool *pgxpool.Pool) demoBilling {
 	q := db.New(pool)
 	patientsSvc := patients.NewService(patients.NewRepository(q))
 	proceduresSvc := procedures.NewService(pool, procedures.NewRepository(q))
 	usersSvc := users.NewService(pool, users.NewRepository(q))
 	quotesSvc := quotes.NewService(pool, quotes.NewRepository(q), patientsSvc, proceduresSvc, usersSvc)
-	svc := payments.NewService(pool, payments.NewRepository(q), quotesSvc, patientsSvc, visitcharges.NewService(pool, visitcharges.NewRepository(q), patientsSvc))
+	return demoBilling{
+		patients: patientsSvc,
+		quotes:   quotesSvc,
+		payments: payments.NewService(pool, payments.NewRepository(q), quotesSvc, patientsSvc, visitcharges.NewService(pool, visitcharges.NewRepository(q), patientsSvc)),
+	}
+}
+
+// acceptedQuotes devolve o orçamento aceito (o mais recente) de cada paciente
+// demo, pelo índice em demoPatients; paciente sem orçamento aceito fica de fora.
+func (b demoBilling) acceptedQuotes(ctx context.Context, clinicID uuid.UUID) (map[int]quotes.Quote, error) {
+	accepted := quotes.StatusAccepted
+	byPatient := map[int]quotes.Quote{}
+	for i, p := range demoPatients {
+		id, err := patientIDByCPF(ctx, b.patients, clinicID, p)
+		if err != nil {
+			return nil, err
+		}
+		list, _, err := b.quotes.List(ctx, clinicID, quotes.ListFilter{
+			PatientID: &id, Status: &accepted, Page: httpx.Pagination{Page: 1, PageSize: 1},
+		})
+		if err != nil {
+			return nil, fmt.Errorf("list accepted quotes: %w", err)
+		}
+		if len(list) > 0 {
+			byPatient[i] = list[0]
+		}
+	}
+	return byPatient, nil
+}
+
+// seedPayments grava pagamentos e um estorno nos orçamentos aceitos, pelo
+// service (mesmas regras da API). Usa o pool, como seedQuotes. Orçamento que
+// já tem pagamento é pulado, então rodar de novo não duplica nada.
+func seedPayments(ctx context.Context, pool *pgxpool.Pool, clinicID uuid.UUID, now time.Time) error {
+	q := db.New(pool)
+	billing := newDemoBilling(pool)
+	svc := billing.payments
 
 	reception, err := q.GetUserByEmail(ctx, demoUsers[2].email)
 	if err != nil {
 		return fmt.Errorf("get demo reception: %w", err)
 	}
-	accepted := quotes.StatusAccepted
-	byPatient := map[int]quotes.Quote{}
-	for i, p := range demoPatients {
-		id, err := patientIDByCPF(ctx, patientsSvc, clinicID, p)
-		if err != nil {
-			return err
-		}
-		list, _, err := quotesSvc.List(ctx, clinicID, quotes.ListFilter{
-			PatientID: &id, Status: &accepted, Page: httpx.Pagination{Page: 1, PageSize: 1},
-		})
-		if err != nil {
-			return fmt.Errorf("list accepted quotes: %w", err)
-		}
-		if len(list) > 0 {
-			byPatient[i] = list[0]
-		}
+	byPatient, err := billing.acceptedQuotes(ctx, clinicID)
+	if err != nil {
+		return err
 	}
 
 	// Orçamento que já tem pagamento (rodada anterior) é pulado inteiro.
