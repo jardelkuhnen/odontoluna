@@ -191,61 +191,60 @@ async function submit() {
             </p>
           </div>
 
-          <div class="overflow-x-auto">
-            <div class="min-w-[460px]">
-              <div
-                class="grid grid-cols-[24px_minmax(0,1fr)_120px_150px] gap-x-3 items-center pb-2 text-caption font-semibold text-muted"
-                aria-hidden="true"
-              >
-                <span>Nº</span>
-                <span>Vencimento</span>
-                <span>Valor (R$)</span>
-                <span>Forma</span>
-              </div>
-              <ul
-                class="space-y-2"
-                data-testid="installments-rows"
-              >
-                <li
-                  v-for="(row, i) in form.rows"
-                  :key="i"
-                >
-                  <div class="grid grid-cols-[24px_minmax(0,1fr)_120px_150px] gap-x-3 items-center">
-                    <span class="text-ui text-muted tnum">{{ i + 1 }}</span>
-                    <UInput
-                      v-model="row.due_date"
-                      type="date"
-                      class="w-full"
-                      :aria-label="`Vencimento da parcela ${i + 1}`"
-                      :color="errors[`installments[${i}].due_date`] ? 'error' : undefined"
-                    />
-                    <UInput
-                      v-model="row.amount"
-                      inputmode="decimal"
-                      autocomplete="off"
-                      class="w-full"
-                      :ui="{ base: 'text-right tnum' }"
-                      :aria-label="`Valor da parcela ${i + 1}`"
-                      :color="errors[`installments[${i}].amount_cents`] ? 'error' : undefined"
-                    />
-                    <USelect
-                      v-model="row.method"
-                      :items="PAYMENT_METHOD_OPTIONS"
-                      value-key="value"
-                      class="w-full"
-                      :aria-label="`Forma de pagamento da parcela ${i + 1}`"
-                    />
-                  </div>
-                  <p
-                    v-for="field in ['due_date', 'amount_cents']"
-                    :key="field"
-                    class="mt-1 pl-9 text-caption text-[var(--color-danger-text)]"
-                  >
-                    {{ errors[`installments[${i}].${field}`] }}
-                  </p>
-                </li>
-              </ul>
+          <div>
+            <div
+              class="hidden sm:grid grid-cols-[24px_minmax(0,1fr)_120px_150px] gap-x-3 items-center pb-2 text-caption font-semibold text-muted"
+              aria-hidden="true"
+            >
+              <span>Nº</span>
+              <span>Vencimento</span>
+              <span>Valor (R$)</span>
+              <span>Forma</span>
             </div>
+            <ul
+              class="space-y-3 sm:space-y-2"
+              data-testid="installments-rows"
+            >
+              <li
+                v-for="(row, i) in form.rows"
+                :key="i"
+              >
+                <!-- No celular a forma desce para uma segunda linha, em vez de rolar na horizontal. -->
+                <div class="grid grid-cols-[24px_minmax(0,1fr)_minmax(0,1fr)] sm:grid-cols-[24px_minmax(0,1fr)_120px_150px] gap-x-3 gap-y-2 items-center">
+                  <span class="row-span-2 sm:row-span-1 text-ui text-muted tnum">{{ i + 1 }}</span>
+                  <UInput
+                    v-model="row.due_date"
+                    type="date"
+                    class="w-full"
+                    :aria-label="`Vencimento da parcela ${i + 1}`"
+                    :color="errors[`installments[${i}].due_date`] ? 'error' : undefined"
+                  />
+                  <UInput
+                    v-model="row.amount"
+                    inputmode="decimal"
+                    autocomplete="off"
+                    class="w-full"
+                    :ui="{ base: 'text-right tnum' }"
+                    :aria-label="`Valor da parcela ${i + 1}`"
+                    :color="errors[`installments[${i}].amount_cents`] ? 'error' : undefined"
+                  />
+                  <USelect
+                    v-model="row.method"
+                    :items="PAYMENT_METHOD_OPTIONS"
+                    value-key="value"
+                    class="w-full col-span-2 sm:col-span-1"
+                    :aria-label="`Forma de pagamento da parcela ${i + 1}`"
+                  />
+                </div>
+                <p
+                  v-for="field in ['due_date', 'amount_cents']"
+                  :key="field"
+                  class="mt-1 pl-9 text-caption text-[var(--color-danger-text)]"
+                >
+                  {{ errors[`installments[${i}].${field}`] }}
+                </p>
+              </li>
+            </ul>
           </div>
 
           <div class="flex flex-wrap items-center justify-between gap-2 border-t border-[var(--color-border-subtle)] pt-3">
