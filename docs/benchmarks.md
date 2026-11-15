@@ -1,7 +1,7 @@
 # Benchmarks de performance da API
 
 Benchmarks Go (`func BenchmarkXxx`) dos caminhos mais usados, contra Postgres
-real, rodando na CI a cada PR e na `main`. Código em `api/internal/bench/`.
+real, rodando na CI a cada PR e na `develop`. Código em `api/internal/bench/`.
 
 ## Como rodar
 
@@ -22,13 +22,13 @@ Para comparar duas versões na sua máquina:
 
 ```bash
 go install golang.org/x/perf/cmd/benchstat@latest
-git checkout main && make -C api bench > /tmp/base.txt
+git checkout develop && make -C api bench > /tmp/base.txt
 git checkout minha-branch && make -C api bench > /tmp/novo.txt
 benchstat /tmp/base.txt /tmp/novo.txt
 ```
 
-(Se a `main` ainda não tem `internal/bench`, copie a pasta e
-`internal/platform/testutil` da sua branch para a `main`, como faz a CI.)
+(Se a `develop` ainda não tem `internal/bench`, copie a pasta e
+`internal/platform/testutil` da sua branch para a `develop`, como faz a CI.)
 
 ## O que é medido
 
@@ -78,7 +78,7 @@ Job `bench` (`.github/workflows/ci.yml`):
 - **PR:** roda os benchmarks do PR e os da base (commit base do PR, com o
   código de benchmark do PR por cima, para funcionar mesmo se a base não os
   tem) e compara com `benchstat`.
-- **`main`:** roda e publica os números, sem comparação.
+- **`develop`:** roda e publica os números, sem comparação.
 - O resultado vai para o **resumo do job** e os `.txt` brutos para o artefato
   `bench`.
 

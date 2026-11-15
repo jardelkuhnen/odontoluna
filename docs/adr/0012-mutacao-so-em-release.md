@@ -1,6 +1,7 @@
 # ADR 0012 — Teste de mutação só em branch `release/*`
 
-- **Status:** aceito
+- **Status:** aceito (atualizado em 2026-11-15: fluxo de release com
+  `develop`, veja "Atualização")
 - **Data:** 2026-11-14
 - **Issue:** JBK-130
 - **Substitui em parte:** [0002](0002-testes-de-mutacao.md), item 4 da
@@ -64,7 +65,8 @@ A saída do `gremlins` lista cada mutante vivo com arquivo e linha.
   origem. Mutante equivalente leva a justificativa na issue, como na regra
   do §11.
 - **Como corrige.** Com um PR só de testes, aberto contra a `release/*`
-  (se o release ainda não saiu) ou contra a `main`. O push seguinte na
+  (se o release ainda não foi para a `main`) ou contra a `develop` (se já
+  foi). O push seguinte na
   `release/*` mede de novo e mostra se o mutante morreu. Não se baixa o
   limite nem se exclui código em `.gremlins.yaml` para o release passar.
 - **Prazo.** Antes de publicar a tag do release; se o release já saiu,
@@ -132,6 +134,39 @@ também só em `release/*`, sobre o acumulado desde a tag, e não em todo PR.
 - O workflow só se prova no GitHub Actions, depois do merge:
   `workflow_dispatch` só aparece com o arquivo na branch padrão, e a
   `release/*` só roda o workflow se ele já existir nessa branch (cortar a
-  `release/*` a partir da `main` depois do merge deste PR).
+  `release/*` a partir da `develop` depois do merge deste PR na `develop`).
 - AGENTS.md §11 e §13 passam a descrever essa política; o ADR 0002 ganha
   uma nota de que o item 4 foi substituído em parte por este.
+
+## Atualização (2026-11-15): fluxo de release com `develop`
+
+O repositório passou a ter a `develop` como branch de desenvolvimento
+(AGENTS.md §14, "Branches"). A decisão desta ADR continua: a mutação Go roda
+**só em `release/*`**, nunca no PR de feature. O que muda é onde a
+`release/*` nasce e para onde vai.
+
+1. A `release/AAAA-MM-DD` (por exemplo `release/2026-11-15`) é criada a
+   partir de `origin/develop`. Features e correções comuns entram na
+   `develop`, que não roda mutação.
+2. O push em `release/*` dispara o `mutation-release.yml` (gatilho
+   inalterado). Esse check aparece no PR da release para a `main`, e é nele
+   que se faz a triagem da seção "Mutante sobrevivente achado no release".
+3. Com o workflow verde, ou com cada mutante vivo registrado em issue, o PR
+   é mesclado na `main`.
+4. Um PR de **backport** leva a `main` de volta para a `develop`. A tag
+   `v*` é gerada a partir da `main`, e a base da próxima mutação (tag
+   anterior) continua válida porque a tag está na `main`, que a `develop`
+   recebe pelo backport.
+5. A API é publicada no Render e o web na Vercel a partir do último commit
+   da `main`.
+
+**Hotfix** (`hotfix/*`, a partir da `main`, PR para a `main`) não passa pela
+`release/*` e não roda mutação; volta para a `develop` pelo mesmo PR de
+backport. É a única exceção à regra "mutação só em `release/*`", e vale
+porque um hotfix é pequeno e urgente. O autor roda `make -C api mutation`
+localmente (§11).
+
+As automações que usavam a `main` como base passaram a usar a `develop`
+(`ci.yml`, `check-migrations.sh`, hooks, `MUTATION_BASE` do Makefile). Nada
+disso altera o `mutation-release.yml`: o gatilho `release/**` e a base
+"tag anterior" já independem do nome da branch de desenvolvimento.

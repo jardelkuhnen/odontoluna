@@ -17,10 +17,10 @@ case "$rel" in
   .env|.env.*|*/.env|*/.env.*)
     case "$rel" in *.example) ;; *) block "arquivos .env não são editados por agentes; use .env.example." ;; esac ;;
   api/db/migrations/*)
-    # migração que já está na main não é editada (AGENTS.md §9)
-    if git -C "$root" rev-parse --verify -q main >/dev/null &&
-       git -C "$root" cat-file -e "main:$rel" 2>/dev/null; then
-      block "$rel já está na main; migração mesclada não é editada (AGENTS.md §9). Crie uma nova migração."
+    # migração que já está na develop não é editada (AGENTS.md §9)
+    if git -C "$root" rev-parse --verify -q origin/develop >/dev/null &&
+       git -C "$root" cat-file -e "origin/develop:$rel" 2>/dev/null; then
+      block "$rel já está na develop; migração mesclada não é editada (AGENTS.md §9). Crie uma nova migração."
     fi ;;
 esac
 
