@@ -125,10 +125,9 @@ func checkInstallments(in []InstallmentInput, total br.Cents) error {
 		if p.Number != int32(i+1) {
 			fields[key+"number"] = fmt.Sprintf("Deve ser %d", i+1)
 		}
-		switch {
-		case p.DueDate.IsZero():
+		if p.DueDate.IsZero() {
 			fields[key+"due_date"] = "Campo obrigatório"
-		case i > 0 && p.DueDate.Before(in[i-1].DueDate):
+		} else if i > 0 && p.DueDate.Before(in[i-1].DueDate) {
 			fields[key+"due_date"] = "Não pode ser anterior ao vencimento da parcela anterior"
 		}
 		if p.AmountCents <= 0 {
