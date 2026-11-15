@@ -170,13 +170,15 @@ Funcionalidade: Parcelas do orçamento
     E o card "Parcelas" não mudou
 
   @reception @escreve
-  Cenário: Receber a parcela abre o pagamento com o valor da parcela
+  Cenário: Receber a parcela abre o recebimento com o valor da parcela
     Quando abro o orçamento aceito de "Fernanda Lima Ribeiro"
     E clico em "Receber" na parcela em aberto mais antiga
-    Então vejo o título "Registrar pagamento"
+    Então vejo o título "Registrar recebimento"
+    E o resumo mostra "Fernanda Lima Ribeiro" e a origem "Orçamento #0001 · parcela 4 de 6" (no seed)
     E o valor já vem preenchido com o valor em aberto da parcela (R$ 1.133,32 no seed)
     E a forma de pagamento já vem em "Boleto"
     Quando clico em "Registrar" no modal
-    Então essa parcela mostra o selo "Recebida"
+    Então vejo a mensagem "Recebimento registrado"
+    E essa parcela mostra o selo "Recebida"
     E o botão "Receber" passa para a próxima parcela em aberto
     E o card "Pagamentos" mostra o novo pagamento
