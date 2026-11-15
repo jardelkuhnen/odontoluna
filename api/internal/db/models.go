@@ -333,6 +333,17 @@ type QuoteDetail struct {
 	DentistName     *string
 }
 
+type QuoteInstallment struct {
+	ID          uuid.UUID
+	ClinicID    uuid.UUID
+	QuoteID     uuid.UUID
+	Number      int32
+	DueDate     time.Time
+	AmountCents int64
+	Method      *string
+	CreatedAt   time.Time
+}
+
 type QuoteItem struct {
 	ID             uuid.UUID
 	ClinicID       uuid.UUID
