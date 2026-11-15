@@ -237,6 +237,7 @@ as primeiras clínicas pedirem. A ordem abaixo é uma sugestão; a entrega 0 (co
 | 20 | Importação de dados | Migração de outros sistemas usados no Brasil | — |
 | 21 | Multi-clínica | Usuário em várias clínicas, troca de clínica | **Evolução do multi-tenancy** |
 | 22 | Convênios odontológicos | Tabela de preços por convênio, guias, TISS/TUSS (se o produto atender clínicas com convênio) | — |
+| 23 | Financeiro | Contas a receber (parcelas do orçamento, saldo de orçamento aceito e cobranças de visita) e contas a pagar (categorias, repetição mensal, anexo), indicadores, atraso por faixa, exportação CSV e seed de demonstração | Dois domínios novos, `receivables` e `payables` (`docs/adr/0013-financeiro-receber-e-pagar.md`) |
 
 ---
 

@@ -158,7 +158,11 @@ internal/patients/
 - Direção entre domínios (o compilador impede ciclos):
   `clinics ← users ← patients ← appointments`,
   `procedures ← quotes → patients`, `payments → quotes`,
-  `procedures ← inventory ← appointments`.
+  `procedures ← inventory ← appointments`,
+  `receivables → payments → quotes` (docs/adr/0013), e `payables` só com
+  `platform`: não importa nem é importado por nenhum domínio. `receivables`
+  não tem tabela de conta a receber: lê pacientes e cobranças de visita
+  com queries próprias (joins), sem importar esses domínios.
 - `platform` não importa nenhum domínio.
 - **Sem interfaces de uma implementação só.** Services recebem structs
   concretas; testes usam Postgres real. Interfaces só para dependências
@@ -233,6 +237,9 @@ o pior bug possível no produto.
 | Catálogo | ✅ | leitura | leitura |
 | Orçamentos | ✅ | ✅ | leitura |
 | Pagamentos e estornos | ✅ | leitura | ✅ |
+| Financeiro: contas a receber (lista, resumo, exportação) | ✅ | — | ✅ |
+| Parcelas do orçamento (ver / definir) | ✅ | leitura | ✅ |
+| Financeiro: contas a pagar | ✅ | — | — |
 | Estoque (materiais, entrada, ajuste) | ✅ | leitura | ✅ |
 | Ficha técnica do procedimento | ✅ | leitura | leitura |
 | Reabrir consulta concluída | ✅ | ✅ | — |
@@ -644,6 +651,15 @@ Skill da Cloudflare (MIT) em `.claude/skills/security-audit/`, origem em
 | Ficha técnica | `procedure_materials` |
 | Movimentação de estoque | `stock_movement` (`purchase`, `consumption`, `consumption_reversal`, `adjustment`) |
 | Forma de pagamento | `payment_method` (`pix`, `cash`, `debit_card`, `credit_card`, `boleto`, `bank_transfer`) |
+| Conta a receber (Financeiro) | `receivable` (sem tabela: montada de `quote_installment`, de `quote_balance` e de `visit_charge`) |
+| Parcela do orçamento | `quote_installment` |
+| Saldo do orçamento (sem parcelas) | `quote_balance` |
+| Conta a pagar | `payable` |
+| Categoria da conta a pagar | `payable.category` (`rent`, `payroll`, `taxes`, `materials`, `lab`, `utilities`, `other`) |
+| Repetição (conta a pagar) | `payable.recurrence` (`none`, `weekly`, `monthly`, `yearly`) |
+| Vencimento | `due_date` |
+| Situação da conta (vencida, vence hoje, a vencer, quitada) | `status` (`overdue`, `due_today`, `upcoming`, `paid`) |
+| Pagar / desfazer pagamento (conta a pagar) | `pay` / `unpay` |
 | Arquivar | `archive` |
 
 ---

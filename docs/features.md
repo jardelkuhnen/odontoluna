@@ -247,6 +247,41 @@ saldo pago/pendente por orçamento.
 
 ---
 
+## Financeiro
+
+### Contas a receber
+Lista do que os pacientes devem, por vencimento, em quatro grupos (vencidas,
+hoje, próximos dias e recebidas no mês), cada um com quantidade e soma. As
+contas vêm de três origens: parcelas de orçamento aceito, saldo de orçamento
+aceito sem parcelas (uma linha, vencida na data do aceite) e cobranças de
+visita em aberto. Indicadores do mês (vencido, vence hoje, próximos 7 dias,
+recebido e previsto), atraso por faixa (1 a 30, 31 a 60, 61 a 90 e mais de
+90 dias), filtros por situação, vencimento, dentista e busca por paciente ou
+número do orçamento, e exportação em CSV. Receber usa o pagamento que já
+existe. Admin e recepção.
+
+### Parcelas do orçamento
+Parcelamento de um orçamento aceito, com vencimento, valor e forma prevista
+de cada parcela (a soma é o total do orçamento). O valor pago de cada parcela
+é calculado a partir dos pagamentos do orçamento, já descontados os estornos:
+eles quitam as parcelas em ordem, e um estorno reabre a parcela sem outro
+lançamento. Admin e recepção definem as parcelas; o dentista só vê.
+
+### Contas a pagar
+Despesas da clínica (aluguel, pessoal, impostos, materiais, laboratório,
+contas de consumo e outras) com fornecedor, valor, vencimento, forma prevista,
+observações e anexo (PDF ou imagem). Mesma lista em grupos, indicadores,
+despesas do mês por categoria e exportação em CSV. Alterar e arquivar só valem para conta em aberto. Só o admin acessa, porque
+a folha de pagamento aparece aqui.
+
+### Pagar e desfazer, repetição
+Pagar marca a conta como paga hoje, sem formulário, e o aviso traz
+"Desfazer". Conta com repetição (toda semana, todo mês ou todo ano) cria a
+próxima ao ser paga, na mesma operação, com os mesmos dados; no mensal o dia
+é limitado ao último do mês. Desfazer e pagar de novo não cria outra conta.
+
+---
+
 ## Faturamento
 
 ### Emissão de faturas
