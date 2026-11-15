@@ -5,7 +5,7 @@ Funcionalidade: Parcelas do orçamento
   Quero parcelar o orçamento, ajustar as parcelas e receber a parcela em aberto mais antiga
 
   # O seed parcela só o orçamento aceito de "Fernanda Lima Ribeiro": 6 parcelas mensais no
-  # boleto, as três primeiras quitadas (metade do total já paga). Os orçamentos aceitos de
+  # boleto, as três primeiras quitadas e a quarta paga em parte (metade do total já paga). Os orçamentos aceitos de
   # "João Pedro Santos" (quitado) e "Luciana Ferreira Gomes" (em aberto) ficam sem parcelas.
   # Os vencimentos do seed são relativos ao dia em que ele rodou: os cenários conferem
   # situação e valores, não datas fixas. Cenários que gravam parcelas ou pagamentos
@@ -97,9 +97,10 @@ Funcionalidade: Parcelas do orçamento
   Cenário: Vencimentos mensais no mesmo dia, limitados ao fim do mês
     Dado que o modal "Parcelar orçamento" do orçamento de "Luciana Ferreira Gomes" está aberto
     Quando escolho "3x" em "Parcelas"
-    E preencho "Primeiro vencimento" com o dia 31 de um mês de 31 dias
-    Então a parcela 2 vence no último dia do mês seguinte
-    E a parcela 3 vence no dia 31 do mês depois dele, se o mês tiver 31 dias, ou no último dia
+    E preencho "Primeiro vencimento" com 31/01 de um ano futuro
+    Então a parcela 1 vence em 31/01
+    E a parcela 2 vence em 28/02 (ou 29/02, em ano bissexto)
+    E a parcela 3 vence em 31/03
 
   @reception
   Cenário: Mudar um campo do gerador recalcula as linhas
@@ -133,12 +134,17 @@ Funcionalidade: Parcelas do orçamento
     E existem os campos "Vencimento da parcela 2", "Valor da parcela 2" e "Forma de pagamento da parcela 2"
 
   @reception
-  Cenário: Vencimentos fora de ordem ou vazios são recusados
+  Cenário: Vencimento vazio ou fora de ordem é recusado
     Dado que o modal "Parcelar orçamento" do orçamento de "Luciana Ferreira Gomes" está aberto
-    Quando escolho "2x" em "Parcelas"
+    Quando escolho "3x" em "Parcelas"
     E limpo o "Vencimento da parcela 1"
     E clico em "Salvar parcelas"
-    Então vejo a mensagem de erro no campo "Vencimento da parcela 1"
+    Então vejo "Campo obrigatório" abaixo da parcela 1
+    E o modal continua aberto
+    Quando preencho o "Vencimento da parcela 1" com uma data válida
+    E preencho o "Vencimento da parcela 2" com uma data anterior à da parcela 1
+    E clico em "Salvar parcelas"
+    Então vejo "Não pode ser anterior ao vencimento da parcela anterior" abaixo da parcela 2
     E o modal continua aberto
 
   @reception @escreve
@@ -168,9 +174,9 @@ Funcionalidade: Parcelas do orçamento
     Quando abro o orçamento aceito de "Fernanda Lima Ribeiro"
     E clico em "Receber" na parcela em aberto mais antiga
     Então vejo o título "Registrar pagamento"
-    E o valor já vem preenchido com o valor em aberto da parcela
+    E o valor já vem preenchido com o valor em aberto da parcela (R$ 1.133,32 no seed)
     E a forma de pagamento já vem em "Boleto"
-    Quando confirmo o pagamento
+    Quando clico em "Registrar" no modal
     Então essa parcela mostra o selo "Recebida"
     E o botão "Receber" passa para a próxima parcela em aberto
     E o card "Pagamentos" mostra o novo pagamento
