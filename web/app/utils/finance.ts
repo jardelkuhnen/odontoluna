@@ -1,5 +1,6 @@
 // Regras de tela do Financeiro: textos de situação, agrupamento da lista,
 // rodapé e abas por papel. Funções puras; "hoje" vem da API (status e dias).
+import { ApiError } from '~/composables/useApi'
 import type { Role } from '~/types/api'
 import type {
   Payable, PayableCategory, PayableDueFilter, PayableGroups, PayableGroupTotal, PayableStatus,
@@ -28,12 +29,16 @@ export const PAYABLE_STATUS_OPTIONS: { value: PayableStatusFilter, label: string
   { value: 'all', label: 'Todas' }
 ]
 
-export const PAYABLE_DUE_OPTIONS: { value: PayableDueFilter, label: string }[] = [
+/** Filtro de vencimento, igual em "A receber" e "A pagar". */
+export const FINANCE_DUE_OPTIONS: { value: PayableDueFilter, label: string }[] = [
   { value: '7d', label: 'Próximos 7 dias' },
   { value: '30d', label: 'Próximos 30 dias' },
   { value: 'month', label: 'Este mês' },
   { value: 'all', label: 'Tudo' }
 ]
+
+/** Itens do seletor de vencimento: "Vencimento: próximos 30 dias". */
+export const FINANCE_DUE_ITEMS = FINANCE_DUE_OPTIONS.map(o => ({ value: o.value, label: `Vencimento: ${o.label.toLowerCase()}` }))
 
 export const PAYABLE_RECURRENCE_OPTIONS = [
   { value: 'none', label: 'Não repetir' },
@@ -85,42 +90,54 @@ export function percentOf(part: number, whole: number): number {
   return Math.min(100, Math.round((part / whole) * 100))
 }
 
-export interface PayableGroupView {
+/** Situação e grupos comuns às duas abas: a conta é a pagar ou a receber, o resto é igual. */
+export type FinanceGroups = Record<PayableStatus, PayableGroupTotal>
+
+export interface FinanceGroupView<T> {
   status: PayableStatus
   title: string
   /** Quantidade e soma do grupo inteiro (vêm do resumo), não só da página. */
   count: number
   totalCents: number
-  items: Payable[]
+  items: T[]
 }
 
 const GROUP_ORDER: PayableStatus[] = ['overdue', 'due_today', 'upcoming', 'paid']
 
-function groupTitle(status: PayableStatus, first: Payable): string {
+function groupTitle(status: PayableStatus, firstDue: string, paidLabel: string): string {
   switch (status) {
     case 'overdue': return 'Vencidas'
-    case 'due_today': return `Hoje · ${formatDate(first.due_date).slice(0, 5)}`
+    case 'due_today': return `Hoje · ${formatDate(firstDue).slice(0, 5)}`
     case 'upcoming': return 'Próximos dias'
-    case 'paid': return `Pagas em ${monthName(first.due_date)}`
+    case 'paid': return `${paidLabel} em ${monthName(firstDue)}`
   }
 }
 
-/** Agrupa a página na ordem Vencidas, Hoje, Próximos dias, Pagas; grupo sem linha na página não aparece. */
-export function groupPayables(items: Payable[], groups: PayableGroups): PayableGroupView[] {
-  const views: PayableGroupView[] = []
+/**
+ * Agrupa a página na ordem Vencidas, Hoje, Próximos dias, quitadas (`paidLabel`:
+ * "Pagas" ou "Recebidas"); grupo sem linha na página não aparece.
+ */
+export function groupByStatus<T extends { status: PayableStatus, due_date: string }>(
+  items: T[], groups: FinanceGroups, paidLabel: string
+): FinanceGroupView<T>[] {
+  const views: FinanceGroupView<T>[] = []
   for (const status of GROUP_ORDER) {
     const rows = items.filter(p => p.status === status)
     const first = rows[0]
     if (!first) continue
     views.push({
       status,
-      title: groupTitle(status, first),
+      title: groupTitle(status, first.due_date, paidLabel),
       count: groups[status].count,
       totalCents: groups[status].total_cents,
       items: rows
     })
   }
   return views
+}
+
+export function groupPayables(items: Payable[], groups: PayableGroups): FinanceGroupView<Payable>[] {
+  return groupByStatus(items, groups, 'Pagas')
 }
 
 const FOOTER_GROUPS: Record<PayableStatusFilter, PayableStatus[]> = {
@@ -130,23 +147,38 @@ const FOOTER_GROUPS: Record<PayableStatusFilter, PayableStatus[]> = {
   all: GROUP_ORDER
 }
 
-const FOOTER_SUFFIX: Record<PayableStatusFilter, string> = {
-  open: ' em aberto',
-  overdue: ' vencidas',
-  paid: ' pagas',
-  all: ''
+/** Palavras do rodapé de cada aba: o substantivo e o que concorda com ele (singular, plural). */
+export interface FooterWords {
+  noun: [string, string]
+  overdue: [string, string]
+  paid: [string, string]
+}
+
+const PAYABLE_FOOTER: FooterWords = {
+  noun: ['conta', 'contas'],
+  overdue: ['vencida', 'vencidas'],
+  paid: ['paga', 'pagas']
 }
 
 /** Rodapé do cartão: "7 contas em aberto" e o total, somando os grupos do filtro. */
-export function payablesFooter(status: PayableStatusFilter, groups: PayableGroups): { text: string, totalCents: number } {
+export function footerByStatus(
+  status: PayableStatusFilter, groups: FinanceGroups, words: FooterWords
+): { text: string, totalCents: number } {
   const picked: PayableGroupTotal[] = FOOTER_GROUPS[status].map(s => groups[s])
   const count = picked.reduce((sum, g) => sum + g.count, 0)
   const totalCents = picked.reduce((sum, g) => sum + g.total_cents, 0)
-  const noun = count === 1 ? 'conta' : 'contas'
-  const suffix = FOOTER_SUFFIX[status]
-  // "pagas" e "vencidas" concordam com o plural: "1 conta paga", "2 contas pagas".
-  const agreed = count === 1 ? suffix.replace(/s$/, '') : suffix
-  return { text: `${count} ${noun}${agreed}`, totalCents }
+  const plural = count === 1 ? 0 : 1
+  const suffix: Record<PayableStatusFilter, string> = {
+    open: ' em aberto',
+    overdue: ` ${words.overdue[plural]}`,
+    paid: ` ${words.paid[plural]}`,
+    all: ''
+  }
+  return { text: `${count} ${words.noun[plural]}${suffix[status]}`, totalCents }
+}
+
+export function payablesFooter(status: PayableStatusFilter, groups: PayableGroups): { text: string, totalCents: number } {
+  return footerByStatus(status, groups, PAYABLE_FOOTER)
 }
 
 export interface FinanceTab {
@@ -192,4 +224,11 @@ export function categoriesPanelTitle(today: string): string {
 /** A API manda o CSV com BOM, que a leitura como texto descarta; o Excel precisa dele para ler UTF-8. */
 export function withCsvBom(csv: string): string {
   return csv.startsWith('\uFEFF') ? csv : `\uFEFF${csv}`
+}
+
+/** Texto do aviso de erro: a mensagem da API quando é do usuário; senão, `fallback` (rede, 5xx, 403). */
+export function friendlyError(err: unknown, fallback: string): string {
+  return err instanceof ApiError && err.status !== 0 && err.status < 500 && err.status !== 403
+    ? err.message
+    : fallback
 }

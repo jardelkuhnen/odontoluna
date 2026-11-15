@@ -1,9 +1,12 @@
 import { describe, expect, it } from 'vitest'
+import { ApiError } from '~/composables/useApi'
 import {
-  categoriesPanelTitle, countLabel, financeTabsFor, groupPayables, monthName, payablesCsvName, payablesFooter,
-  payableStatusRole, payableStatusText, payableSubtitle, percentOf, withCsvBom
+  categoriesPanelTitle, countLabel, FINANCE_DUE_ITEMS, financeTabsFor, footerByStatus, friendlyError, groupByStatus,
+  groupPayables, monthName, payablesCsvName, payablesFooter, payableStatusRole, payableStatusText, payableSubtitle,
+  percentOf, withCsvBom
 } from '~/utils/finance'
 import type { Payable, PayableGroups, PayableStatus } from '~/types/payables'
+import type { FooterWords } from '~/utils/finance'
 
 function payable(status: PayableStatus, due: string, patch: Partial<Payable> = {}): Payable {
   return {
@@ -168,5 +171,64 @@ describe('withCsvBom', () => {
 
   it('não duplica o BOM', () => {
     expect(withCsvBom('﻿a;b')).toBe('﻿a;b')
+  })
+})
+
+describe('groupByStatus', () => {
+  it('o rótulo das quitadas vem de quem chama', () => {
+    const rows = [payable('paid', '2026-11-02')]
+    expect(groupByStatus(rows, groups, 'Recebidas')[0]!.title).toBe('Recebidas em novembro')
+    expect(groupByStatus(rows, groups, 'Pagas')[0]!.title).toBe('Pagas em novembro')
+  })
+
+  it('o título do grupo de hoje usa o vencimento da primeira linha', () => {
+    expect(groupByStatus([payable('due_today', '2026-03-05')], groups, 'Pagas')[0]!.title).toBe('Hoje · 05/03')
+  })
+})
+
+describe('footerByStatus', () => {
+  const w: FooterWords = { noun: ['parcela', 'parcelas'], overdue: ['vencida', 'vencidas'], paid: ['recebida', 'recebidas'] }
+
+  it.each([
+    ['open', '8 parcelas em aberto'], ['overdue', '2 parcelas vencidas'], ['paid', '3 parcelas recebidas'], ['all', '11 parcelas']
+  ] as const)('filtro %s usa as palavras da aba', (status, text) => {
+    expect(footerByStatus(status, groups, w).text).toBe(text)
+  })
+})
+
+describe('friendlyError', () => {
+  it.each([
+    [new ApiError(422, 'validation_error', 'Dados inválidos'), 'Dados inválidos'],
+    [new ApiError(409, 'conflict', 'Já recebida'), 'Já recebida'],
+    [new ApiError(400, 'bad_request', 'Requisição malformada'), 'Requisição malformada']
+  ])('erro do usuário mostra a mensagem da API (%#)', (err, expected) => {
+    expect(friendlyError(err, 'Falhou')).toBe(expected)
+  })
+
+  it.each([
+    [new ApiError(0, 'network_error', 'Sem conexão')],
+    [new ApiError(403, 'forbidden', 'Sem acesso')],
+    [new ApiError(500, 'server_error', 'Erro no servidor')],
+    [new ApiError(503, 'server_error', 'Indisponível')],
+    [new Error('boom')],
+    ['texto']
+  ])('rede, 403, 5xx e erro desconhecido usam o texto padrão (%#)', (err) => {
+    expect(friendlyError(err, 'Falhou')).toBe('Falhou')
+  })
+
+  it('o limite entre erro do usuário e do servidor é 500', () => {
+    expect(friendlyError(new ApiError(499, 'x', 'msg'), 'Falhou')).toBe('msg')
+    expect(friendlyError(new ApiError(1, 'x', 'msg'), 'Falhou')).toBe('msg')
+  })
+})
+
+describe('FINANCE_DUE_ITEMS', () => {
+  it('rotula o vencimento em minúsculas', () => {
+    expect(FINANCE_DUE_ITEMS).toEqual([
+      { value: '7d', label: 'Vencimento: próximos 7 dias' },
+      { value: '30d', label: 'Vencimento: próximos 30 dias' },
+      { value: 'month', label: 'Vencimento: este mês' },
+      { value: 'all', label: 'Vencimento: tudo' }
+    ])
   })
 })

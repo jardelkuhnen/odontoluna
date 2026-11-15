@@ -4,7 +4,6 @@
  * (AGENTS.md §7): a lista mostra a folha de pagamento. Pagar não tem modal:
  * marca como paga hoje, com "Desfazer" no aviso.
  */
-import { ApiError } from '~/composables/useApi'
 import type { Payable, PayableCategory } from '~/types/payables'
 
 definePageMeta({ roles: ['admin'] })
@@ -50,7 +49,6 @@ const maxCategoryCents = computed(() => summary.value?.by_category[0]?.total_cen
 
 // --- Filtros --------------------------------------------------------------
 
-const dueItems = PAYABLE_DUE_OPTIONS.map(o => ({ value: o.value, label: `Vencimento: ${o.label.toLowerCase()}` }))
 const categoryItems = [
   { value: 'all', label: 'Categoria: todas' },
   ...PAYABLE_CATEGORY_OPTIONS.map(o => ({ value: o.value, label: `Categoria: ${o.label.toLowerCase()}` }))
@@ -65,13 +63,7 @@ const categoryModel = computed({
 // --- Ações ----------------------------------------------------------------
 
 function notifyError(err: unknown, fallback: string) {
-  toast.add({
-    title: 'Erro',
-    description: err instanceof ApiError && err.status !== 0 && err.status < 500 && err.status !== 403
-      ? err.message
-      : fallback,
-    color: 'error'
-  })
+  toast.add({ title: 'Erro', description: friendlyError(err, fallback), color: 'error' })
 }
 
 async function undo(p: Payable) {
@@ -105,33 +97,12 @@ async function pay(p: Payable) {
   }
 }
 
-const isExporting = ref(false)
-
-async function exportCsv() {
-  isExporting.value = true
-  try {
-    const csv = await payables.exportCsv(filter)
-    const url = URL.createObjectURL(new Blob([withCsvBom(csv)], { type: 'text/csv;charset=utf-8' }))
-    const link = document.createElement('a')
-    link.href = url
-    link.download = payablesCsvName(todayInSaoPaulo(new Date()))
-    link.click()
-    URL.revokeObjectURL(url)
-  } catch (err) {
-    notifyError(err, 'Não foi possível exportar as contas.')
-  } finally {
-    isExporting.value = false
-  }
-}
-
 const newOpen = ref(false)
 
 async function onCreated() {
   page.value = 1
   await refresh()
 }
-
-const GRID = 'grid grid-cols-[88px_minmax(0,1fr)_140px_100px_140px_84px] gap-x-3 items-center px-4'
 </script>
 
 <template>
@@ -141,16 +112,12 @@ const GRID = 'grid grid-cols-[88px_minmax(0,1fr)_140px_100px_140px_84px] gap-x-3
       :payables-overdue="summary?.overdue_count"
     >
       <template #actions>
-        <UButton
-          variant="outline"
-          color="neutral"
-          icon="i-lucide-download"
-          :loading="isExporting"
+        <FinanceExportButton
+          :fetch-csv="() => payables.exportCsv(filter)"
+          :filename="payablesCsvName(today)"
+          error-text="Não foi possível exportar as contas."
           data-testid="payables-export"
-          @click="exportCsv"
-        >
-          Exportar
-        </UButton>
+        />
         <UButton
           icon="i-lucide-plus"
           class="bg-[var(--color-primary-soft)] text-[var(--color-primary-soft-text)] hover:bg-[var(--color-primary-soft)]"
@@ -177,63 +144,28 @@ const GRID = 'grid grid-cols-[88px_minmax(0,1fr)_140px_100px_140px_84px] gap-x-3
       class="grid grid-cols-2 lg:grid-cols-4 gap-3 mb-6"
       data-testid="payables-indicators"
     >
-      <div class="p-4 rounded-token-md bg-surface">
-        <dt class="flex items-center gap-1.5 text-caption text-muted">
-          <span
-            class="w-1.5 h-1.5 rounded-full"
-            :style="{ backgroundColor: roleAccentColor('danger') }"
-            aria-hidden="true"
-          />
-          Vencido
-        </dt>
-        <dd class="mt-1 text-h1 tnum text-[var(--color-danger-text)]">
-          {{ formatMoney(summary.overdue_cents) }}
-        </dd>
-        <dd class="mt-0.5 text-caption text-muted">
-          {{ countLabel(summary.overdue_count, 'conta', 'contas') }}
-        </dd>
-      </div>
-      <div class="p-4 rounded-token-md bg-surface">
-        <dt class="flex items-center gap-1.5 text-caption text-muted">
-          <span
-            class="w-1.5 h-1.5 rounded-full"
-            :style="{ backgroundColor: roleAccentColor('warning') }"
-            aria-hidden="true"
-          />
-          Vence hoje
-        </dt>
-        <dd class="mt-1 text-h1 tnum text-default">
-          {{ formatMoney(summary.due_today_cents) }}
-        </dd>
-      </div>
-      <div class="p-4 rounded-token-md bg-surface">
-        <dt class="text-caption text-muted">
-          Próximos 7 dias
-        </dt>
-        <dd class="mt-1 text-h1 tnum text-default">
-          {{ formatMoney(summary.next_7_days_cents) }}
-        </dd>
-      </div>
-      <div class="p-4 rounded-token-md bg-surface">
-        <dt class="text-caption text-muted">
-          Pago em {{ monthLabel }}
-        </dt>
-        <dd class="mt-1 text-h1 tnum text-default">
-          {{ formatMoney(summary.paid_month_cents) }}
-        </dd>
-        <dd class="mt-0.5 text-caption text-muted tnum">
-          {{ paidPercent }}% dos {{ formatMoney(summary.planned_month_cents) }} previstos
-          <div
-            class="mt-2 h-1 rounded-full bg-surface-sunken"
-            aria-hidden="true"
-          >
-            <div
-              class="h-1 rounded-full"
-              :style="{ width: `${paidPercent}%`, backgroundColor: roleAccentColor('success') }"
-            />
-          </div>
-        </dd>
-      </div>
+      <FinanceIndicator
+        label="Vencido"
+        dot="danger"
+        danger
+        :value="formatMoney(summary.overdue_cents)"
+        :hint="countLabel(summary.overdue_count, 'conta', 'contas')"
+      />
+      <FinanceIndicator
+        label="Vence hoje"
+        dot="warning"
+        :value="formatMoney(summary.due_today_cents)"
+      />
+      <FinanceIndicator
+        label="Próximos 7 dias"
+        :value="formatMoney(summary.next_7_days_cents)"
+      />
+      <FinanceIndicator
+        :label="`Pago em ${monthLabel}`"
+        :value="formatMoney(summary.paid_month_cents)"
+        :hint="`${paidPercent}% dos ${formatMoney(summary.planned_month_cents)} previstos`"
+        :progress="paidPercent"
+      />
     </dl>
 
     <!-- Filtros -->
@@ -254,7 +186,7 @@ const GRID = 'grid grid-cols-[88px_minmax(0,1fr)_140px_100px_140px_84px] gap-x-3
       <div class="hidden md:block flex-1" />
       <USelect
         v-model="filter.due"
-        :items="dueItems"
+        :items="FINANCE_DUE_ITEMS"
         value-key="value"
         class="w-full sm:w-auto sm:min-w-56"
         aria-label="Filtrar por vencimento"
@@ -271,127 +203,70 @@ const GRID = 'grid grid-cols-[88px_minmax(0,1fr)_140px_100px_140px_84px] gap-x-3
     </div>
 
     <div class="flex flex-wrap items-start gap-6">
-      <UCard
-        class="flex-[999_1_40rem] min-w-0"
-        :ui="{ body: 'p-0 sm:p-0' }"
+      <FinanceList
+        v-model:page="page"
+        :groups="groups"
+        :columns="[
+          { label: 'Vencimento' }, { label: 'Descrição e fornecedor' }, { label: 'Categoria' },
+          { label: 'Valor', right: true }, { label: 'Situação' }, { label: 'Ação', right: true }
+        ]"
+        grid-class="grid-cols-[88px_minmax(0,1fr)_140px_100px_140px_84px]"
+        min-width-class="min-w-[820px]"
+        :row-key="(p: Payable) => p.id"
+        :loading="isLoading"
+        :pending="status === 'pending'"
+        empty-description="Ajuste os filtros ou crie uma nova conta a pagar."
+        :noun="['conta', 'contas']"
+        :footer="footer"
+        :total-pages="totalPages"
+        :total="total"
+        :page-size="PAYABLE_PAGE_SIZE"
+        test-prefix="payables"
+        row-testid="payable-row"
       >
-        <div
-          v-if="isLoading"
-          class="p-4 space-y-3"
-        >
-          <USkeleton
-            v-for="i in 5"
-            :key="i"
-            class="h-14 w-full"
-          />
-        </div>
-
-        <EmptyState
-          v-else-if="!items.length"
-          icon="i-lucide-receipt"
-          title="Nenhuma conta por aqui"
-          description="Ajuste os filtros ou crie uma nova conta a pagar."
-        />
-
-        <template v-else>
-          <div
-            class="overflow-x-auto"
-            :class="status === 'pending' ? 'opacity-60' : ''"
-          >
-            <div class="min-w-[820px]">
-              <div
-                :class="GRID"
-                class="py-2.5 text-caption font-semibold text-muted"
-              >
-                <span>Vencimento</span>
-                <span>Descrição e fornecedor</span>
-                <span>Categoria</span>
-                <span class="text-right">Valor</span>
-                <span>Situação</span>
-                <span class="text-right">Ação</span>
-              </div>
-
-              <template
-                v-for="group in groups"
-                :key="group.status"
-              >
-                <div
-                  class="flex items-center justify-between gap-3 px-4 py-2 bg-surface-muted text-caption font-semibold text-muted"
-                  :data-testid="`payables-group-${group.status}`"
-                >
-                  <span>{{ group.title }}</span>
-                  <span class="tnum">{{ countLabel(group.count, 'conta', 'contas') }} · {{ formatMoney(group.totalCents) }}</span>
-                </div>
-                <div
-                  v-for="p in group.items"
-                  :key="p.id"
-                  :class="GRID"
-                  class="min-h-14 py-2 border-b border-subtle"
-                  data-testid="payable-row"
-                >
-                  <span class="tnum">{{ formatDate(p.due_date) }}</span>
-                  <div class="min-w-0">
-                    <div class="font-medium text-default">
-                      {{ p.description }}
-                    </div>
-                    <div
-                      v-if="payableSubtitle(p)"
-                      class="mt-0.5 text-caption text-muted"
-                    >
-                      {{ payableSubtitle(p) }}
-                    </div>
-                  </div>
-                  <span class="text-muted">{{ PAYABLE_CATEGORY_LABEL[p.category] }}</span>
-                  <span class="text-right">
-                    <Money
-                      :cents="p.amount_cents"
-                      strong
-                    />
-                  </span>
-                  <div>
-                    <StatusBadge
-                      :role="payableStatusRole(p.status)"
-                      :label="payableStatusText(p.status, p.days)"
-                      :dot="p.status === 'overdue'"
-                    />
-                  </div>
-                  <div class="flex justify-end">
-                    <UButton
-                      v-if="p.status !== 'paid'"
-                      size="sm"
-                      class="bg-[var(--color-primary-soft)] text-[var(--color-primary-soft-text)] hover:bg-[var(--color-primary-soft)]"
-                      :loading="payingId === p.id"
-                      :disabled="!!payingId"
-                      :aria-label="`Pagar ${p.description}`"
-                      data-testid="payable-pay"
-                      @click="pay(p)"
-                    >
-                      Pagar
-                    </UButton>
-                  </div>
-                </div>
-              </template>
+        <template #row="{ item: p }">
+          <span class="tnum">{{ formatDate(p.due_date) }}</span>
+          <div class="min-w-0">
+            <div class="font-medium text-default">
+              {{ p.description }}
+            </div>
+            <div
+              v-if="payableSubtitle(p)"
+              class="mt-0.5 text-caption text-muted"
+            >
+              {{ payableSubtitle(p) }}
             </div>
           </div>
-
-          <div
-            v-if="footer"
-            class="flex flex-wrap items-center justify-between gap-2 px-4 py-3 text-caption text-muted"
-            data-testid="payables-footer"
-          >
-            <span class="tnum">{{ footer.text }}</span>
-            <span class="text-ui font-semibold text-default tnum">Total: {{ formatMoney(footer.totalCents) }}</span>
-          </div>
-          <div class="px-4 pb-4 -mt-4">
-            <PaginationBar
-              v-model:page="page"
-              :total-pages="totalPages"
-              :total="total"
-              :page-size="PAYABLE_PAGE_SIZE"
+          <span class="text-muted">{{ PAYABLE_CATEGORY_LABEL[p.category] }}</span>
+          <span class="text-right">
+            <Money
+              :cents="p.amount_cents"
+              strong
+            />
+          </span>
+          <div>
+            <StatusBadge
+              :role="payableStatusRole(p.status)"
+              :label="payableStatusText(p.status, p.days)"
+              :dot="p.status === 'overdue'"
             />
           </div>
+          <div class="flex justify-end">
+            <UButton
+              v-if="p.status !== 'paid'"
+              size="sm"
+              class="bg-[var(--color-primary-soft)] text-[var(--color-primary-soft-text)] hover:bg-[var(--color-primary-soft)]"
+              :loading="payingId === p.id"
+              :disabled="!!payingId"
+              :aria-label="`Pagar ${p.description}`"
+              data-testid="payable-pay"
+              @click="pay(p)"
+            >
+              Pagar
+            </UButton>
+          </div>
         </template>
-      </UCard>
+      </FinanceList>
 
       <!-- Painel lateral: despesas do mês por categoria -->
       <UCard
