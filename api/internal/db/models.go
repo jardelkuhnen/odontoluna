@@ -243,6 +243,30 @@ type PatientDocument struct {
 	WithoutAudit  bool
 }
 
+type Payable struct {
+	ID                    uuid.UUID
+	ClinicID              uuid.UUID
+	Description           string
+	Supplier              *string
+	Category              string
+	AmountCents           int64
+	DueDate               time.Time
+	Method                *string
+	Recurrence            string
+	Notes                 *string
+	AttachmentName        *string
+	AttachmentContentType *string
+	AttachmentSizeBytes   *int64
+	AttachmentConfirmedAt *time.Time
+	PaidAt                *time.Time
+	PaidBy                *uuid.UUID
+	CreatedBy             uuid.UUID
+	PreviousID            *uuid.UUID
+	CreatedAt             time.Time
+	UpdatedAt             time.Time
+	ArchivedAt            *time.Time
+}
+
 type Payment struct {
 	ID            uuid.UUID
 	ClinicID      uuid.UUID

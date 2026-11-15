@@ -19,6 +19,7 @@ import (
 	"github.com/jardelkuhnen/odontoluna/api/internal/inventory"
 	"github.com/jardelkuhnen/odontoluna/api/internal/odontogram"
 	"github.com/jardelkuhnen/odontoluna/api/internal/patients"
+	"github.com/jardelkuhnen/odontoluna/api/internal/payables"
 	"github.com/jardelkuhnen/odontoluna/api/internal/payments"
 	"github.com/jardelkuhnen/odontoluna/api/internal/platform/auth"
 	"github.com/jardelkuhnen/odontoluna/api/internal/platform/config"
@@ -65,6 +66,7 @@ type deps struct {
 	odontogram   *odontogram.Handler
 	quotes       *quotes.Handler
 	payments     *payments.Handler
+	payables     *payables.Handler
 	plans        *treatmentplans.Handler
 	charges      *visitcharges.Handler
 	reports      *reports.Handler
@@ -121,6 +123,7 @@ func routes(cfg config.Config, logger *slog.Logger, d deps) http.Handler {
 			r.Group(signatures.Routes(d.signatures))
 			r.Group(odontogram.Routes(d.odontogram))
 			r.Group(payments.Routes(d.payments))
+			r.Mount("/payables", payables.Routes(d.payables))
 			// Materiais e a ficha técnica, que fica sob /procedures.
 			r.Group(inventory.Routes(d.inventory))
 			r.Mount("/reports", reports.Routes(d.reports))
