@@ -103,6 +103,12 @@ func (b demoBilling) acceptedQuotes(ctx context.Context, clinicID uuid.UUID) (ma
 // service (mesmas regras da API). Usa o pool, como seedQuotes. Orçamento que
 // já tem pagamento é pulado, então rodar de novo não duplica nada.
 func seedPayments(ctx context.Context, pool *pgxpool.Pool, clinicID uuid.UUID, now time.Time) error {
+	return applyPayments(ctx, pool, clinicID, now, demoPayments)
+}
+
+// applyPayments grava os pagamentos de list nos orçamentos aceitos dos
+// pacientes, pulando o orçamento que já tem pagamento.
+func applyPayments(ctx context.Context, pool *pgxpool.Pool, clinicID uuid.UUID, now time.Time, list []demoPayment) error {
 	q := db.New(pool)
 	billing := newDemoBilling(pool)
 	svc := billing.payments
@@ -125,7 +131,7 @@ func seedPayments(ctx context.Context, pool *pgxpool.Pool, clinicID uuid.UUID, n
 		}
 		done[patient] = bal.PaidCents > 0
 	}
-	for i, dp := range demoPayments {
+	for i, dp := range list {
 		quote, ok := byPatient[dp.patient]
 		if !ok {
 			return fmt.Errorf("demo payment %d: patient %d has no accepted quote", i, dp.patient)

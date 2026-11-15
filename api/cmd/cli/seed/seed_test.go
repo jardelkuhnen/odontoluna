@@ -88,13 +88,13 @@ func TestDemoIdempotentAndLogin(t *testing.T) {
 		count(*) filter (where due < 0), count(*) filter (where due = 0), count(*) filter (where due > 0)
 		from (select q.total_cents - coalesce(sum(case p.kind when 'payment' then p.amount_cents else -p.amount_cents end), 0) as due
 			from quotes q join payments p on p.quote_id = q.id where q.clinic_id = $1 group by q.id) t`, first).Scan(&overpaid, &fullyPaid, &partial))
-	assert.Equal(t, 6, payCount)
+	assert.Equal(t, 9, payCount, "6 dos orçamentos demo e 3 dos orçamentos dos planos de ortodontia (parcelados)")
 	assert.Equal(t, 1, refundCount)
 	assert.GreaterOrEqual(t, methodCount, 4)
 	assert.Zero(t, badPayQuotes)
 	assert.Zero(t, overpaid)
 	assert.Equal(t, 1, fullyPaid)
-	assert.Equal(t, 2, partial)
+	assert.Equal(t, 4, partial, "os dois orçamentos demo parciais e os dois dos planos de ortodontia")
 
 	// Planos: dois de ortodontia ativos (o primeiro com reajuste e 6 manutenções feitas, o
 	// segundo sem visitas e com a próxima marcada) e um em rascunho.
