@@ -18,6 +18,9 @@ export const PAYMENT_METHOD_LABEL: Record<PaymentMethod, string> = {
 export const PAYMENT_METHOD_OPTIONS = (Object.entries(PAYMENT_METHOD_LABEL) as [PaymentMethod, string][])
   .map(([value, label]) => ({ value, label }))
 
+/** Chave do `useAsyncData` do card de pagamentos; quem muda as parcelas atualiza por ela. */
+export const quotePaymentsKey = (quoteId: string) => `quote:${quoteId}:payments`
+
 export const MAX_INSTALLMENTS = 24
 
 export const INSTALLMENT_OPTIONS = Array.from({ length: MAX_INSTALLMENTS }, (_, i) => ({

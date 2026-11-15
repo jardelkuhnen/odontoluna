@@ -406,6 +406,11 @@ function itemError(i: number, field: string): string | undefined {
             </ul>
           </SectionCard>
 
+          <QuoteInstallmentsCard
+            v-if="quote.status === 'accepted'"
+            :quote="quote"
+          />
+
           <SectionCard
             icon="i-lucide-notebook-pen"
             title="Dados do orçamento"
