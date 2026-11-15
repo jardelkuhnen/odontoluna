@@ -1,0 +1,558 @@
+package receivables
+
+import (
+	"testing"
+	"time"
+
+	"github.com/google/uuid"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+
+	"github.com/jardelkuhnen/odontoluna/api/internal/payments"
+	"github.com/jardelkuhnen/odontoluna/api/internal/platform/br"
+	"github.com/jardelkuhnen/odontoluna/api/internal/platform/httpx"
+)
+
+// now15 é 15/11/2026 10:00 em São Paulo (13:00 UTC).
+var now15 = time.Date(2026, 11, 15, 13, 0, 0, 0, time.UTC)
+
+func ptr[T any](v T) *T { return &v }
+
+func uid(n byte) uuid.UUID { return uuid.UUID{15: n} }
+
+// row é uma linha pronta: vencimento em offset dias a partir de 15/11 e o
+// valor em aberto (0 = quitada), de valor total amount.
+func row(n byte, offset int, amount, open br.Cents) Row {
+	due := date(2026, 11, 15).AddDate(0, 0, offset)
+	status, days := classify(due, date(2026, 11, 15), open)
+	return Row{DueDate: due, AmountCents: amount, OpenCents: open, Status: status, Days: days, id: uid(n), PatientName: "P"}
+}
+
+func TestNewFilter(t *testing.T) {
+	t.Parallel()
+	dentist := uuid.New()
+	tests := []struct {
+		name                    string
+		status, due, dentist, q string
+		want                    Filter
+		wantFields              map[string]string
+	}{
+		{"padrões", "", "", "", "", Filter{Status: FilterOpen, Due: Due30Days}, nil},
+		{"tudo informado", "all", "7d", dentist.String(), "  maria  ", Filter{Status: FilterAll, Due: Due7Days, DentistID: &dentist, Q: "maria"}, nil},
+		{"vencidas", "overdue", "month", "", "", Filter{Status: FilterOverdue, Due: DueMonth}, nil},
+		{"recebidas e tudo", "paid", "all", "", "", Filter{Status: FilterPaid, Due: DueAll}, nil},
+		{"situação inválida", "late", "", "", "", Filter{}, map[string]string{"status": "Situação inválida"}},
+		{"vencimento inválido", "", "90d", "", "", Filter{}, map[string]string{"due": "Vencimento inválido"}},
+		{"dentista inválido", "", "", "x", "", Filter{}, map[string]string{"dentist_id": "Dentista inválido"}},
+		{"vários erros", "late", "90d", "x", "", Filter{}, map[string]string{
+			"status": "Situação inválida", "due": "Vencimento inválido", "dentist_id": "Dentista inválido"}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			got, err := newFilter(tt.status, tt.due, tt.dentist, tt.q)
+			if tt.wantFields != nil {
+				var apiErr *httpx.Error
+				require.ErrorAs(t, err, &apiErr)
+				assert.Equal(t, tt.wantFields, apiErr.Fields)
+				return
+			}
+			require.NoError(t, err)
+			assert.Equal(t, tt.want, got)
+		})
+	}
+}
+
+func TestSearch(t *testing.T) {
+	t.Parallel()
+	tests := []struct {
+		name        string
+		q           string
+		wantPattern string
+		wantNumber  *int32
+	}{
+		{"vazia", "", "", nil},
+		{"nome", "maria silva", "%maria%silva%", nil},
+		{"número", "42", "%42%", ptr(int32(42))},
+		{"número com cerquilha e zeros", "#0042", "%#0042%", ptr(int32(42))},
+		{"curinga é escapado", "100%_a", `%100\%\_a%`, nil},
+		{"zero não é número de orçamento", "0", "%0%", nil},
+		{"número grande demais", "99999999999", "%99999999999%", nil},
+		{"misto não é número", "42a", "%42a%", nil},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			pattern, number := Filter{Q: tt.q}.search()
+			assert.Equal(t, tt.wantPattern, pattern)
+			assert.Equal(t, tt.wantNumber, number)
+		})
+	}
+}
+
+func TestMonthBounds(t *testing.T) {
+	t.Parallel()
+	start, end := monthBounds(date(2026, 11, 15))
+	assert.Equal(t, date(2026, 11, 1), start)
+	assert.Equal(t, date(2026, 12, 1), end)
+	start, end = monthBounds(date(2026, 12, 31))
+	assert.Equal(t, date(2026, 12, 1), start)
+	assert.Equal(t, date(2027, 1, 1), end)
+}
+
+func TestInMonth(t *testing.T) {
+	t.Parallel()
+	start, end := date(2026, 11, 1), date(2026, 12, 1)
+	tests := []struct {
+		d    time.Time
+		want bool
+	}{
+		{date(2026, 10, 31), false},
+		{date(2026, 11, 1), true},
+		{date(2026, 11, 30), true},
+		{date(2026, 12, 1), false},
+	}
+	for _, tt := range tests {
+		assert.Equal(t, tt.want, inMonth(tt.d, start, end), tt.d)
+	}
+}
+
+func TestDueLimit(t *testing.T) {
+	t.Parallel()
+	today := date(2026, 11, 15)
+	tests := []struct {
+		due  string
+		want *time.Time
+	}{
+		{Due7Days, ptr(date(2026, 11, 22))},
+		{Due30Days, ptr(date(2026, 12, 15))},
+		{DueMonth, ptr(date(2026, 11, 30))},
+		{DueAll, nil},
+	}
+	for _, tt := range tests {
+		assert.Equal(t, tt.want, dueLimit(tt.due, today), tt.due)
+	}
+}
+
+func TestFilterMatches(t *testing.T) {
+	t.Parallel()
+	today := date(2026, 11, 15)
+	overdue := row(1, -3, 100, 100)
+	dueToday := row(2, 0, 100, 100)
+	in7 := row(3, 7, 100, 100)
+	in8 := row(4, 8, 100, 100)
+	in30 := row(5, 30, 100, 100)
+	in31 := row(6, 31, 100, 100)
+	paidInMonth := row(7, -5, 100, 0)    // 10/11
+	paidLastMonth := row(8, -20, 100, 0) // 26/10
+	paidNextMonth := row(9, 20, 100, 0)  // 05/12 (quitada adiantada)
+	lastOfMonth := row(10, 15, 100, 100) // 30/11
+	firstOfNext := row(11, 16, 100, 100) // 01/12
+
+	tests := []struct {
+		name   string
+		status string
+		due    string
+		r      Row
+		want   bool
+	}{
+		{"aberto: vencida", FilterOpen, Due7Days, overdue, true},
+		{"aberto: hoje", FilterOpen, Due7Days, dueToday, true},
+		{"aberto 7d: em 7 dias entra", FilterOpen, Due7Days, in7, true},
+		{"aberto 7d: em 8 dias fica fora", FilterOpen, Due7Days, in8, false},
+		{"aberto 30d: em 30 dias entra", FilterOpen, Due30Days, in30, true},
+		{"aberto 30d: em 31 dias fica fora", FilterOpen, Due30Days, in31, false},
+		{"aberto mês: 30/11 entra", FilterOpen, DueMonth, lastOfMonth, true},
+		{"aberto mês: 01/12 fica fora", FilterOpen, DueMonth, firstOfNext, false},
+		{"aberto tudo: 31 dias entra", FilterOpen, DueAll, in31, true},
+		{"aberto não mostra quitada", FilterOpen, DueAll, paidInMonth, false},
+		{"vencidas: vencida", FilterOverdue, DueAll, overdue, true},
+		{"vencidas não mostra hoje", FilterOverdue, DueAll, dueToday, false},
+		{"vencidas não mostra a vencer", FilterOverdue, DueAll, in7, false},
+		{"vencidas não mostra quitada", FilterOverdue, DueAll, paidInMonth, false},
+		{"quitadas: do mês", FilterPaid, Due7Days, paidInMonth, true},
+		{"quitadas: mês passado fica fora", FilterPaid, DueAll, paidLastMonth, false},
+		{"quitadas: mês seguinte fica fora", FilterPaid, DueAll, paidNextMonth, false},
+		{"quitadas não mostra vencida", FilterPaid, DueAll, overdue, false},
+		{"quitadas não mostra hoje", FilterPaid, DueAll, dueToday, false},
+		{"quitadas não mostra a vencer", FilterPaid, DueAll, in7, false},
+		{"todas: vencida ignora ?due=", FilterAll, Due7Days, row(12, -200, 100, 100), true},
+		{"todas: hoje", FilterAll, Due7Days, dueToday, true},
+		{"todas: a vencer respeita ?due=", FilterAll, Due7Days, in8, false},
+		{"todas: quitada do mês", FilterAll, Due7Days, paidInMonth, true},
+		{"todas: quitada de outro mês fica fora", FilterAll, DueAll, paidLastMonth, false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			assert.Equal(t, tt.want, Filter{Status: tt.status, Due: tt.due}.matches(tt.r, today))
+		})
+	}
+}
+
+func TestSelectRowsOrdersGroupsAndKeepsInput(t *testing.T) {
+	t.Parallel()
+	newer := row(1, -2, 100, 100)
+	older := row(2, -40, 100, 100)
+	today := row(3, 0, 100, 100)
+	soon := row(4, 2, 100, 100)
+	later := row(5, 9, 100, 100)
+	paidOld := row(6, -9, 100, 0)
+	paidNew := row(7, -1, 100, 0)
+	in := []Row{later, paidOld, soon, newer, paidNew, today, older}
+
+	got := selectRows(in, Filter{Status: FilterAll, Due: DueAll}, now15)
+
+	var ids []uuid.UUID
+	for _, r := range got {
+		ids = append(ids, r.id)
+	}
+	// vencidas (a mais antiga primeiro), hoje, a vencer (a mais próxima
+	// primeiro), quitadas (a mais recente primeiro)
+	assert.Equal(t, []uuid.UUID{uid(2), uid(1), uid(3), uid(4), uid(5), uid(7), uid(6)}, ids)
+	assert.Equal(t, uid(5), in[0].id, "a entrada não é reordenada")
+	assert.Len(t, in, 7)
+}
+
+func TestSelectRowsTieBreak(t *testing.T) {
+	t.Parallel()
+	b := row(1, -1, 100, 100)
+	b.PatientName = "Bruno"
+	a := row(2, -1, 100, 100)
+	a.PatientName = "Ana"
+	c := row(3, -1, 100, 100)
+	c.PatientName = "Ana"
+
+	got := selectRows([]Row{b, c, a}, Filter{Status: FilterOpen, Due: DueAll}, now15)
+
+	assert.Equal(t, []uuid.UUID{uid(2), uid(3), uid(1)}, []uuid.UUID{got[0].id, got[1].id, got[2].id})
+}
+
+func TestSelectRowsUsesTodayInSaoPaulo(t *testing.T) {
+	t.Parallel()
+	// 16/11 01:00 UTC ainda é 15/11 22:00 em São Paulo
+	late := time.Date(2026, 11, 16, 1, 0, 0, 0, time.UTC)
+	got := selectRows([]Row{row(1, 0, 100, 100)}, Filter{Status: FilterOpen, Due: DueAll}, late)
+	require.Len(t, got, 1)
+}
+
+func TestPageOf(t *testing.T) {
+	t.Parallel()
+	rows := []Row{{id: uid(1)}, {id: uid(2)}, {id: uid(3)}, {id: uid(4)}, {id: uid(5)}}
+	tests := []struct {
+		name string
+		page httpx.Pagination
+		want []byte
+	}{
+		{"primeira", httpx.Pagination{Page: 1, PageSize: 2}, []byte{1, 2}},
+		{"segunda", httpx.Pagination{Page: 2, PageSize: 2}, []byte{3, 4}},
+		{"última parcial", httpx.Pagination{Page: 3, PageSize: 2}, []byte{5}},
+		{"além do fim", httpx.Pagination{Page: 4, PageSize: 2}, nil},
+		{"tudo numa página", httpx.Pagination{Page: 1, PageSize: 100}, []byte{1, 2, 3, 4, 5}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			var got []byte
+			for _, r := range pageOf(rows, tt.page) {
+				got = append(got, r.id[15])
+			}
+			assert.Equal(t, tt.want, got)
+		})
+	}
+	assert.Empty(t, pageOf(nil, httpx.Pagination{Page: 1, PageSize: 20}))
+}
+
+func TestRowValue(t *testing.T) {
+	t.Parallel()
+	assert.Equal(t, br.Cents(25000), row(1, 3, 45000, 25000).Value(), "em aberto: o que falta")
+	assert.Equal(t, br.Cents(45000), row(2, -3, 45000, 0).Value(), "quitada: o total")
+}
+
+func TestGroupTotals(t *testing.T) {
+	t.Parallel()
+	rows := []Row{
+		row(1, -2, 45000, 45000), row(2, -30, 45000, 20000),
+		row(3, 0, 10000, 10000),
+		row(4, 3, 45000, 45000), row(5, 4, 30000, 30000), row(6, 5, 1000, 1000),
+		row(7, -4, 50000, 0),
+	}
+
+	got := groupTotals(rows)
+
+	assert.Equal(t, Groups{
+		Overdue:  GroupTotal{Count: 2, TotalCents: 65000},
+		DueToday: GroupTotal{Count: 1, TotalCents: 10000},
+		Upcoming: GroupTotal{Count: 3, TotalCents: 76000},
+		Paid:     GroupTotal{Count: 1, TotalCents: 50000},
+	}, got)
+	assert.Equal(t, Groups{}, groupTotals(nil))
+}
+
+func TestIndicators(t *testing.T) {
+	t.Parallel()
+	rows := []Row{
+		row(1, -2, 10000, 10000),      // 13/11 vencida
+		row(2, -20, 20000, 20000),     // 26/10 vencida, fora do mês
+		row(3, 0, 40000, 40000),       // hoje
+		row(4, 1, 80000, 80000),       // amanhã
+		row(5, 7, 160000, 160000),     // 22/11, último dia da semana
+		row(6, 8, 320000, 320000),     // 23/11, fora da semana
+		row(7, -5, 640000, 0),         // 10/11 quitada
+		row(8, 2, 1280000, 780000),    // 17/11 com 500.000 já pagos
+		row(9, -25, 2560000, 0),       // 21/10 quitada, fora do mês
+		row(10, 16, 5120000, 5120000), // 01/12, fora do mês
+	}
+
+	got := indicators(rows, now15)
+
+	assert.Equal(t, Indicators{
+		OverdueCount:       2,
+		OverdueCents:       30000,
+		DueTodayCents:      40000,
+		NextWeekCents:      80000 + 160000 + 780000,
+		ReceivedMonthCents: 640000 + 500000,
+		PlannedMonthCents:  10000 + 40000 + 80000 + 160000 + 320000 + 640000 + 1280000,
+		ReceivedPercent:    int((int64(640000+500000)*100 + 2530000/2) / 2530000),
+	}, got)
+	assert.Equal(t, Indicators{}, indicators(nil, now15))
+}
+
+func TestPercentOf(t *testing.T) {
+	t.Parallel()
+	tests := []struct {
+		name        string
+		part, whole br.Cents
+		want        int
+	}{
+		{"nada previsto", 0, 0, 0},
+		{"previsto negativo", 10, -5, 0},
+		{"nada recebido", 0, 100, 0},
+		{"metade", 50, 100, 50},
+		{"tudo", 100, 100, 100},
+		{"arredonda para cima", 2, 3, 67},
+		{"arredonda para baixo", 1, 3, 33},
+		{"meio ponto sobe", 1, 8, 13},
+		{"valores grandes", 1_500_000_00, 3_000_000_00, 50},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			assert.Equal(t, tt.want, percentOf(tt.part, tt.whole))
+		})
+	}
+}
+
+func TestBandOf(t *testing.T) {
+	t.Parallel()
+	tests := []struct {
+		days int
+		want Band
+	}{
+		{1, Band1to30}, {30, Band1to30},
+		{31, Band31to60}, {60, Band31to60},
+		{61, Band61to90}, {90, Band61to90},
+		{91, BandOver90}, {400, BandOver90},
+	}
+	for _, tt := range tests {
+		assert.Equal(t, tt.want, bandOf(tt.days), tt.days)
+	}
+}
+
+func TestAging(t *testing.T) {
+	t.Parallel()
+	rows := []Row{
+		row(1, -1, 100, 100), row(2, -30, 200, 150),
+		row(3, -31, 400, 400), row(4, -60, 800, 800),
+		row(5, -61, 1600, 1600), row(6, -90, 3200, 3200),
+		row(7, -91, 6400, 6400), row(8, -500, 12800, 12800),
+		row(9, 0, 99, 99), row(10, 5, 99, 99), row(11, -50, 99, 0),
+	}
+
+	got := aging(rows)
+
+	assert.Equal(t, []AgeBucket{
+		{Band1to30, 2, 250},
+		{Band31to60, 2, 1200},
+		{Band61to90, 2, 4800},
+		{BandOver90, 2, 19200},
+	}, got)
+	assert.Equal(t, []AgeBucket{{Band1to30, 0, 0}, {Band31to60, 0, 0}, {Band61to90, 0, 0}, {BandOver90, 0, 0}}, aging(nil))
+}
+
+func TestLastPayment(t *testing.T) {
+	t.Parallel()
+	assert.Nil(t, lastPayment("", nil))
+	assert.Equal(t, &LastPayment{Method: payments.MethodPix}, lastPayment("pix", nil))
+	assert.Equal(t, &LastPayment{Method: payments.MethodCreditCard, Installments: ptr(int32(3))}, lastPayment("credit_card", ptr(int32(3))))
+}
+
+func TestWithMethod(t *testing.T) {
+	t.Parallel()
+	boleto := payments.MethodBoleto
+	card := &LastPayment{Method: payments.MethodCreditCard, Installments: ptr(int32(3))}
+	pix := &LastPayment{Method: payments.MethodPix, Installments: ptr(int32(2))}
+	tests := []struct {
+		name         string
+		status       Status
+		planned      *payments.Method
+		last         *LastPayment
+		wantMethod   *payments.Method
+		wantInstalls *int32
+	}{
+		{"em aberto usa a prevista", StatusOverdue, &boleto, card, &boleto, nil},
+		{"em aberto sem prevista", StatusUpcoming, nil, nil, nil, nil},
+		{"quitada usa o último pagamento", StatusPaid, &boleto, pix, ptr(payments.MethodPix), nil},
+		{"quitada no crédito traz as parcelas", StatusPaid, &boleto, card, ptr(payments.MethodCreditCard), ptr(int32(3))},
+		{"quitada sem pagamento cai na prevista", StatusPaid, &boleto, nil, &boleto, nil},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			got := withMethod(Row{Status: tt.status}, tt.planned, tt.last)
+			assert.Equal(t, tt.wantMethod, got.Method)
+			assert.Equal(t, tt.wantInstalls, got.Installments)
+		})
+	}
+}
+
+func TestBuildRowsInstallments(t *testing.T) {
+	t.Parallel()
+	quote := uid(1)
+	boleto := payments.MethodBoleto
+	var list []Installment
+	for i := int32(1); i <= 6; i++ {
+		list = append(list, Installment{ID: uid(byte(10 + i)), QuoteID: quote, Number: i, AmountCents: 45000, Method: &boleto,
+			DueDate: date(2026, 11, 15).AddDate(0, 0, int(30*(i-2)))})
+	}
+	list[0].DueDate = date(2026, 11, 12)
+	q := QuoteSource{
+		QuoteID: quote, PatientID: uid(2), PatientName: "Fernanda", Number: 42, TotalCents: 270000,
+		NetPaidCents: 65000, Last: &LastPayment{Method: payments.MethodPix}, Installments: list,
+	}
+
+	rows := buildRows([]QuoteSource{q}, nil, now15)
+
+	require.Len(t, rows, 6)
+	first := rows[0]
+	assert.Equal(t, KindInstallment, first.Kind)
+	assert.Equal(t, &quote, first.QuoteID)
+	assert.Nil(t, first.VisitChargeID)
+	assert.Equal(t, uid(2), first.PatientID)
+	assert.Equal(t, "Fernanda", first.PatientName)
+	assert.Equal(t, Origin{QuoteNumber: ptr(int32(42)), InstallmentNumber: ptr(int32(1)), InstallmentCount: ptr(int32(6))}, first.Origin)
+	assert.Equal(t, StatusPaid, first.Status)
+	assert.Equal(t, br.Cents(45000), first.AmountCents)
+	assert.Equal(t, br.Cents(0), first.OpenCents)
+	assert.Equal(t, ptr(payments.MethodPix), first.Method, "quitada: forma do último pagamento")
+	assert.Equal(t, uid(11), first.id)
+
+	second := rows[1]
+	assert.Equal(t, int32(2), *second.Origin.InstallmentNumber)
+	assert.Equal(t, StatusDueToday, second.Status)
+	assert.Equal(t, br.Cents(25000), second.OpenCents, "R$ 650 pagos: a parcela 2 tem R$ 250 em aberto")
+	assert.Equal(t, &boleto, second.Method, "em aberto: forma prevista")
+
+	assert.Equal(t, StatusUpcoming, rows[2].Status)
+	assert.Equal(t, 30, rows[2].Days)
+}
+
+func TestBuildRowsQuoteBalance(t *testing.T) {
+	t.Parallel()
+	tests := []struct {
+		name       string
+		netPaid    br.Cents
+		acceptedOn time.Time
+		wantStatus Status
+		wantDays   int
+		wantOpen   br.Cents
+	}{
+		{"aceito ontem, nada pago", 0, date(2026, 11, 14), StatusOverdue, 1, 270000},
+		{"aceito hoje", 0, date(2026, 11, 15), StatusDueToday, 0, 270000},
+		{"pago em parte", 100000, date(2026, 11, 15), StatusDueToday, 0, 170000},
+		{"quitado", 270000, date(2026, 11, 3), StatusPaid, 0, 0},
+		{"pago a mais não fica negativo", 280000, date(2026, 11, 3), StatusPaid, 0, 0},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			q := QuoteSource{QuoteID: uid(1), PatientID: uid(2), PatientName: "Ana", Number: 7, TotalCents: 270000,
+				NetPaidCents: tt.netPaid, AcceptedOn: tt.acceptedOn, Last: &LastPayment{Method: payments.MethodCash}}
+
+			rows := buildRows([]QuoteSource{q}, nil, now15)
+
+			require.Len(t, rows, 1)
+			r := rows[0]
+			assert.Equal(t, KindQuoteBalance, r.Kind)
+			assert.Equal(t, Origin{QuoteNumber: ptr(int32(7))}, r.Origin)
+			assert.Equal(t, tt.acceptedOn, r.DueDate)
+			assert.Equal(t, br.Cents(270000), r.AmountCents)
+			assert.Equal(t, tt.wantOpen, r.OpenCents)
+			assert.Equal(t, tt.wantStatus, r.Status)
+			assert.Equal(t, tt.wantDays, r.Days)
+			assert.Equal(t, uid(1), r.id)
+			if tt.wantStatus == StatusPaid {
+				assert.Equal(t, ptr(payments.MethodCash), r.Method)
+			} else {
+				assert.Nil(t, r.Method, "sem forma prevista")
+			}
+		})
+	}
+}
+
+func TestBuildRowsVisitCharge(t *testing.T) {
+	t.Parallel()
+	card := &LastPayment{Method: payments.MethodCreditCard, Installments: ptr(int32(3))}
+	tests := []struct {
+		name       string
+		date       time.Time
+		netPaid    br.Cents
+		plan       *int32
+		wantStatus Status
+		wantOpen   br.Cents
+		wantMethod *payments.Method
+	}{
+		{"em aberto hoje, de plano", date(2026, 11, 15), 5000, ptr(int32(12)), StatusDueToday, 15000, nil},
+		{"em aberto, avulsa", date(2026, 11, 10), 0, nil, StatusOverdue, 20000, nil},
+		{"paga", date(2026, 11, 10), 20000, ptr(int32(12)), StatusPaid, 0, ptr(payments.MethodCreditCard)},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			c := ChargeSource{ID: uid(9), PatientID: uid(2), PatientName: "Ana", PlanNumber: tt.plan,
+				ProcedureName: "Manutenção ortodôntica", ChargeDate: tt.date, AmountCents: 20000, NetPaidCents: tt.netPaid, Last: card}
+
+			rows := buildRows(nil, []ChargeSource{c}, now15)
+
+			require.Len(t, rows, 1)
+			r := rows[0]
+			assert.Equal(t, KindVisitCharge, r.Kind)
+			assert.Equal(t, ptr(uid(9)), r.VisitChargeID)
+			assert.Nil(t, r.QuoteID)
+			assert.Equal(t, Origin{PlanNumber: tt.plan, ProcedureName: ptr("Manutenção ortodôntica")}, r.Origin)
+			assert.Equal(t, tt.date, r.DueDate)
+			assert.Equal(t, br.Cents(20000), r.AmountCents)
+			assert.Equal(t, tt.wantOpen, r.OpenCents)
+			assert.Equal(t, tt.wantStatus, r.Status)
+			assert.Equal(t, tt.wantMethod, r.Method)
+			if tt.wantStatus == StatusPaid {
+				assert.Equal(t, ptr(int32(3)), r.Installments)
+			}
+		})
+	}
+}
+
+func TestBuildRowsKeepsAllOrigins(t *testing.T) {
+	t.Parallel()
+	quotes := []QuoteSource{
+		{QuoteID: uid(1), TotalCents: 100, AcceptedOn: date(2026, 11, 15)},
+		{QuoteID: uid(2), Installments: []Installment{{ID: uid(3), Number: 1, AmountCents: 100, DueDate: date(2026, 11, 15)}}},
+	}
+	charges := []ChargeSource{{ID: uid(4), AmountCents: 100, ChargeDate: date(2026, 11, 15)}}
+
+	rows := buildRows(quotes, charges, now15)
+
+	require.Len(t, rows, 3)
+	assert.Equal(t, []Kind{KindQuoteBalance, KindInstallment, KindVisitCharge}, []Kind{rows[0].Kind, rows[1].Kind, rows[2].Kind})
+	assert.Empty(t, buildRows(nil, nil, now15))
+}

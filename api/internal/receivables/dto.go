@@ -60,3 +60,93 @@ func toResponses(list []InstallmentView) []installmentResponse {
 	}
 	return out
 }
+
+type originResponse struct {
+	QuoteNumber       *int32  `json:"quote_number"`
+	InstallmentNumber *int32  `json:"installment_number"`
+	InstallmentCount  *int32  `json:"installment_count"`
+	PlanNumber        *int32  `json:"plan_number"`
+	ProcedureName     *string `json:"procedure_name"`
+}
+
+type receivableResponse struct {
+	Kind          Kind             `json:"kind"`
+	QuoteID       *uuid.UUID       `json:"quote_id"`
+	VisitChargeID *uuid.UUID       `json:"visit_charge_id"`
+	PatientID     uuid.UUID        `json:"patient_id"`
+	PatientName   string           `json:"patient_name"`
+	Origin        originResponse   `json:"origin"`
+	DueDate       string           `json:"due_date"`
+	Method        *payments.Method `json:"method"`
+	Installments  *int32           `json:"installments"`
+	AmountCents   int64            `json:"amount_cents"`
+	OpenCents     int64            `json:"open_cents"`
+	Status        Status           `json:"status"`
+	Days          int              `json:"days"`
+}
+
+func toReceivables(rows []Row) []receivableResponse {
+	out := make([]receivableResponse, len(rows))
+	for i, r := range rows {
+		out[i] = receivableResponse{
+			Kind: r.Kind, QuoteID: r.QuoteID, VisitChargeID: r.VisitChargeID, PatientID: r.PatientID,
+			PatientName: r.PatientName, Origin: originResponse(r.Origin), DueDate: r.DueDate.Format(dateLayout),
+			Method: r.Method, Installments: r.Installments, AmountCents: int64(r.AmountCents),
+			OpenCents: int64(r.OpenCents), Status: r.Status, Days: r.Days,
+		}
+	}
+	return out
+}
+
+type groupResponse struct {
+	Count      int64 `json:"count"`
+	TotalCents int64 `json:"total_cents"`
+}
+
+type groupsResponse struct {
+	Overdue  groupResponse `json:"overdue"`
+	DueToday groupResponse `json:"due_today"`
+	Upcoming groupResponse `json:"upcoming"`
+	Paid     groupResponse `json:"paid"`
+}
+
+type bucketResponse struct {
+	Band       Band  `json:"band"`
+	Count      int64 `json:"count"`
+	TotalCents int64 `json:"total_cents"`
+}
+
+// summaryResponse: os indicadores e aging não dependem dos filtros; groups
+// segue o filtro. received_percent é received_month_cents sobre
+// planned_month_cents.
+type summaryResponse struct {
+	OverdueCount       int64            `json:"overdue_count"`
+	OverdueCents       int64            `json:"overdue_cents"`
+	DueTodayCents      int64            `json:"due_today_cents"`
+	Next7DaysCents     int64            `json:"next_7_days_cents"`
+	ReceivedMonthCents int64            `json:"received_month_cents"`
+	PlannedMonthCents  int64            `json:"planned_month_cents"`
+	ReceivedPercent    int              `json:"received_percent"`
+	Aging              []bucketResponse `json:"aging"`
+	Groups             groupsResponse   `json:"groups"`
+}
+
+func toSummary(s Summary) summaryResponse {
+	group := func(g GroupTotal) groupResponse {
+		return groupResponse{Count: g.Count, TotalCents: int64(g.TotalCents)}
+	}
+	r := summaryResponse{
+		OverdueCount: s.OverdueCount, OverdueCents: int64(s.OverdueCents), DueTodayCents: int64(s.DueTodayCents),
+		Next7DaysCents: int64(s.NextWeekCents), ReceivedMonthCents: int64(s.ReceivedMonthCents),
+		PlannedMonthCents: int64(s.PlannedMonthCents), ReceivedPercent: s.ReceivedPercent,
+		Aging: make([]bucketResponse, len(s.Aging)),
+		Groups: groupsResponse{
+			Overdue: group(s.Groups.Overdue), DueToday: group(s.Groups.DueToday),
+			Upcoming: group(s.Groups.Upcoming), Paid: group(s.Groups.Paid),
+		},
+	}
+	for i, b := range s.Aging {
+		r.Aging[i] = bucketResponse{Band: b.Band, Count: b.Count, TotalCents: int64(b.TotalCents)}
+	}
+	return r
+}
