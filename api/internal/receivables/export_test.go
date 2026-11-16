@@ -103,15 +103,15 @@ func TestCSVRecords(t *testing.T) {
 		{Kind: KindInstallment, PatientName: "=Maria", Origin: Origin{QuoteNumber: ptr(int32(42)), InstallmentNumber: ptr(int32(2)), InstallmentCount: ptr(int32(6))},
 			DueDate: date(2026, 11, 5), AmountCents: 45000, OpenCents: 25000, Method: &boleto, Status: StatusOverdue, Days: 10},
 		{Kind: KindQuoteBalance, PatientName: "João", Origin: Origin{QuoteNumber: ptr(int32(7))},
-			DueDate: date(2026, 11, 1), AmountCents: 270000, Status: StatusPaid},
+			DueDate: date(2026, 10, 1), PaidOn: date(2026, 11, 3), AmountCents: 270000, Status: StatusPaid},
 	}
 
 	got := csvRecords(rows)
 
 	assert.Equal(t, [][]string{
-		{"Paciente", "Origem", "Vencimento", "Valor (R$)", "Forma", "Situação"},
-		{"'=Maria", "Orçamento #0042 · parcela 2 de 6", "05/11/2026", "250,00", "Boleto", "Vencida há 10 dias"},
-		{"João", "Orçamento #0007 · saldo", "01/11/2026", "2700,00", "—", "Recebida"},
+		{"Paciente", "Origem", "Vencimento", "Valor (R$)", "Forma", "Situação", "Recebimento"},
+		{"'=Maria", "Orçamento #0042 · parcela 2 de 6", "05/11/2026", "250,00", "Boleto", "Vencida há 10 dias", ""},
+		{"João", "Orçamento #0007 · saldo", "01/10/2026", "2700,00", "—", "Recebida", "03/11/2026"},
 	}, got)
 	assert.Len(t, csvRecords(nil), 1, "só o cabeçalho")
 }

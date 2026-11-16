@@ -26,7 +26,17 @@ func uid(n byte) uuid.UUID { return uuid.UUID{15: n} }
 func row(n byte, offset int, amount, open br.Cents) Row {
 	due := date(2026, 11, 15).AddDate(0, 0, offset)
 	status, days := classify(due, date(2026, 11, 15), open)
-	return Row{DueDate: due, AmountCents: amount, OpenCents: open, Status: status, Days: days, id: uid(n), PatientName: "P"}
+	r := Row{DueDate: due, AmountCents: amount, OpenCents: open, Status: status, Days: days, id: uid(n), PatientName: "P"}
+	if open == 0 {
+		r.PaidOn = due // sem outra data, a conta quitada foi paga no vencimento
+	}
+	return r
+}
+
+// paidOn devolve a linha quitada com a data do pagamento que a quitou.
+func paidOn(r Row, d time.Time) Row {
+	r.PaidOn = d
+	return r
 }
 
 func TestNewFilter(t *testing.T) {
@@ -305,7 +315,7 @@ func TestIndicators(t *testing.T) {
 		row(10, 16, 5120000, 5120000), // 01/12, fora do mês
 	}
 
-	got := indicators(rows, now15)
+	got := indicators(rows, 1140000, now15)
 
 	assert.Equal(t, Indicators{
 		OverdueCount:       2,
@@ -321,7 +331,7 @@ func TestIndicators(t *testing.T) {
 		PlannedMonthCents:  10000 + 40000 + 80000 + 160000 + 320000 + 640000 + 1280000,
 		ReceivedPercent:    int((int64(640000+500000)*100 + 2530000/2) / 2530000),
 	}, got)
-	assert.Equal(t, Indicators{}, indicators(nil, now15))
+	assert.Equal(t, Indicators{}, indicators(nil, 0, now15))
 }
 
 // forPatient devolve a linha do paciente n.
@@ -367,7 +377,7 @@ func TestIndicatorsCountsAndDistinctPatients(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
-			got := indicators(tt.rows, now15)
+			got := indicators(tt.rows, 0, now15)
 			assert.Equal(t, tt.want, [6]int64{
 				got.OverdueCount, got.OverduePatients, got.DueTodayCount, got.DueTodayPatients,
 				got.NextWeekCount, got.NextWeekPatients,
@@ -737,4 +747,193 @@ func permute(rows []Row, fn func([]Row)) {
 		}
 	}
 	gen(len(a))
+}
+
+// d é a data sem hora (UTC 00:00) de dia/mês de 2026.
+func d(day int, month time.Month) time.Time { return date(2026, month, day) }
+
+func TestSettledOn(t *testing.T) {
+	t.Parallel()
+	pay := func(day int, month time.Month, cents br.Cents) Entry {
+		return Entry{PaidAt: d(day, month), Cents: cents}
+	}
+	tests := []struct {
+		name      string
+		ledger    []Entry
+		threshold br.Cents
+		want      time.Time
+		wantOK    bool
+	}{
+		{"sem lançamentos", nil, 100, time.Time{}, false},
+		{"pagamento parcial não quita", []Entry{pay(5, 11, 99)}, 100, time.Time{}, false},
+		{"um pagamento que quita", []Entry{pay(5, 11, 100)}, 100, d(5, 11), true},
+		{"pagamento maior que a conta", []Entry{pay(5, 11, 250)}, 100, d(5, 11), true},
+		{"quitada pelo segundo pagamento", []Entry{pay(20, 10, 60), pay(5, 11, 40)}, 100, d(5, 11), true},
+		{"o primeiro já cobre: o segundo não muda a data", []Entry{pay(20, 10, 100), pay(5, 11, 50)}, 100, d(20, 10), true},
+		{"estorno reabre", []Entry{pay(20, 10, 100), pay(5, 11, -30)}, 100, time.Time{}, false},
+		{"estorno que não reabre mantém a data", []Entry{pay(20, 10, 150), pay(5, 11, -50)}, 100, d(20, 10), true},
+		{"estorno e novo pagamento: vale o que quitou de novo", []Entry{pay(20, 10, 100), pay(25, 10, -30), pay(5, 11, 30)}, 100, d(5, 11), true},
+		{"quitada na virada do mês", []Entry{pay(31, 10, 70), pay(1, 11, 30)}, 100, d(1, 11), true},
+		{"limite exato: o líquido igual ao valor quita", []Entry{pay(1, 11, 40), pay(2, 11, 60)}, 100, d(2, 11), true},
+		{"limite exato: um centavo a menos não quita", []Entry{pay(1, 11, 40), pay(2, 11, 59)}, 100, time.Time{}, false},
+		{"valor zero não tem pagamento que quite", nil, 0, time.Time{}, false},
+		{"valor zero com lançamento também não: vale o vencimento", []Entry{pay(5, 11, 10)}, 0, time.Time{}, false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			got, ok := settledOn(tt.ledger, tt.threshold)
+			assert.Equal(t, tt.wantOK, ok)
+			assert.Equal(t, tt.want, got)
+		})
+	}
+}
+
+func TestBuildRowsInstallmentsPaidOn(t *testing.T) {
+	t.Parallel()
+	quote := uid(1)
+	var list []Installment
+	for i := int32(1); i <= 3; i++ {
+		list = append(list, Installment{ID: uid(byte(10 + i)), QuoteID: quote, Number: i, AmountCents: 100,
+			DueDate: d(int(5*i), 9)}) // 05/09, 10/09, 15/09: todas vencidas há meses
+	}
+	// 100 em 20/10 quita a parcela 1; 150 em 05/11 quita a 2; a 3 fica em aberto (250 líquidos).
+	q := QuoteSource{QuoteID: quote, PatientID: uid(2), PatientName: "A", Number: 7, TotalCents: 300, NetPaidCents: 250,
+		Installments: list, Ledger: []Entry{{PaidAt: d(20, 10), Cents: 100}, {PaidAt: d(5, 11), Cents: 150}}}
+
+	rows := buildRows([]QuoteSource{q}, nil, now15)
+
+	require.Len(t, rows, 3)
+	assert.Equal(t, StatusPaid, rows[0].Status)
+	assert.Equal(t, d(20, 10), rows[0].PaidOn, "parcela 1: quitada em outubro")
+	assert.Equal(t, StatusPaid, rows[1].Status)
+	assert.Equal(t, d(5, 11), rows[1].PaidOn, "parcela 2: de setembro, quitada em novembro")
+	assert.Equal(t, StatusOverdue, rows[2].Status)
+	assert.True(t, rows[2].PaidOn.IsZero(), "em aberto não tem data de pagamento")
+}
+
+func TestBuildRowsInstallmentReopenedByRefundHasNoPaidOn(t *testing.T) {
+	t.Parallel()
+	quote := uid(1)
+	list := []Installment{{ID: uid(11), QuoteID: quote, Number: 1, AmountCents: 100, DueDate: d(5, 10)}}
+	q := QuoteSource{QuoteID: quote, TotalCents: 100, NetPaidCents: 70, Installments: list,
+		Ledger: []Entry{{PaidAt: d(6, 11), Cents: 100}, {PaidAt: d(9, 11), Cents: -30}}}
+
+	rows := buildRows([]QuoteSource{q}, nil, now15)
+
+	require.Len(t, rows, 1)
+	assert.Equal(t, StatusOverdue, rows[0].Status)
+	assert.True(t, rows[0].PaidOn.IsZero())
+}
+
+func TestBuildRowsBalanceAndChargePaidOn(t *testing.T) {
+	t.Parallel()
+	q := QuoteSource{QuoteID: uid(1), PatientID: uid(2), Number: 3, TotalCents: 200, NetPaidCents: 200, AcceptedOn: d(2, 10),
+		Ledger: []Entry{{PaidAt: d(3, 10), Cents: 120}, {PaidAt: d(14, 11), Cents: 80}}}
+	c := ChargeSource{ID: uid(5), PatientID: uid(6), ChargeDate: d(8, 10), AmountCents: 50, NetPaidCents: 50,
+		Ledger: []Entry{{PaidAt: d(9, 11), Cents: 50}}}
+	free := ChargeSource{ID: uid(7), PatientID: uid(6), ChargeDate: d(12, 11), AmountCents: 0}
+
+	rows := buildRows([]QuoteSource{q}, []ChargeSource{c, free}, now15)
+
+	require.Len(t, rows, 3)
+	assert.Equal(t, d(14, 11), rows[0].PaidOn, "saldo de outubro quitado em novembro")
+	assert.Equal(t, d(9, 11), rows[1].PaidOn, "cobrança de outubro paga em novembro")
+	assert.Equal(t, StatusPaid, rows[2].Status)
+	assert.Equal(t, d(12, 11), rows[2].PaidOn, "sem lançamento (cobrança zerada), vale o vencimento")
+}
+
+func TestFilterMatchesPaidUsesPaymentMonth(t *testing.T) {
+	t.Parallel()
+	tests := []struct {
+		name  string
+		today time.Time
+		due   time.Time
+		paid  time.Time
+		want  bool
+	}{
+		{"vencida em outubro, quitada em novembro", d(15, 11), d(20, 10), d(15, 11), true},
+		{"vencida e quitada em novembro", d(15, 11), d(3, 11), d(10, 11), true},
+		{"vence em novembro, paga em outubro (adiantada)", d(15, 11), d(20, 11), d(28, 10), false},
+		{"vencida e quitada em outubro", d(15, 11), d(2, 10), d(9, 10), false},
+		{"paga em dezembro (data futura)", d(15, 11), d(10, 11), d(1, 12), false},
+		{"pago no último dia do mês", d(15, 11), d(1, 10), d(30, 11), true},
+		{"pago no primeiro dia do mês", d(15, 11), d(1, 10), d(1, 11), true},
+		{"pago na véspera do mês", d(15, 11), d(1, 11), d(31, 10), false},
+		{"virada de ano: dezembro", d(15, 12), d(1, 11), d(2, 12), true},
+		{"virada de ano: janeiro de 2027", date(2027, 1, 5), d(1, 12), date(2027, 1, 4), true},
+		{"virada de ano: dezembro não entra em janeiro", date(2027, 1, 5), d(1, 12), d(31, 12), false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			r := Row{Status: StatusPaid, DueDate: tt.due, PaidOn: tt.paid}
+			assert.Equal(t, tt.want, Filter{Status: FilterPaid, Due: DueAll}.matches(r, tt.today))
+			assert.Equal(t, tt.want, Filter{Status: FilterAll, Due: DueAll}.matches(r, tt.today))
+			assert.False(t, Filter{Status: FilterOpen, Due: DueAll}.matches(r, tt.today))
+		})
+	}
+}
+
+// 01/12 01:00 UTC ainda é 30/11 22:00 em São Paulo: o mês corrente é novembro.
+func TestSelectRowsPaidMonthFollowsSaoPaulo(t *testing.T) {
+	t.Parallel()
+	now := time.Date(2026, 12, 1, 1, 0, 0, 0, time.UTC)
+	nov30 := paidOn(row(1, -20, 100, 0), d(30, 11))
+	dec1 := paidOn(row(2, -20, 100, 0), d(1, 12))
+
+	got := selectRows([]Row{nov30, dec1}, Filter{Status: FilterPaid, Due: DueAll}, now)
+
+	require.Len(t, got, 1)
+	assert.Equal(t, uid(1), got[0].id)
+}
+
+func TestSelectRowsOrdersPaidByPaymentDateDesc(t *testing.T) {
+	t.Parallel()
+	// vencimentos na ordem inversa dos pagamentos: manda a data do pagamento
+	latePaidLast := paidOn(row(1, -40, 100, 0), d(12, 11))
+	earlyPaidFirst := paidOn(row(2, -2, 100, 0), d(3, 11))
+	sameDayNewerDue := paidOn(row(3, -30, 100, 0), d(12, 11))
+
+	got := selectRows([]Row{earlyPaidFirst, latePaidLast, sameDayNewerDue}, Filter{Status: FilterPaid, Due: DueAll}, now15)
+
+	// 12/11 primeiro; no mesmo dia, o vencimento mais recente; 03/11 por último
+	assert.Equal(t, []uuid.UUID{uid(3), uid(1), uid(2)}, ids(got))
+}
+
+func TestIndicatorsReceivedComesFromLedgerNotFromDueDate(t *testing.T) {
+	t.Parallel()
+	rows := []Row{
+		row(1, -30, 1000, 0),  // vencida em outubro, quitada: não entra no previsto
+		row(2, 3, 2000, 2000), // vence em novembro
+		row(3, -5, 3000, 0),   // vence em novembro, quitada
+	}
+
+	got := indicators(rows, 4500, now15)
+
+	assert.Equal(t, br.Cents(4500), got.ReceivedMonthCents, "vem do livro, não da soma das linhas")
+	assert.Equal(t, br.Cents(5000), got.PlannedMonthCents, "previsto: só vencimentos do mês")
+	assert.Equal(t, 90, got.ReceivedPercent)
+}
+
+func TestIndicatorsReceivedAbovePlannedAndNet(t *testing.T) {
+	t.Parallel()
+	rows := []Row{row(1, 3, 1000, 1000)}
+	tests := []struct {
+		name     string
+		received br.Cents
+		want     int
+	}{
+		{"recebido passa do previsto: sem teto na API", 2500, 250},
+		{"líquido negativo (só estornos): 0%", -300, 0},
+		{"nada recebido", 0, 0},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			got := indicators(rows, tt.received, now15)
+			assert.Equal(t, tt.received, got.ReceivedMonthCents)
+			assert.Equal(t, tt.want, got.ReceivedPercent)
+		})
+	}
 }

@@ -123,7 +123,11 @@ where q.clinic_id = $1 and q.status = 'accepted'
   and (np.net_paid_cents < q.total_cents or exists (
     select 1 from quote_installments m
     where m.clinic_id = q.clinic_id and m.quote_id = q.id
-      and m.due_date >= $5::date and m.due_date < $6::date))
+      and m.due_date >= $5::date and m.due_date < $6::date)
+    or exists (
+    select 1 from payments x
+    where x.clinic_id = q.clinic_id and x.quote_id = q.id
+      and x.paid_at >= $5::date and x.paid_at < $6::date))
 order by q.id, qi.number
 `
 
@@ -155,10 +159,14 @@ type ListReceivableInstallmentsRow struct {
 // tabela de conta a receber; o service monta as linhas e aplica status,
 // vencimento e agrupamento em Go (funções puras). Os filtros de dentista e de
 // busca (@name_pattern, @quote_number) valem igual nas três queries e
-// precisam mudar juntos. Só entra o que pode virar linha: orçamento com saldo
-// ou com vencimento no mês (as quitadas fora do mês não aparecem).
+// precisam mudar juntos. Só entra o que pode virar linha: com saldo em aberto,
+// com vencimento no mês (conta prevista) ou com lançamento do livro no mês
+// (conta quitada ou estornada no mês: "Recebidas" é pelo dia do pagamento,
+// qualquer que seja o vencimento; o Go confere o dia exato). As quitadas fora
+// disso não aparecem.
 // O líquido pago (pagamentos menos estornos) e o último pagamento (forma de
-// recebimento da conta quitada) saem do livro payments.
+// recebimento da conta quitada) saem do livro payments; o dia de cada
+// lançamento, de ListReceivableLedger.
 // Parcelas dos orçamentos aceitos, com todas as parcelas do orçamento: o
 // valor pago de cada uma depende das anteriores.
 func (q *Queries) ListReceivableInstallments(ctx context.Context, arg ListReceivableInstallmentsParams) ([]ListReceivableInstallmentsRow, error) {
@@ -201,6 +209,57 @@ func (q *Queries) ListReceivableInstallments(ctx context.Context, arg ListReceiv
 	return items, nil
 }
 
+const listReceivableLedger = `-- name: ListReceivableLedger :many
+select
+  p.quote_id, p.visit_charge_id, p.paid_at,
+  (case p.kind when 'payment' then p.amount_cents else -p.amount_cents end)::bigint as signed_cents
+from payments p
+where p.clinic_id = $1
+  and (p.quote_id = any($2::uuid[]) or p.visit_charge_id = any($3::uuid[]))
+order by p.paid_at, p.created_at, p.id
+`
+
+type ListReceivableLedgerParams struct {
+	ClinicID  uuid.UUID
+	QuoteIds  []uuid.UUID
+	ChargeIds []uuid.UUID
+}
+
+type ListReceivableLedgerRow struct {
+	QuoteID       *uuid.UUID
+	VisitChargeID *uuid.UUID
+	PaidAt        time.Time
+	SignedCents   int64
+}
+
+// Pagamentos (+) e estornos (-) dos orçamentos e das cobranças de visita
+// dados, na ordem em que o líquido pago evolui (dia, depois criação). Dá o dia
+// em que cada conta foi quitada.
+func (q *Queries) ListReceivableLedger(ctx context.Context, arg ListReceivableLedgerParams) ([]ListReceivableLedgerRow, error) {
+	rows, err := q.db.Query(ctx, listReceivableLedger, arg.ClinicID, arg.QuoteIds, arg.ChargeIds)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListReceivableLedgerRow
+	for rows.Next() {
+		var i ListReceivableLedgerRow
+		if err := rows.Scan(
+			&i.QuoteID,
+			&i.VisitChargeID,
+			&i.PaidAt,
+			&i.SignedCents,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listReceivableQuoteBalances = `-- name: ListReceivableQuoteBalances :many
 select
   q.id as quote_id, q.patient_id, pt.full_name as patient_name, q.number as quote_number, q.total_cents,
@@ -225,7 +284,11 @@ where q.clinic_id = $1 and q.status = 'accepted' and q.total_cents > 0
   and ($2::uuid is null or q.dentist_id = $2::uuid)
   and ($3::text = '' or immutable_unaccent(lower(pt.full_name)) like immutable_unaccent(lower($3::text))
     or q.number = $4::int)
-  and (np.net_paid_cents < q.total_cents or (d.accepted_on >= $5::date and d.accepted_on < $6::date))
+  and (np.net_paid_cents < q.total_cents or (d.accepted_on >= $5::date and d.accepted_on < $6::date)
+    or exists (
+    select 1 from payments x
+    where x.clinic_id = q.clinic_id and x.quote_id = q.id
+      and x.paid_at >= $5::date and x.paid_at < $6::date))
 order by q.id
 `
 
@@ -310,7 +373,12 @@ left join lateral (
   limit 1
 ) lp on true
 where vc.clinic_id = $1
-  and (vc.status = 'open' or (vc.status = 'paid' and vc.charge_date >= $2::date and vc.charge_date < $3::date))
+  and (vc.status = 'open' or (vc.status = 'paid' and (
+    (vc.charge_date >= $2::date and vc.charge_date < $3::date)
+    or exists (
+      select 1 from payments x
+      where x.clinic_id = vc.clinic_id and x.visit_charge_id = vc.id
+        and x.paid_at >= $2::date and x.paid_at < $3::date))))
   and ($4::uuid is null or a.dentist_id = $4::uuid)
   and ($5::text = '' or immutable_unaccent(lower(pt.full_name)) like immutable_unaccent(lower($5::text)))
 order by vc.id
@@ -337,8 +405,9 @@ type ListReceivableVisitChargesRow struct {
 	LastInstallments *int32
 }
 
-// Cobranças de visita em aberto, e as pagas com data de cobrança no mês. O
-// valor é o da cobrança já com o desconto. O dentista é o da consulta.
+// Cobranças de visita em aberto, e as pagas com data de cobrança no mês ou
+// com lançamento do livro no mês. O valor é o da cobrança já com o desconto.
+// O dentista é o da consulta.
 func (q *Queries) ListReceivableVisitCharges(ctx context.Context, arg ListReceivableVisitChargesParams) ([]ListReceivableVisitChargesRow, error) {
 	rows, err := q.db.Query(ctx, listReceivableVisitCharges,
 		arg.ClinicID,
@@ -374,4 +443,26 @@ func (q *Queries) ListReceivableVisitCharges(ctx context.Context, arg ListReceiv
 		return nil, err
 	}
 	return items, nil
+}
+
+const sumReceivedInMonth = `-- name: SumReceivedInMonth :one
+select coalesce(sum(case kind when 'payment' then amount_cents else -amount_cents end), 0)::bigint as net_cents
+from payments
+where clinic_id = $1 and paid_at >= $2::date and paid_at < $3::date
+`
+
+type SumReceivedInMonthParams struct {
+	ClinicID   uuid.UUID
+	MonthStart time.Time
+	MonthEnd   time.Time
+}
+
+// O que entrou no mês pelo dia do pagamento: pagamentos menos estornos de toda
+// a clínica, de qualquer orçamento ou cobrança. Mesma regra do relatório de
+// recebimentos (ReceivedByDayMethod), então os dois fecham no mesmo mês.
+func (q *Queries) SumReceivedInMonth(ctx context.Context, arg SumReceivedInMonthParams) (int64, error) {
+	row := q.db.QueryRow(ctx, sumReceivedInMonth, arg.ClinicID, arg.MonthStart, arg.MonthEnd)
+	var net_cents int64
+	err := row.Scan(&net_cents)
+	return net_cents, err
 }

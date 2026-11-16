@@ -19,10 +19,14 @@ values (@clinic_id, @quote_id, @number, @due_date, @amount_cents, @method);
 -- tabela de conta a receber; o service monta as linhas e aplica status,
 -- vencimento e agrupamento em Go (funções puras). Os filtros de dentista e de
 -- busca (@name_pattern, @quote_number) valem igual nas três queries e
--- precisam mudar juntos. Só entra o que pode virar linha: orçamento com saldo
--- ou com vencimento no mês (as quitadas fora do mês não aparecem).
+-- precisam mudar juntos. Só entra o que pode virar linha: com saldo em aberto,
+-- com vencimento no mês (conta prevista) ou com lançamento do livro no mês
+-- (conta quitada ou estornada no mês: "Recebidas" é pelo dia do pagamento,
+-- qualquer que seja o vencimento; o Go confere o dia exato). As quitadas fora
+-- disso não aparecem.
 -- O líquido pago (pagamentos menos estornos) e o último pagamento (forma de
--- recebimento da conta quitada) saem do livro payments.
+-- recebimento da conta quitada) saem do livro payments; o dia de cada
+-- lançamento, de ListReceivableLedger.
 
 -- name: ListReceivableInstallments :many
 -- Parcelas dos orçamentos aceitos, com todas as parcelas do orçamento: o
@@ -51,7 +55,11 @@ where q.clinic_id = @clinic_id and q.status = 'accepted'
   and (np.net_paid_cents < q.total_cents or exists (
     select 1 from quote_installments m
     where m.clinic_id = q.clinic_id and m.quote_id = q.id
-      and m.due_date >= @month_start::date and m.due_date < @month_end::date))
+      and m.due_date >= @month_start::date and m.due_date < @month_end::date)
+    or exists (
+    select 1 from payments x
+    where x.clinic_id = q.clinic_id and x.quote_id = q.id
+      and x.paid_at >= @month_start::date and x.paid_at < @month_end::date))
 order by q.id, qi.number;
 
 -- name: ListReceivableQuoteBalances :many
@@ -80,12 +88,17 @@ where q.clinic_id = @clinic_id and q.status = 'accepted' and q.total_cents > 0
   and (sqlc.narg('dentist_id')::uuid is null or q.dentist_id = sqlc.narg('dentist_id')::uuid)
   and (@name_pattern::text = '' or immutable_unaccent(lower(pt.full_name)) like immutable_unaccent(lower(@name_pattern::text))
     or q.number = sqlc.narg('quote_number')::int)
-  and (np.net_paid_cents < q.total_cents or (d.accepted_on >= @month_start::date and d.accepted_on < @month_end::date))
+  and (np.net_paid_cents < q.total_cents or (d.accepted_on >= @month_start::date and d.accepted_on < @month_end::date)
+    or exists (
+    select 1 from payments x
+    where x.clinic_id = q.clinic_id and x.quote_id = q.id
+      and x.paid_at >= @month_start::date and x.paid_at < @month_end::date))
 order by q.id;
 
 -- name: ListReceivableVisitCharges :many
--- Cobranças de visita em aberto, e as pagas com data de cobrança no mês. O
--- valor é o da cobrança já com o desconto. O dentista é o da consulta.
+-- Cobranças de visita em aberto, e as pagas com data de cobrança no mês ou
+-- com lançamento do livro no mês. O valor é o da cobrança já com o desconto.
+-- O dentista é o da consulta.
 select
   vc.id as charge_id, vc.patient_id, pt.full_name as patient_name, tp.number as plan_number,
   pr.name as procedure_name, vc.charge_date, (vc.amount_cents - vc.discount_cents)::bigint as amount_cents,
@@ -106,7 +119,32 @@ left join lateral (
   limit 1
 ) lp on true
 where vc.clinic_id = @clinic_id
-  and (vc.status = 'open' or (vc.status = 'paid' and vc.charge_date >= @month_start::date and vc.charge_date < @month_end::date))
+  and (vc.status = 'open' or (vc.status = 'paid' and (
+    (vc.charge_date >= @month_start::date and vc.charge_date < @month_end::date)
+    or exists (
+      select 1 from payments x
+      where x.clinic_id = vc.clinic_id and x.visit_charge_id = vc.id
+        and x.paid_at >= @month_start::date and x.paid_at < @month_end::date))))
   and (sqlc.narg('dentist_id')::uuid is null or a.dentist_id = sqlc.narg('dentist_id')::uuid)
   and (@name_pattern::text = '' or immutable_unaccent(lower(pt.full_name)) like immutable_unaccent(lower(@name_pattern::text)))
 order by vc.id;
+
+-- name: ListReceivableLedger :many
+-- Pagamentos (+) e estornos (-) dos orçamentos e das cobranças de visita
+-- dados, na ordem em que o líquido pago evolui (dia, depois criação). Dá o dia
+-- em que cada conta foi quitada.
+select
+  p.quote_id, p.visit_charge_id, p.paid_at,
+  (case p.kind when 'payment' then p.amount_cents else -p.amount_cents end)::bigint as signed_cents
+from payments p
+where p.clinic_id = @clinic_id
+  and (p.quote_id = any(@quote_ids::uuid[]) or p.visit_charge_id = any(@charge_ids::uuid[]))
+order by p.paid_at, p.created_at, p.id;
+
+-- name: SumReceivedInMonth :one
+-- O que entrou no mês pelo dia do pagamento: pagamentos menos estornos de toda
+-- a clínica, de qualquer orçamento ou cobrança. Mesma regra do relatório de
+-- recebimentos (ReceivedByDayMethod), então os dois fecham no mesmo mês.
+select coalesce(sum(case kind when 'payment' then amount_cents else -amount_cents end), 0)::bigint as net_cents
+from payments
+where clinic_id = @clinic_id and paid_at >= @month_start::date and paid_at < @month_end::date;
