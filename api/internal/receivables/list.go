@@ -369,10 +369,17 @@ func groupTotals(rows []Row) Groups {
 // Indicators são os indicadores do painel; não mudam com os filtros.
 type Indicators struct {
 	// OverdueCount é o selo da aba: quantidade de contas vencidas.
-	OverdueCount       int64
-	OverdueCents       br.Cents // em aberto com vencimento antes de hoje
-	DueTodayCents      br.Cents
-	NextWeekCents      br.Cents // de amanhã até hoje + 7
+	OverdueCount  int64
+	OverdueCents  br.Cents // em aberto com vencimento antes de hoje
+	DueTodayCount int64
+	DueTodayCents br.Cents
+	NextWeekCount int64
+	NextWeekCents br.Cents // de amanhã até hoje + 7
+	// Pacientes distintos de cada indicador: quem deve mais de uma conta
+	// do grupo conta uma vez.
+	OverduePatients    int64
+	DueTodayPatients   int64
+	NextWeekPatients   int64
 	ReceivedMonthCents br.Cents // o que já foi recebido das contas com vencimento no mês
 	PlannedMonthCents  br.Cents // valor de todas as contas com vencimento no mês
 	ReceivedPercent    int      // recebido sobre previsto, arredondado
@@ -382,24 +389,37 @@ type Indicators struct {
 func indicators(rows []Row, now time.Time) Indicators {
 	start, end := monthBounds(dateOf(now))
 	var ind Indicators
+	overdue, dueToday, nextWeek := patientSet{}, patientSet{}, patientSet{}
 	for _, r := range rows {
 		switch {
 		case r.Status == StatusOverdue:
 			ind.OverdueCount++
 			ind.OverdueCents += r.OpenCents
+			overdue.add(r.PatientID)
 		case r.Status == StatusDueToday:
+			ind.DueTodayCount++
 			ind.DueTodayCents += r.OpenCents
+			dueToday.add(r.PatientID)
 		case r.Status == StatusUpcoming && r.Days <= 7:
+			ind.NextWeekCount++
 			ind.NextWeekCents += r.OpenCents
+			nextWeek.add(r.PatientID)
 		}
 		if inMonth(r.DueDate, start, end) {
 			ind.PlannedMonthCents += r.AmountCents
 			ind.ReceivedMonthCents += r.AmountCents - r.OpenCents
 		}
 	}
+	ind.OverduePatients, ind.DueTodayPatients, ind.NextWeekPatients = overdue.len(), dueToday.len(), nextWeek.len()
 	ind.ReceivedPercent = percentOf(ind.ReceivedMonthCents, ind.PlannedMonthCents)
 	return ind
 }
+
+// patientSet conta pacientes distintos.
+type patientSet map[uuid.UUID]struct{}
+
+func (s patientSet) add(id uuid.UUID) { s[id] = struct{}{} }
+func (s patientSet) len() int64       { return int64(len(s)) }
 
 // percentOf é part sobre whole em porcentagem inteira, arredondada; 0 se
 // whole não é positivo.

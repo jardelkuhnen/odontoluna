@@ -3,7 +3,7 @@ import type { Installment } from '~/types/installments'
 import type { Receivable, ReceivableGroups, ReceivableOrigin } from '~/types/receivables'
 import {
   agingRows, displayCents, groupReceivables, installmentReceiveSummary, methodText, originText, partialPaymentHint,
-  receivableKey, receivablesCsvName, receivablesFooter, receiveFormDefaults, receiveSummaryOf
+  indicatorHint, receivableKey, receivablesCsvName, receivablesFooter, receiveFormDefaults, receiveSummaryOf
 } from '~/utils/receivables'
 
 const origin = (patch: Partial<ReceivableOrigin> = {}): ReceivableOrigin => ({
@@ -24,6 +24,21 @@ const groups: ReceivableGroups = {
   upcoming: { count: 4, total_cents: 289000 },
   paid: { count: 5, total_cents: 475000 }
 }
+
+describe('indicatorHint', () => {
+  it.each([
+    ['sem contas', 0, undefined, 'Nenhuma parcela'],
+    ['sem contas, com pacientes', 0, 0, 'Nenhuma parcela'],
+    ['uma conta', 1, undefined, '1 parcela'],
+    ['várias contas', 2, undefined, '2 parcelas'],
+    ['uma parcela e um paciente', 1, 1, '1 parcela · 1 paciente'],
+    ['várias parcelas, um paciente', 4, 1, '4 parcelas · 1 paciente'],
+    ['várias parcelas e pacientes', 4, 3, '4 parcelas · 3 pacientes'],
+    ['uma parcela, vários pacientes (dado incoerente, mas o texto não esconde)', 1, 2, '1 parcela · 2 pacientes']
+  ] as const)('%s', (_, count, patients, expected) => {
+    expect(indicatorHint(count, patients)).toBe(expected)
+  })
+})
 
 describe('originText', () => {
   it.each([

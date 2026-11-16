@@ -309,13 +309,70 @@ func TestIndicators(t *testing.T) {
 	assert.Equal(t, Indicators{
 		OverdueCount:       2,
 		OverdueCents:       30000,
+		OverduePatients:    1, // as linhas do helper são do mesmo paciente
+		DueTodayCount:      1,
 		DueTodayCents:      40000,
+		DueTodayPatients:   1,
+		NextWeekCount:      3,
 		NextWeekCents:      80000 + 160000 + 780000,
+		NextWeekPatients:   1,
 		ReceivedMonthCents: 640000 + 500000,
 		PlannedMonthCents:  10000 + 40000 + 80000 + 160000 + 320000 + 640000 + 1280000,
 		ReceivedPercent:    int((int64(640000+500000)*100 + 2530000/2) / 2530000),
 	}, got)
 	assert.Equal(t, Indicators{}, indicators(nil, now15))
+}
+
+// forPatient devolve a linha do paciente n.
+func forPatient(r Row, n byte) Row {
+	r.PatientID = uid(100 + n)
+	return r
+}
+
+func TestIndicatorsCountsAndDistinctPatients(t *testing.T) {
+	t.Parallel()
+	tests := []struct {
+		name string
+		rows []Row
+		want [6]int64 // vencidas, hoje e próximos 7 dias: contas e pacientes
+	}{
+		{"sem linhas", nil, [6]int64{}},
+		{"uma conta de cada", []Row{
+			forPatient(row(1, -1, 100, 100), 1), forPatient(row(2, 0, 100, 100), 2), forPatient(row(3, 1, 100, 100), 3),
+		}, [6]int64{1, 1, 1, 1, 1, 1}},
+		{"paciente repetido conta uma vez", []Row{
+			forPatient(row(1, -1, 100, 100), 1), forPatient(row(2, -30, 100, 100), 1), forPatient(row(3, -2, 100, 100), 2),
+			forPatient(row(4, 0, 100, 100), 1), forPatient(row(5, 0, 100, 100), 1),
+			forPatient(row(6, 2, 100, 100), 3), forPatient(row(7, 3, 100, 100), 3), forPatient(row(8, 4, 100, 100), 4),
+		}, [6]int64{3, 2, 2, 1, 3, 2}},
+		{"o mesmo paciente em indicadores diferentes conta em cada um", []Row{
+			forPatient(row(1, -1, 100, 100), 1), forPatient(row(2, 0, 100, 100), 1), forPatient(row(3, 5, 100, 100), 1),
+		}, [6]int64{1, 1, 1, 1, 1, 1}},
+		{"limite dos 7 dias: dia 7 entra, dia 8 não", []Row{
+			forPatient(row(1, 7, 100, 100), 1), forPatient(row(2, 8, 100, 100), 2),
+		}, [6]int64{0, 0, 0, 0, 1, 1}},
+		{"vence hoje não entra nos próximos 7 dias nem nos vencidos", []Row{
+			forPatient(row(1, 0, 100, 100), 1),
+		}, [6]int64{0, 0, 1, 1, 0, 0}},
+		{"vencida ontem", []Row{forPatient(row(1, -1, 100, 100), 1)}, [6]int64{1, 1, 0, 0, 0, 0}},
+		{"quitadas e fora de alcance não contam", []Row{
+			forPatient(row(1, -3, 100, 0), 1), forPatient(row(2, 0, 100, 0), 2), forPatient(row(3, 3, 100, 0), 3),
+			forPatient(row(4, 30, 100, 100), 4),
+		}, [6]int64{}},
+		{"parcela parcialmente paga conta como uma conta em aberto", []Row{
+			forPatient(row(1, 2, 100, 40), 1),
+		}, [6]int64{0, 0, 0, 0, 1, 1}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			got := indicators(tt.rows, now15)
+			assert.Equal(t, tt.want, [6]int64{
+				got.OverdueCount, got.OverduePatients, got.DueTodayCount, got.DueTodayPatients,
+				got.NextWeekCount, got.NextWeekPatients,
+			})
+		})
+	}
 }
 
 func TestPercentOf(t *testing.T) {
