@@ -26,8 +26,10 @@ e leva até o PR aberto.
 <lista; fora dela, pare e reporte (AGENTS.md §14)>
 
 ## Ambiente
-- Portas do worktree: DB <n>, API <n>, WEB <n> (ver skill odontoluna-task-sessions:
-  banco e seed são subidos na mão; a API usa `make -C api run HTTP_ADDR=:<API>`).
+- Portas do worktree: DB <n>, API <n>, WEB <n>. Se o banco ainda não estiver
+  de pé, o primeiro passo é `WT_SETUP_BOOT=1 bash scripts/wt-setup.sh` na raiz
+  do worktree (skill odontoluna-task-sessions). A API usa
+  `make -C api run HTTP_ADDR=:<API>`.
 - Não leia nem imprima o `.env`. Docker travado: não reinicie o Colima, comente
   na issue e pare.
 

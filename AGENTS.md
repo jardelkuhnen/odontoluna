@@ -610,10 +610,12 @@ confirmação a cada passo. Comandos detalhados na skill `orca-linear`
 
 Skill do repositório em `.claude/skills/odontoluna-task-sessions/SKILL.md`.
 Cada issue que gera código roda numa sessão do Orca com worktree próprio e a
-issue vinculada (`orca worktree create --linear-issue`), no máximo duas sessões
-pesadas por vez. A skill traz o lançamento, o preparo do ambiente, o modelo de
-brief e o encerramento (CI, merge, `orca worktree rm --run-hooks`). Não entra
-em `skills-lock.json`.
+issue vinculada (`orca worktree create --linear-issue --setup skip`), no máximo
+duas sessões pesadas por vez. O ambiente vem dos scripts do projeto:
+`WT_SETUP_BOOT=1 bash scripts/wt-setup.sh` na criação e `scripts/wt-teardown.sh`
+(archive do `orca worktree rm --run-hooks`) no fim. A skill traz o lançamento, o
+modelo de brief e o encerramento (CI, merge, remoção). Não entra em
+`skills-lock.json`.
 
 ### Migrations em ambiente autorizado (skill `odontoluna-migrations`)
 

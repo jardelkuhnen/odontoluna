@@ -36,17 +36,35 @@ da conversa para entregar tarefa: ela não aparece no Orca e some com a sessão.
 
 ## Lançar
 
-`orca.yaml` liga `scripts/wt-setup.sh` (setup) e `scripts/wt-teardown.sh`
-(archive). Crie o worktree pelo Orca, com a issue vinculada e a branch do
-Linear, para o fluxo `orca linear ... --current` do AGENTS.md §14 funcionar:
+O ambiente de cada worktree vem dos scripts do projeto, ligados no
+`orca.yaml`: `scripts/wt-setup.sh` (setup) e `scripts/wt-teardown.sh`
+(archive). Eles funcionam também chamados à mão na raiz do worktree.
+
+**1. Criar o worktree** pelo Orca, com a issue vinculada e a branch do Linear,
+para o `orca linear ... --current` do AGENTS.md §14 funcionar. Use
+`--setup skip`: o hook rodaria o `wt-setup.sh` sem `WT_SETUP_BOOT` e, com o
+`.env` já criado, o script sai cedo e nunca sobe o banco.
 
 ```text
 orca worktree create --name <jbk-NNN-slug> --repo path:<raiz-do-repo> \
   --base-branch origin/develop --branch <gitBranchName do Linear> \
-  --linear-issue JBK-NNN --no-parent --setup run --json
+  --linear-issue JBK-NNN --no-parent --setup skip --json
 ```
 
-Depois, uma de duas formas (confira `--help`; flags conferidas em 16/11/2026):
+**2. Rodar o setup do projeto** na raiz do novo worktree. Gera o `.env`
+(projeto do compose `odl-<slug>` e portas próprias, sem colidir com outros
+worktrees), sobe db e mailpit, aplica as migrations e o seed demo:
+
+```bash
+WT_SETUP_BOOT=1 bash scripts/wt-setup.sh
+(cd web && npm ci)          # só se a tarefa toca o web
+```
+
+Faça isso antes de lançar a sessão. Na forma `--prompt`, a sessão começa
+sozinha: o primeiro passo do brief é rodar esse script.
+
+**3. Lançar a sessão**, de uma de duas formas (confira `--help`; flags
+conferidas em 16/11/2026):
 
 - **O resultado volta para quem coordena** (conferir CI, mesclar, limpar):
   `orca orchestration worker-start --spec-file <brief.md> --worktree path:<worktree> --agent claude --keep-open`
@@ -59,17 +77,10 @@ Worktree criado por `git worktree add` não tem vínculo com o Linear: o
 
 O brief da sessão segue [BRIEF.md](BRIEF.md).
 
-## Preparar o ambiente (o setup não sobe o banco)
+## Usar o ambiente do worktree
 
-O hook de setup só gera o `.env` (projeto do compose e portas próprias).
-`WT_SETUP_BOOT=1` sobe o banco, mas o script sai logo se o `.env` já existe;
-depois do `worktree create` suba na mão, na raiz do worktree:
-
-```bash
-docker compose up -d --wait db mailpit
-make -C api migrate seed
-(cd web && npm ci)          # só se a tarefa toca o web
-```
+O `wt-setup.sh` não sobrescreve um `.env` existente. Por isso o passo 2 de
+"Lançar" é o único que sobe o banco; rodar o script de novo depois não faz nada.
 
 - Nunca leia nem faça `source` do `.env` (leitura negada; ele tem linha que
   não parseia). Portas: `grep -E '^(DB_PORT|API_PORT|WEB_PORT)=' .env`.
@@ -79,8 +90,10 @@ make -C api migrate seed
   `TARGET_URL` do Playwright: `http://localhost:<WEB_PORT>`.
 - Confira a porta livre com `lsof -iTCP:<porta> -sTCP:LISTEN` antes de subir e
   pare só o que a sessão subiu. Nada de `pkill` genérico: derruba a API de outra sessão.
-- Banco semeado antes de uma mudança de seed não se atualiza: recrie o banco
-  (`docker compose down -v`, `up -d --wait db mailpit`, `make -C api migrate seed`).
+- Banco semeado antes de uma mudança de seed não se atualiza: recrie-o com
+  `bash scripts/wt-teardown.sh` (remove containers, volumes e rede do projeto, e
+  mantém o `.env`), `docker compose up -d --wait db mailpit` e
+  `make -C api migrate seed`.
 
 ## Encerrar
 
@@ -88,10 +101,13 @@ make -C api migrate seed
    Ela não mescla nem remove worktree.
 2. `gh pr checks <n> --watch`; com CI verde e `mergeStateStatus` `CLEAN`:
    `gh pr merge <n> --squash`. A issue com `Closes JBK-NNN` vai a `Done` sozinha.
-3. `orca worktree rm --worktree path:<worktree> --run-hooks`. Só remova worktree de
-   tarefa concluída; passo humano pendente (ex.: medir em aparelho) mantém.
+3. `orca worktree rm --worktree path:<worktree> --run-hooks`: o hook `archive`
+   roda o `scripts/wt-teardown.sh` (compose down -v e limpeza de containers,
+   volumes e redes do projeto `odl-<slug>`) antes de remover. Só remova worktree
+   de tarefa concluída; passo humano pendente (ex.: medir em aparelho) mantém.
 4. Se o archive estourar por Docker parado, resolva o Docker e repita. Não use
-   `--allow-failed-archive-hook`: deixa containers e volumes órfãos.
+   `--allow-failed-archive-hook`: deixa containers e volumes órfãos. O
+   `wt-teardown.sh` também pode ser rodado à mão na raiz do worktree.
 5. `settings.json` nega `git branch -D` e push direto em `develop`/`main`.
    Limpeza de branch (local ou remota) é com a pessoa.
 
