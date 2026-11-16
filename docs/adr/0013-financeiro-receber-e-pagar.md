@@ -2,6 +2,11 @@
 
 **Status:** aceita (15/11/2026) · **Contexto:** JBK-129
 
+> **Nota de 16/11/2026 (JBK-140):** a descrição das dependências de
+> `receivables` neste ADR (services de `visitcharges` e `patients`) não
+> bate com o código. Ver "Correção de 16/11/2026" no fim; o texto original
+> fica como foi aceito.
+
 ## Problema
 
 O painel "Financeiro" mostra o que os pacientes devem (a receber) e o que a
@@ -87,3 +92,26 @@ de documentação da JBK-129.
   `quote_installments` e `visit_charges` já dizem.
 - **Quitar a parcela escolhida pelo cliente:** o `POST /payments` não tem
   parcela, e o livro não pode mudar.
+
+## Correção de 16/11/2026 (JBK-140)
+
+Ao implementar, `receivables` ficou com menos dependências do que a decisão
+acima descreve. O que vale hoje, e o que o AGENTS.md §5 já diz:
+
+- `receivables` importa **só** `payments` (`Service.Balance`, para o total
+  pago líquido de estorno) e `quotes`. Não importa `visitcharges` nem
+  `patients`.
+- Pacientes e cobranças de visita são lidos com **queries próprias** do
+  domínio (`api/db/queries/receivables.sql`, com `join` em `patients` e
+  `visit_charges`, sempre com `clinic_id`), como é uma lista de leitura. Isso
+  evita duas arestas e o custo de um service por linha.
+- Direção das dependências, no lugar do bloco da seção "Direção das
+  dependências":
+
+```
+receivables → payments → quotes
+payables    (só platform)
+```
+
+O restante do ADR continua valendo: as parcelas moram em `receivables`, o
+valor pago é calculado e `payables` é independente.
