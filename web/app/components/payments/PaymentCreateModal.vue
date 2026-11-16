@@ -1,19 +1,16 @@
 <script setup lang="ts">
 /**
  * Registra um pagamento de um orçamento aceito ou de uma cobrança de visita; o
- * valor padrão é o saldo devedor, ou `defaultCents` (a parcela a receber), e
- * `dueCents` segue como teto.
+ * valor padrão e o teto são o saldo devedor (`dueCents`).
  */
 import { ApiError } from '~/composables/useApi'
-import type { Payment, PaymentMethod } from '~/types/api'
+import type { Payment } from '~/types/api'
 
 const props = defineProps<{
   open: boolean
   quoteId?: string
   visitChargeId?: string
   dueCents: number
-  defaultCents?: number
-  defaultMethod?: PaymentMethod
 }>()
 
 const emit = defineEmits<{
@@ -32,8 +29,8 @@ const isSubmitting = ref(false)
 watch(() => props.open, (isOpen) => {
   if (!isOpen) return
   Object.assign(form, {
-    method: props.defaultMethod ?? 'pix', installments: 1,
-    amount: centsToPriceInput(props.defaultCents ?? props.dueCents), paid_at: todayInSaoPaulo(new Date())
+    method: 'pix', installments: 1,
+    amount: centsToPriceInput(props.dueCents), paid_at: todayInSaoPaulo(new Date())
   })
   errors.value = {}
   formError.value = null

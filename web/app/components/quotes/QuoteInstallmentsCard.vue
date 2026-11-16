@@ -26,6 +26,9 @@ const canWrite = computed(() => auth.hasRole(...PAYMENT_WRITE_ROLES))
 const hasInstallments = computed(() => !!data.value?.installments.length)
 const receiveIndex = computed(() => data.value ? firstOpenIndex(data.value.installments) : -1)
 const receiving = computed(() => data.value?.installments[receiveIndex.value] ?? null)
+const receiveSummary = computed(() => data.value && receiving.value
+  ? installmentReceiveSummary(props.quote, receiving.value, data.value.installments.length, data.value.balance.due_cents)
+  : null)
 
 const isModalOpen = ref(false)
 const isPayOpen = ref(false)
@@ -184,14 +187,11 @@ async function refreshAll() {
         :installments="data.installments"
         @saved="refreshAll()"
       />
-      <PaymentCreateModal
-        v-if="receiving"
+      <ReceivableReceiveModal
+        v-if="receiveSummary"
         v-model:open="isPayOpen"
-        :quote-id="quote.id"
-        :due-cents="data.balance.due_cents"
-        :default-cents="Math.min(receiving.open_cents, data.balance.due_cents)"
-        :default-method="receiving.method ?? undefined"
-        @created="refreshAll()"
+        :summary="receiveSummary"
+        @received="refreshAll()"
       />
     </template>
     <USkeleton
