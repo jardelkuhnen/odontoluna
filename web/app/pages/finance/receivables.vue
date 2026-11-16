@@ -118,16 +118,18 @@ async function onReceived() {
         dot="danger"
         danger
         :value="formatMoney(summary.overdue_cents)"
-        :hint="countLabel(summary.overdue_count, 'parcela', 'parcelas')"
+        :hint="indicatorHint(summary.overdue_count, summary.overdue_patients)"
       />
       <FinanceIndicator
         label="Vence hoje"
         dot="warning"
         :value="formatMoney(summary.due_today_cents)"
+        :hint="indicatorHint(summary.due_today_count)"
       />
       <FinanceIndicator
         label="Próximos 7 dias"
         :value="formatMoney(summary.next_7_days_cents)"
+        :hint="indicatorHint(summary.next_7_days_count)"
       />
       <FinanceIndicator
         :label="`Recebido em ${monthLabel}`"

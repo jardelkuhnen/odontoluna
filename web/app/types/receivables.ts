@@ -54,12 +54,20 @@ export interface AgingBucket {
   total_cents: number
 }
 
-/** Os indicadores e o atraso não dependem dos filtros; `groups` segue o filtro (conjunto inteiro, não só a página). */
+/**
+ * Os indicadores e o atraso não dependem dos filtros; `groups` segue o filtro (conjunto inteiro, não só a página).
+ * Cada indicador traz a quantidade de contas e de pacientes distintos (`*_patients`).
+ */
 export interface ReceivableSummary {
   overdue_count: number
   overdue_cents: number
+  overdue_patients: number
+  due_today_count: number
   due_today_cents: number
+  due_today_patients: number
+  next_7_days_count: number
   next_7_days_cents: number
+  next_7_days_patients: number
   received_month_cents: number
   planned_month_cents: number
   received_percent: number

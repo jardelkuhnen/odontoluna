@@ -65,6 +65,16 @@ export function receivablesFooter(
   })
 }
 
+/**
+ * Apoio de um indicador do resumo: "4 parcelas · 3 pacientes", "1 parcela · 1 paciente".
+ * Sem `patients`, só a quantidade ("2 parcelas"). Sem contas: "Nenhuma parcela".
+ */
+export function indicatorHint(count: number, patients?: number): string {
+  if (count === 0) return 'Nenhuma parcela'
+  const accounts = countLabel(count, 'parcela', 'parcelas')
+  return patients === undefined ? accounts : `${accounts} · ${countLabel(patients, 'paciente', 'pacientes')}`
+}
+
 /** Nome do CSV baixado: `contas-a-receber-2026-11-13.csv`. */
 export function receivablesCsvName(today: string): string {
   return `contas-a-receber-${today}.csv`
