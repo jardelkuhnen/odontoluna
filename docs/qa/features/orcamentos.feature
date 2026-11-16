@@ -4,8 +4,10 @@ Funcionalidade: Parcelas do orçamento
   Como administrador ou recepção
   Quero parcelar o orçamento, ajustar as parcelas e receber a parcela em aberto mais antiga
 
-  # O seed parcela só o orçamento aceito de "Fernanda Lima Ribeiro": 6 parcelas mensais no
-  # boleto, as três primeiras quitadas e a quarta paga em parte (metade do total já paga). Os orçamentos aceitos de
+  # O seed parcela o orçamento aceito de "Fernanda Lima Ribeiro": 6 parcelas mensais no
+  # boleto, as três primeiras quitadas e a quarta paga em parte (metade do total já paga). Os
+  # orçamentos dos planos de ortodontia de "Carlos Eduardo Pereira" (5 parcelas) e "Camila
+  # Rodrigues Dias" (2 parcelas) também vêm parcelados. Os orçamentos aceitos de
   # "João Pedro Santos" (quitado) e "Luciana Ferreira Gomes" (em aberto) ficam sem parcelas.
   # Os vencimentos do seed são relativos ao dia em que ele rodou: os cenários conferem
   # situação e valores, não datas fixas. Cenários que gravam parcelas ou pagamentos
