@@ -11,6 +11,8 @@ Funcionalidade: Financeiro
   # dias seguintes os grupos mudam: os cenários conferem situação, textos e somas, e os valores
   # do dia do seed só aparecem como exemplo. Cenários @escreve de "A receber" recebem de
   # verdade: rode-os em banco recém-semeado.
+  # "Recebidas" é o grupo do mês corrente: conta quitada com vencimento em mês anterior (como as
+  # cobranças de plano vencidas do seed) sai de "Em aberto" e não aparece em "Recebidas".
 
   Esquema do Cenário: Menu e abas por papel
     Dado que entrei como "<email>"
@@ -111,6 +113,7 @@ Funcionalidade: Financeiro
     E escolho o filtro de situação "Pagas"
     Então vejo "Paga QA <rodada>" no grupo "Pagas em"
     E a linha "Paga QA <rodada>" mostra "Paga"
+    E o rodapé mostra "contas pagas em" com o nome do mês e "Total: R$"
 
   @admin @escreve
   Cenário: Buscar por descrição ou fornecedor
@@ -319,7 +322,7 @@ Funcionalidade: Financeiro
   Cenário: Receber o valor todo move a conta para "Recebidas"
     Dado que entrei como "admin@demo.odontoluna.dev"
     E que estou na página "/finance/receivables"
-    E que anotei o paciente e a origem de uma cobrança de visita em aberto
+    E que anotei o paciente e a origem de uma cobrança de consulta avulsa em aberto
     Quando clico em "Receber" nessa linha
     E clico em "Registrar" no modal
     Então vejo a mensagem "Recebimento registrado"
@@ -332,7 +335,7 @@ Funcionalidade: Financeiro
   Cenário: Cartão de crédito mostra "Parcelas" e a forma aparece na conta recebida
     Dado que entrei como "admin@demo.odontoluna.dev"
     E que estou na página "/finance/receivables"
-    E que anotei o paciente e a origem de uma cobrança de visita em aberto
+    E que anotei o paciente e a origem de uma parcela de orçamento em aberto com vencimento no mês corrente
     Quando clico em "Receber" nessa linha
     E escolho "Cartão de crédito" em "Forma de pagamento"
     Então vejo o campo "Parcelas" ao lado da forma

@@ -105,10 +105,10 @@ describe('payablesFooter', () => {
   it.each([
     ['open', '8 contas em aberto', 18236],
     ['overdue', '2 contas vencidas', 5000],
-    ['paid', '3 contas pagas', 6162],
+    ['paid', '3 contas pagas em novembro', 6162],
     ['all', '11 contas', 24398]
   ] as const)('filtro %s', (status, text, totalCents) => {
-    expect(payablesFooter(status, groups)).toEqual({ text, totalCents })
+    expect(payablesFooter(status, groups, '2026-11-13')).toEqual({ text, totalCents })
   })
 
   it('concorda no singular', () => {
@@ -116,10 +116,10 @@ describe('payablesFooter', () => {
       overdue: { count: 1, total_cents: 10 }, due_today: { count: 0, total_cents: 0 },
       upcoming: { count: 0, total_cents: 0 }, paid: { count: 1, total_cents: 20 }
     }
-    expect(payablesFooter('open', one).text).toBe('1 conta em aberto')
-    expect(payablesFooter('overdue', one).text).toBe('1 conta vencida')
-    expect(payablesFooter('paid', one).text).toBe('1 conta paga')
-    expect(payablesFooter('all', one).text).toBe('2 contas')
+    expect(payablesFooter('open', one, '2026-11-13').text).toBe('1 conta em aberto')
+    expect(payablesFooter('overdue', one, '2026-11-13').text).toBe('1 conta vencida')
+    expect(payablesFooter('paid', one, '2026-12-01').text).toBe('1 conta paga em dezembro')
+    expect(payablesFooter('all', one, '2026-11-13').text).toBe('2 contas')
   })
 
   it('sem contas', () => {
@@ -127,7 +127,7 @@ describe('payablesFooter', () => {
       overdue: { count: 0, total_cents: 0 }, due_today: { count: 0, total_cents: 0 },
       upcoming: { count: 0, total_cents: 0 }, paid: { count: 0, total_cents: 0 }
     }
-    expect(payablesFooter('open', none)).toEqual({ text: '0 contas em aberto', totalCents: 0 })
+    expect(payablesFooter('open', none, '2026-11-13')).toEqual({ text: '0 contas em aberto', totalCents: 0 })
   })
 })
 
