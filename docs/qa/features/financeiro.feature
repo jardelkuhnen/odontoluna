@@ -7,12 +7,14 @@ Funcionalidade: Financeiro
   # O seed ainda não traz contas a pagar; cada cenário cria as que usa, com o sufixo da rodada.
   # "A receber" vem montada do seed (parcelas e saldo de orçamento aceito, cobranças de visita).
   # No dia em que o seed rodou: 4 vencidas (R$ 2.586,65), 2 para hoje (R$ 1.877,50), 4 a vencer
-  # (R$ 3.133,35) e 5 recebidas em novembro. Os vencimentos são relativos a esse dia, então nos
+  # (R$ 3.133,35) e 6 recebidas em novembro. Os vencimentos são relativos a esse dia, então nos
   # dias seguintes os grupos mudam: os cenários conferem situação, textos e somas, e os valores
   # do dia do seed só aparecem como exemplo. Cenários @escreve de "A receber" recebem de
   # verdade: rode-os em banco recém-semeado.
-  # "Recebidas" é o grupo do mês corrente: conta quitada com vencimento em mês anterior (como as
-  # cobranças de plano vencidas do seed) sai de "Em aberto" e não aparece em "Recebidas".
+  # "Recebidas" e "Recebido em <mês>" contam pelo dia do pagamento, não pelo vencimento (JBK-145):
+  # conta quitada neste mês entra em "Recebidas", mesmo que tenha vencido em mês anterior (no seed,
+  # a parcela 3 do orçamento do paciente 2). Conta quitada em mês anterior não aparece nem em
+  # "Em aberto" nem em "Recebidas". A linha recebida mostra "Recebida em dd/mm" (dia do pagamento).
 
   Esquema do Cenário: Menu e abas por papel
     Dado que entrei como "<email>"
@@ -191,12 +193,41 @@ Funcionalidade: Financeiro
     E a linha a vencer mostra "Em" seguido dos dias
 
   @admin
+  Cenário: Conta atrasada de mês anterior, quitada neste mês, entra em "Recebidas" e no "Recebido em"
+    Dado que entrei como "admin@demo.odontoluna.dev"
+    E que estou na página "/finance/receivables"
+    Quando escolho o filtro de situação "Recebidas"
+    Então vejo a parcela 3 do orçamento do paciente 2 (no seed), com vencimento de mais de dois meses atrás
+    E a linha mostra "Recebida em" com o dia do pagamento, que é deste mês, e o valor total da parcela
+    E a linha não tem botão "Receber"
+    E o grupo "Recebidas em" soma essa parcela com as demais recebidas
+    E o rodapé mostra a mesma quantidade e o mesmo total do grupo
+    E o indicador "Recebido em" inclui o valor pago nela, embora o vencimento seja de outro mês
+    Quando escolho o filtro de situação "Em aberto"
+    Então essa parcela não aparece
+    Quando baixo o CSV com o filtro "Recebidas"
+    Então o arquivo traz essa parcela com o vencimento antigo, a situação "Recebida" e o dia do pagamento na coluna "Recebimento"
+
+  @admin @escreve
+  Cenário: Receber uma conta atrasada de mês anterior conta no mês do pagamento
+    Dado que entrei como "admin@demo.odontoluna.dev"
+    E que estou na página "/finance/receivables"
+    E que anotei o indicador "Recebido em" e uma conta vencida de mês anterior em aberto
+    Quando clico em "Receber" nessa linha
+    E clico em "Registrar" no modal
+    Então vejo a mensagem "Recebimento registrado"
+    E o indicador "Recebido em" sobe o valor pago, mesmo sem a conta vencer neste mês
+    Quando escolho o filtro de situação "Recebidas"
+    Então vejo essa conta no grupo "Recebidas em", com "Recebida em" e o dia de hoje
+    E o percentual do indicador pode passar de 100%, e a barra de progresso para em 100%
+
+  @admin
   Cenário: Contas recebidas mostram a forma do último pagamento
     Dado que entrei como "admin@demo.odontoluna.dev"
     E que estou na página "/finance/receivables"
     Quando escolho o filtro de situação "Recebidas"
     Então vejo o grupo "Recebidas em" com a quantidade e a soma das contas recebidas
-    E toda linha mostra o selo "Recebida", o valor total da conta e nenhum botão "Receber"
+    E toda linha mostra o selo "Recebida em" seguido de dia/mês do pagamento, o valor total da conta e nenhum botão "Receber"
     E a linha de uma parcela paga no cartão mostra "Cartão de crédito · 3x" na coluna "Forma" (no seed)
     E a linha de um saldo pago no débito mostra "Cartão de débito" (no seed)
 
@@ -209,7 +240,7 @@ Funcionalidade: Financeiro
     E o rodapé mostra "parcelas vencidas" e o mesmo total do indicador "Vencido"
     Quando escolho o filtro de situação "Recebidas"
     Então só vejo o grupo "Recebidas em"
-    E toda linha mostra o selo "Recebida" e não tem botão "Receber"
+    E toda linha mostra o selo "Recebida em" e não tem botão "Receber"
     E o rodapé mostra "recebidas em" com o nome do mês
     Quando escolho o filtro de situação "Todas"
     Então vejo os grupos que têm linha entre "Vencidas", "Hoje", "Próximos dias" e "Recebidas em"
@@ -329,7 +360,7 @@ Funcionalidade: Financeiro
     E essa conta não está mais na lista "Em aberto"
     Quando escolho o filtro de situação "Recebidas"
     Então vejo essa conta no grupo "Recebidas em"
-    E a linha mostra "Recebida", "PIX" e o valor total da cobrança, sem botão "Receber"
+    E a linha mostra "Recebida em" com o dia de hoje, "PIX" e o valor total da cobrança, sem botão "Receber"
 
   @admin @escreve
   Cenário: Cartão de crédito mostra "Parcelas" e a forma aparece na conta recebida

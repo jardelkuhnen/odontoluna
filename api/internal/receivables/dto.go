@@ -77,6 +77,7 @@ type receivableResponse struct {
 	PatientName   string           `json:"patient_name"`
 	Origin        originResponse   `json:"origin"`
 	DueDate       string           `json:"due_date"`
+	PaidOn        *string          `json:"paid_on"`
 	Method        *payments.Method `json:"method"`
 	Installments  *int32           `json:"installments"`
 	AmountCents   int64            `json:"amount_cents"`
@@ -85,12 +86,21 @@ type receivableResponse struct {
 	Days          int              `json:"days"`
 }
 
+// paidOnText é a data do pagamento que quitou a conta; nil se está em aberto.
+func paidOnText(r Row) *string {
+	if r.PaidOn.IsZero() {
+		return nil
+	}
+	s := r.PaidOn.Format(dateLayout)
+	return &s
+}
+
 func toReceivables(rows []Row) []receivableResponse {
 	out := make([]receivableResponse, len(rows))
 	for i, r := range rows {
 		out[i] = receivableResponse{
 			Kind: r.Kind, QuoteID: r.QuoteID, VisitChargeID: r.VisitChargeID, PatientID: r.PatientID,
-			PatientName: r.PatientName, Origin: originResponse(r.Origin), DueDate: r.DueDate.Format(dateLayout),
+			PatientName: r.PatientName, Origin: originResponse(r.Origin), DueDate: r.DueDate.Format(dateLayout), PaidOn: paidOnText(r),
 			Method: r.Method, Installments: r.Installments, AmountCents: int64(r.AmountCents),
 			OpenCents: int64(r.OpenCents), Status: r.Status, Days: r.Days,
 		}
@@ -117,8 +127,10 @@ type bucketResponse struct {
 }
 
 // summaryResponse: os indicadores e aging não dependem dos filtros; groups
-// segue o filtro. received_percent é received_month_cents sobre
-// planned_month_cents.
+// segue o filtro. received_month_cents é o líquido pago no mês pelo dia do
+// pagamento (de qualquer vencimento); planned_month_cents, o valor das contas
+// com vencimento no mês; received_percent, um sobre o outro, e passa de 100
+// quando entra conta atrasada.
 type summaryResponse struct {
 	OverdueCount       int64            `json:"overdue_count"`
 	OverdueCents       int64            `json:"overdue_cents"`

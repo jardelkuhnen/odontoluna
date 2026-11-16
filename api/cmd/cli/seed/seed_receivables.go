@@ -11,7 +11,7 @@ import (
 	"github.com/jardelkuhnen/odontoluna/api/internal/payments"
 )
 
-// O cenário de contas a receber do demo (GET /receivables, JBK-129) soma 15
+// O cenário de contas a receber do demo (GET /receivables, JBK-129) soma 16
 // contas em quatro grupos, com datas relativas ao dia do seed:
 //
 //	vencidas (4): duas cobranças de manutenção (seed_visit_charges.go) e as
@@ -20,8 +20,10 @@ import (
 //	hoje (2): a cobrança da consulta avulsa e o saldo do orçamento sem
 //	  parcelas do paciente 4 (seed_payments.go)
 //	a vencer (4): a parcela 6 do paciente 2, duas dos pacientes 1 e uma do 8
-//	recebidas no mês (5): o orçamento quitado do paciente 3 (sem parcelas) e
-//	  quatro parcelas quitadas dos pacientes 1 e 8
+//	recebidas no mês (6): o orçamento quitado do paciente 3 (sem parcelas),
+//	  quatro parcelas quitadas dos pacientes 1 e 8 e a parcela 3 do paciente
+//	  2, que venceu há mais de dois meses e foi quitada neste mês (JBK-145:
+//	  "recebidas" é pelo dia do pagamento, não pelo vencimento)
 //
 // Os pacientes 1 e 8 têm orçamento de plano de ortodontia (seed_plans.go),
 // que nasce sem parcelas nem pagamentos: aqui ganham o parcelamento e os
@@ -39,9 +41,9 @@ var demoPlanInstallments = []demoInstallment{
 // demoPlanPayments paga as primeiras parcelas de demoPlanInstallments: 60%
 // do orçamento do paciente 1 (3 de 5 parcelas) e 50% do do paciente 8 (1 de 2).
 var demoPlanPayments = []demoPayment{
-	{patient: orthoPatient, method: payments.MethodPix, percent: 2000, daysAgo: 14},
-	{patient: orthoPatient, method: payments.MethodCreditCard, installments: 3, percent: 4000, daysAgo: 3},
-	{patient: scheduledOrthoPatient, method: payments.MethodPix, percent: 5000, daysAgo: 6},
+	{patient: orthoPatient, method: payments.MethodPix, percent: 2000, daysAgo: 14, month: thisMonth},
+	{patient: orthoPatient, method: payments.MethodCreditCard, installments: 3, percent: 4000, daysAgo: 3, month: thisMonth},
+	{patient: scheduledOrthoPatient, method: payments.MethodPix, percent: 5000, daysAgo: 6, month: thisMonth},
 }
 
 // seedReceivables parcela e paga os orçamentos dos planos de ortodontia, pelos

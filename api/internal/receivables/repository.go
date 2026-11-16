@@ -155,5 +155,53 @@ func (r *Repository) Sources(ctx context.Context, clinicID uuid.UUID, sc Scope) 
 			NetPaidCents: br.Cents(row.NetPaidCents), Last: lastPayment(row.LastMethod, row.LastInstallments),
 		}
 	}
+	if err := r.attachLedgers(ctx, clinicID, quotes, chargeSources); err != nil {
+		return nil, nil, err
+	}
 	return quotes, chargeSources, nil
+}
+
+// attachLedgers lê o livro dos orçamentos e das cobranças lidos e põe os
+// lançamentos de cada um em Ledger, na ordem em que aconteceram.
+func (r *Repository) attachLedgers(ctx context.Context, clinicID uuid.UUID, quotes []QuoteSource, charges []ChargeSource) error {
+	if len(quotes)+len(charges) == 0 {
+		return nil
+	}
+	quoteIDs := make([]uuid.UUID, len(quotes))
+	for i, q := range quotes {
+		quoteIDs[i] = q.QuoteID
+	}
+	chargeIDs := make([]uuid.UUID, len(charges))
+	for i, c := range charges {
+		chargeIDs[i] = c.ID
+	}
+	entries, err := r.q.ListReceivableLedger(ctx, db.ListReceivableLedgerParams{ClinicID: clinicID, QuoteIds: quoteIDs, ChargeIds: chargeIDs})
+	if err != nil {
+		return err
+	}
+	byQuote := map[uuid.UUID][]Entry{}
+	byCharge := map[uuid.UUID][]Entry{}
+	for _, e := range entries {
+		entry := Entry{PaidAt: e.PaidAt, Cents: br.Cents(e.SignedCents)}
+		switch {
+		case e.QuoteID != nil:
+			byQuote[*e.QuoteID] = append(byQuote[*e.QuoteID], entry)
+		case e.VisitChargeID != nil:
+			byCharge[*e.VisitChargeID] = append(byCharge[*e.VisitChargeID], entry)
+		}
+	}
+	for i := range quotes {
+		quotes[i].Ledger = byQuote[quotes[i].QuoteID]
+	}
+	for i := range charges {
+		charges[i].Ledger = byCharge[charges[i].ID]
+	}
+	return nil
+}
+
+// ReceivedInMonth é o líquido do livro (pagamentos menos estornos) no mês que
+// começa em monthStart, pelo dia do pagamento.
+func (r *Repository) ReceivedInMonth(ctx context.Context, clinicID uuid.UUID, monthStart, monthEnd time.Time) (br.Cents, error) {
+	n, err := r.q.SumReceivedInMonth(ctx, db.SumReceivedInMonthParams{ClinicID: clinicID, MonthStart: monthStart, MonthEnd: monthEnd})
+	return br.Cents(n), err
 }

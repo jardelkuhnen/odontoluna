@@ -108,7 +108,9 @@ type Summary struct {
 }
 
 // Summary calcula o resumo. Os indicadores e as faixas usam todas as contas
-// da clínica; os grupos, o conjunto filtrado inteiro, não só a página.
+// da clínica; os grupos, o conjunto filtrado inteiro, não só a página. O
+// recebido do mês é o líquido do livro pelo dia do pagamento, como o relatório
+// de recebimentos.
 func (s *Service) Summary(ctx context.Context, clinicID uuid.UUID, f Filter, now time.Time) (Summary, error) {
 	all, err := s.rows(ctx, clinicID, Filter{}, now)
 	if err != nil {
@@ -120,8 +122,13 @@ func (s *Service) Summary(ctx context.Context, clinicID uuid.UUID, f Filter, now
 			return Summary{}, err
 		}
 	}
+	start, end := monthBounds(dateOf(now))
+	received, err := s.repo.ReceivedInMonth(ctx, clinicID, start, end)
+	if err != nil {
+		return Summary{}, err
+	}
 	return Summary{
-		Indicators: indicators(all, now),
+		Indicators: indicators(all, received, now),
 		Aging:      aging(all),
 		Groups:     groupTotals(selectRows(scoped, f, now)),
 	}, nil

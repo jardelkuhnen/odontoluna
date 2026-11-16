@@ -59,6 +59,10 @@ type Row struct {
 	PatientName   string
 	Origin        Origin
 	DueDate       time.Time
+	// PaidOn é o dia do pagamento que quitou a conta (data sem hora, UTC
+	// 00:00); zero enquanto há valor em aberto. É ele que põe a conta quitada
+	// em "Recebidas" de um mês, não o vencimento.
+	PaidOn time.Time
 	// Method é a forma prevista na conta em aberto (parcela) e a do último
 	// pagamento na quitada; nil quando não há. Installments é o parcelamento
 	// do crédito do último pagamento.
@@ -95,8 +99,54 @@ func lastPayment(method string, installments *int32) *LastPayment {
 	return &LastPayment{Method: payments.Method(method), Installments: installments}
 }
 
+// Entry é um lançamento do livro payments de um orçamento ou de uma cobrança:
+// o pagamento (Cents positivo) ou o estorno (negativo), no dia PaidAt (data
+// sem hora, UTC 00:00).
+type Entry struct {
+	PaidAt time.Time
+	Cents  br.Cents
+}
+
+// settledOn devolve o dia em que o líquido pago passou a cobrir threshold e
+// não deixou mais de cobrir até o fim do livro, que vem na ordem em que os
+// lançamentos aconteceram. false quando o líquido não cobre threshold. Um
+// estorno que reabre a conta apaga a data; o pagamento seguinte que a quita
+// de novo a refaz.
+func settledOn(ledger []Entry, threshold br.Cents) (time.Time, bool) {
+	if threshold <= 0 {
+		return time.Time{}, false
+	}
+	var net br.Cents
+	var at time.Time
+	var settled bool
+	for _, e := range ledger {
+		net += e.Cents
+		switch {
+		case net < threshold:
+			settled = false
+		case !settled:
+			at, settled = e.PaidAt, true
+		}
+	}
+	if !settled {
+		return time.Time{}, false
+	}
+	return at, true
+}
+
+// paidDay é o dia que a conta quitada foi paga: o do lançamento que cobriu
+// threshold (o valor acumulado até ela). Sem lançamento que a cubra, como a
+// cobrança de valor zero, vale o vencimento.
+func paidDay(ledger []Entry, threshold br.Cents, due time.Time) time.Time {
+	if at, ok := settledOn(ledger, threshold); ok {
+		return at
+	}
+	return due
+}
+
 // QuoteSource é um orçamento aceito com o que se lê dele e do livro. Sem
-// Installments, vira uma linha de saldo com vencimento em AcceptedOn.
+// Installments, vira uma linha de saldo com vencimento em AcceptedOn. Ledger
+// são os pagamentos e estornos do orçamento, em ordem.
 type QuoteSource struct {
 	QuoteID      uuid.UUID
 	PatientID    uuid.UUID
@@ -106,6 +156,7 @@ type QuoteSource struct {
 	NetPaidCents br.Cents // pagamentos menos estornos
 	AcceptedOn   time.Time
 	Last         *LastPayment
+	Ledger       []Entry
 	Installments []Installment
 }
 
@@ -120,6 +171,7 @@ type ChargeSource struct {
 	AmountCents   br.Cents
 	NetPaidCents  br.Cents
 	Last          *LastPayment
+	Ledger        []Entry
 }
 
 // buildRows monta as linhas das três origens, com a situação em relação a
@@ -144,17 +196,25 @@ func quoteRows(q QuoteSource, now time.Time) []Row {
 		row.Origin = Origin{QuoteNumber: &q.Number}
 		row.DueDate, row.AmountCents, row.OpenCents = q.AcceptedOn, q.TotalCents, open
 		row.Status, row.Days = classify(q.AcceptedOn, dateOf(now), open)
+		if row.Status == StatusPaid {
+			row.PaidOn = paidDay(q.Ledger, q.TotalCents, q.AcceptedOn)
+		}
 		return []Row{withMethod(row, nil, q.Last)}
 	}
 	views := view(q.Installments, q.NetPaidCents, now)
 	count := int32(len(views))
 	rows := make([]Row, len(views))
+	var upTo br.Cents // valor acumulado até a parcela: o que o líquido pago precisa cobrir
 	for i, v := range views {
+		upTo += v.AmountCents
 		row := base
 		row.Kind, row.id = KindInstallment, v.ID
 		row.Origin = Origin{QuoteNumber: &q.Number, InstallmentNumber: &views[i].Number, InstallmentCount: &count}
 		row.DueDate, row.AmountCents, row.OpenCents = v.DueDate, v.AmountCents, v.OpenCents
 		row.Status, row.Days = v.Status, v.Days
+		if row.Status == StatusPaid {
+			row.PaidOn = paidDay(q.Ledger, upTo, v.DueDate)
+		}
 		rows[i] = withMethod(row, v.Method, q.Last)
 	}
 	return rows
@@ -168,6 +228,9 @@ func chargeRow(c ChargeSource, now time.Time) Row {
 		DueDate: c.ChargeDate, AmountCents: c.AmountCents, OpenCents: open, id: c.ID,
 	}
 	row.Status, row.Days = classify(c.ChargeDate, dateOf(now), open)
+	if row.Status == StatusPaid {
+		row.PaidOn = paidDay(c.Ledger, c.AmountCents, c.ChargeDate)
+	}
 	return withMethod(row, nil, c.Last)
 }
 
@@ -274,14 +337,15 @@ func dueLimit(due string, today time.Time) *time.Time {
 
 // matches diz se a linha entra no filtro: em aberto mostra vencidas, hoje e
 // a vencer (estas limitadas por ?due=); vencidas, só as vencidas; quitadas,
-// as do mês corrente; todas, os quatro grupos. As vencidas ignoram ?due=.
+// as pagas no mês corrente, qualquer que seja o vencimento; todas, os quatro
+// grupos. As vencidas ignoram ?due=.
 func (f Filter) matches(r Row, today time.Time) bool {
 	switch r.Status {
 	case StatusOverdue:
 		return f.Status != FilterPaid
 	case StatusPaid:
 		start, end := monthBounds(today)
-		return (f.Status == FilterPaid || f.Status == FilterAll) && inMonth(r.DueDate, start, end)
+		return (f.Status == FilterPaid || f.Status == FilterAll) && inMonth(r.PaidOn, start, end)
 	}
 	if f.Status != FilterOpen && f.Status != FilterAll {
 		return false
@@ -304,8 +368,8 @@ func groupRank(s Status) int {
 }
 
 // compareRows é a ordem total da lista e da exportação: grupo (vencidas, hoje,
-// a vencer, quitadas), vencimento (o mais antigo primeiro; nas quitadas, o
-// mais recente), nome do paciente, número do orçamento, número da parcela e,
+// a vencer, quitadas), vencimento (o mais antigo primeiro; nas quitadas, o dia
+// do pagamento e depois o vencimento, o mais recente primeiro), nome do paciente, número do orçamento, número da parcela e,
 // por fim, o id da origem. Linha sem orçamento (cobrança de visita) vem depois
 // das de orçamento, e linha sem parcela, antes das parcelas. Como o id fecha o
 // desempate, a ordem não depende da que o banco devolveu, e as páginas não
@@ -313,7 +377,7 @@ func groupRank(s Status) int {
 func compareRows(a, b Row) int {
 	date := a.DueDate.Compare(b.DueDate)
 	if a.Status == StatusPaid {
-		date = -date
+		date = -cmp.Or(a.PaidOn.Compare(b.PaidOn), date)
 	}
 	return cmp.Or(
 		cmp.Compare(groupRank(a.Status), groupRank(b.Status)),
@@ -408,15 +472,17 @@ type Indicators struct {
 	OverduePatients    int64
 	DueTodayPatients   int64
 	NextWeekPatients   int64
-	ReceivedMonthCents br.Cents // o que já foi recebido das contas com vencimento no mês
+	ReceivedMonthCents br.Cents // pago no mês (pelo dia do pagamento) menos estornos, de qualquer vencimento
 	PlannedMonthCents  br.Cents // valor de todas as contas com vencimento no mês
-	ReceivedPercent    int      // recebido sobre previsto, arredondado
+	ReceivedPercent    int      // recebido sobre previsto, arredondado; passa de 100 se entrou conta atrasada
 }
 
 // indicators calcula os indicadores sobre todas as linhas (sem filtro).
-func indicators(rows []Row, now time.Time) Indicators {
+// receivedMonth é o líquido do livro no mês (ReceivedInMonth): não sai das
+// linhas, porque o pagamento parcial e o de conta de outro mês também contam.
+func indicators(rows []Row, receivedMonth br.Cents, now time.Time) Indicators {
 	start, end := monthBounds(dateOf(now))
-	var ind Indicators
+	ind := Indicators{ReceivedMonthCents: receivedMonth}
 	overdue, dueToday, nextWeek := patientSet{}, patientSet{}, patientSet{}
 	for _, r := range rows {
 		switch {
@@ -435,11 +501,10 @@ func indicators(rows []Row, now time.Time) Indicators {
 		}
 		if inMonth(r.DueDate, start, end) {
 			ind.PlannedMonthCents += r.AmountCents
-			ind.ReceivedMonthCents += r.AmountCents - r.OpenCents
 		}
 	}
 	ind.OverduePatients, ind.DueTodayPatients, ind.NextWeekPatients = overdue.len(), dueToday.len(), nextWeek.len()
-	ind.ReceivedPercent = percentOf(ind.ReceivedMonthCents, ind.PlannedMonthCents)
+	ind.ReceivedPercent = max(percentOf(ind.ReceivedMonthCents, ind.PlannedMonthCents), 0)
 	return ind
 }
 

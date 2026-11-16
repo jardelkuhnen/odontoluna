@@ -29,20 +29,51 @@ type demoPayment struct {
 	installments  int32 // só crédito
 	percent       int64
 	daysAgo       int
+	month         monthRule
 	refundPercent int64
 	refundReason  string
+}
+
+// monthRule prende o dia de um pagamento demo ao mês do seed. "Recebidas no
+// mês" conta pelo dia do pagamento, então sem isso o cenário mudaria com o dia
+// do mês em que o seed roda (30 dias atrás cai no mês passado a partir do dia 2).
+type monthRule int
+
+const (
+	anyMonth      monthRule = iota // daysAgo como está
+	thisMonth                      // nunca antes do dia 1 do mês corrente: conta em "recebidas no mês"
+	previousMonth                  // nunca depois do último dia do mês passado: fica fora dele
+)
+
+// paymentDate é o dia do pagamento demo: daysAgo dias antes do dia local de
+// now, ajustado pela regra de mês.
+func paymentDate(now time.Time, daysAgo int, rule monthRule) time.Time {
+	day := validUntil(now, -daysAgo)
+	first := validUntil(now, 1-now.In(br.SaoPaulo).Day())
+	switch {
+	case rule == thisMonth && day.Before(first):
+		return first
+	case rule == previousMonth && !day.Before(first):
+		return first.AddDate(0, 0, -1)
+	}
+	return day
 }
 
 // Três orçamentos aceitos (seed_quotes.go): o 1º com pagamentos parciais
 // (saldo em aberto), o 2º quitado em duas formas, o 3º parcial com um
 // estorno parcial.
+//
+// O 1º (paciente 2, parcelado em 6, seed_installments.go) mostra a regra da
+// JBK-145: o 1º pagamento (34%, mês passado) quita as parcelas 1 e 2; o 2º
+// (16%, neste mês) quita a 3, que venceu há mais de dois meses. Ela entra em
+// "Recebidas" e no "Recebido no mês" pelo dia do pagamento, não pelo vencimento.
 var demoPayments = []demoPayment{
-	{patient: 2, method: payments.MethodPix, percent: 2000, daysAgo: 20},
-	{patient: 2, method: payments.MethodCreditCard, installments: 3, percent: 3000, daysAgo: 10},
-	{patient: 3, method: payments.MethodCash, percent: 5000, daysAgo: 12},
-	{patient: 3, method: payments.MethodDebitCard, percent: 0, daysAgo: 5},
-	{patient: 4, method: payments.MethodBoleto, percent: 3000, daysAgo: 15},
-	{patient: 4, method: payments.MethodPix, percent: 2500, daysAgo: 7, refundPercent: 4000,
+	{patient: 2, method: payments.MethodPix, percent: 3400, daysAgo: 20, month: previousMonth},
+	{patient: 2, method: payments.MethodCreditCard, installments: 3, percent: 1600, daysAgo: 10, month: thisMonth},
+	{patient: 3, method: payments.MethodCash, percent: 5000, daysAgo: 12, month: thisMonth},
+	{patient: 3, method: payments.MethodDebitCard, percent: 0, daysAgo: 5, month: thisMonth},
+	{patient: 4, method: payments.MethodBoleto, percent: 3000, daysAgo: 15, month: thisMonth},
+	{patient: 4, method: payments.MethodPix, percent: 2500, daysAgo: 7, month: thisMonth, refundPercent: 4000,
 		refundReason: "Valor lançado em duplicidade; paciente já havia pago parte por boleto."},
 }
 
@@ -146,7 +177,7 @@ func applyPayments(ctx context.Context, pool *pgxpool.Pool, clinicID uuid.UUID, 
 		in := payments.Input{
 			QuoteID: &quote.ID, Method: dp.method,
 			AmountCents: paymentAmount(bal.TotalCents, bal.DueCents, dp.percent),
-			PaidAt:      validUntil(now, -dp.daysAgo),
+			PaidAt:      paymentDate(now, dp.daysAgo, dp.month),
 		}
 		if dp.installments > 0 {
 			in.Installments = &dp.installments

@@ -32,6 +32,7 @@ type receivable struct {
 		ProcedureName     *string `json:"procedure_name"`
 	} `json:"origin"`
 	DueDate      string  `json:"due_date"`
+	PaidOn       *string `json:"paid_on"`
 	Method       *string `json:"method"`
 	Installments *int    `json:"installments"`
 	AmountCents  int64   `json:"amount_cents"`
@@ -649,10 +650,10 @@ func TestExport(t *testing.T) {
 	require.True(t, strings.HasPrefix(body, "\xEF\xBB\xBF"), "BOM para o Excel")
 	lines := strings.Split(strings.TrimSuffix(strings.TrimPrefix(body, "\xEF\xBB\xBF"), "\r\n"), "\r\n")
 	require.Len(t, lines, 4, body)
-	assert.Equal(t, "Paciente;Origem;Vencimento;Valor (R$);Forma;Situação", lines[0])
-	assert.Regexp(t, "^"+name+`;Orçamento #\d{4} · parcela 1 de 2;`+dmy(-1)+`;1000,00;—;Vencida há 1 dia$`, lines[1])
-	assert.Regexp(t, "^"+name+`;Orçamento #\d{4} · parcela 2 de 2;`+dmy(0)+`;1700,00;—;Vence hoje$`, lines[2])
-	assert.Equal(t, name+";Limpeza 1 · consulta avulsa;"+dmy(0)+";150,00;PIX;Recebida", lines[3])
+	assert.Equal(t, "Paciente;Origem;Vencimento;Valor (R$);Forma;Situação;Recebimento", lines[0])
+	assert.Regexp(t, "^"+name+`;Orçamento #\d{4} · parcela 1 de 2;`+dmy(-1)+`;1000,00;—;Vencida há 1 dia;$`, lines[1])
+	assert.Regexp(t, "^"+name+`;Orçamento #\d{4} · parcela 2 de 2;`+dmy(0)+`;1700,00;—;Vence hoje;$`, lines[2])
+	assert.Equal(t, name+";Limpeza 1 · consulta avulsa;"+dmy(0)+";150,00;PIX;Recebida;"+dmy(0), lines[3])
 
 	t.Run("segue o filtro", func(t *testing.T) {
 		w := c.api.as(c.Admin).do("GET", "/api/v1/receivables/export?status=overdue", "")
@@ -736,7 +737,7 @@ func TestReceivablesTenantIsolation(t *testing.T) {
 		require.Equal(t, http.StatusOK, w.Code)
 		assert.Equal(t, 2, strings.Count(w.Body.String(), "\r\n"), "cabeçalho e a linha da B")
 		w = b.api.as(b.Admin).do("GET", "/api/v1/receivables/export?dentist_id="+a.Dentist.ID.String(), "")
-		assert.Equal(t, "\xEF\xBB\xBFPaciente;Origem;Vencimento;Valor (R$);Forma;Situação\r\n", w.Body.String())
+		assert.Equal(t, "\xEF\xBB\xBFPaciente;Origem;Vencimento;Valor (R$);Forma;Situação;Recebimento\r\n", w.Body.String())
 	})
 	t.Run("a clínica A segue com as dela", func(t *testing.T) {
 		for _, r := range a.receivables(t, "?status=all&due=all") {
