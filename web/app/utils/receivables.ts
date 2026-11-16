@@ -12,6 +12,8 @@ import type {
 } from '~/types/receivables'
 import { countLabel, footerByStatus, groupByStatus, monthName, percentOf } from '~/utils/finance'
 import type { FinanceGroupView } from '~/utils/finance'
+import { formatDate } from '~/utils/format'
+import { installmentStatusText } from '~/utils/installments'
 
 export const RECEIVABLE_STATUS_OPTIONS: { value: ReceivableStatusFilter, label: string }[] = [
   { value: 'open', label: 'Em aberto' },
@@ -42,6 +44,20 @@ export function methodText(r: Pick<Receivable, 'method' | 'installments'>): stri
 /** Valor da linha: o que falta receber; na conta recebida, o valor total. */
 export function displayCents(r: Pick<Receivable, 'status' | 'amount_cents' | 'open_cents'>): number {
   return r.status === 'paid' ? r.amount_cents : r.open_cents
+}
+
+/**
+ * Situação da linha. Na conta recebida vale o dia do pagamento ("Recebida em 12/11"): o vencimento pode ser de
+ * outro mês, e é o pagamento que a põe em "Recebidas".
+ */
+export function receivableStatusText(r: Pick<Receivable, 'status' | 'days' | 'paid_on'>): string {
+  if (r.status === 'paid' && r.paid_on) return `Recebida em ${formatDate(r.paid_on).slice(0, 5)}`
+  return installmentStatusText(r.status, r.days)
+}
+
+/** Largura da barra de "Recebido": o percentual da API (passa de 100 quando entra conta atrasada) limitado a 0–100. */
+export function progressWidth(percent: number): number {
+  return Math.min(100, Math.max(0, percent))
 }
 
 /** Chave da linha na lista: a origem e, na parcela, o número dela. */

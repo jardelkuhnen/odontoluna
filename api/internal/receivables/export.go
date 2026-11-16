@@ -15,21 +15,31 @@ var methodLabels = map[payments.Method]string{
 	payments.MethodBankTransfer: "Transferência",
 }
 
-var csvHeader = []string{"Paciente", "Origem", "Vencimento", "Valor (R$)", "Forma", "Situação"}
+var csvHeader = []string{"Paciente", "Origem", "Vencimento", "Valor (R$)", "Forma", "Situação", "Recebimento"}
 
 // csvRecords monta o CSV da exportação: cabeçalho e uma linha por conta, com
 // valor em reais com vírgula (o da lista: o que falta receber, ou o total na
-// quitada) e datas dd/mm/aaaa.
+// quitada) e datas dd/mm/aaaa. Recebimento é o dia do pagamento que quitou a
+// conta, vazio na que está em aberto.
 func csvRecords(rows []Row) [][]string {
 	out := make([][]string, 0, len(rows)+1)
 	out = append(out, csvHeader)
 	for _, r := range rows {
 		out = append(out, []string{
 			csvText(r.PatientName), csvText(originLabel(r)), r.DueDate.Format("02/01/2006"),
-			reais(r.Value()), methodLabel(r), statusLabel(r.Status, r.Days),
+			reais(r.Value()), methodLabel(r), statusLabel(r.Status, r.Days), paidOnLabel(r),
 		})
 	}
 	return out
+}
+
+// paidOnLabel é o dia do pagamento que quitou a conta, dd/mm/aaaa; vazio se
+// está em aberto.
+func paidOnLabel(r Row) string {
+	if r.PaidOn.IsZero() {
+		return ""
+	}
+	return r.PaidOn.Format("02/01/2006")
 }
 
 // originLabel é o texto da origem: "Orçamento #0042 · parcela 2 de 6",

@@ -7,6 +7,11 @@
 > bate com o código. Ver "Correção de 16/11/2026" no fim; o texto original
 > fica como foi aceito.
 
+> **Nota de 16/11/2026 (JBK-145):** "Recebidas" e "Recebido no mês" da aba
+> "A receber" contam pelo **dia do pagamento**, não pelo vencimento. Ver
+> "Recebidas pelo dia do pagamento" no fim; o texto original fica como foi
+> aceito.
+
 ## Problema
 
 O painel "Financeiro" mostra o que os pacientes devem (a receber) e o que a
@@ -115,3 +120,40 @@ payables    (só platform)
 
 O restante do ADR continua valendo: as parcelas moram em `receivables`, o
 valor pago é calculado e `payables` é independente.
+
+## Recebidas pelo dia do pagamento (nota de 16/11/2026, JBK-145)
+
+Decisão do Jardel: a conta quitada entra em "Recebidas" no mês em que o
+pagamento foi efetuado (`payments.paid_at`), qualquer que seja o vencimento.
+Antes, o filtro "Recebidas", o grupo "Recebidas em <mês>", o rodapé, o CSV e o
+indicador "Recebido no mês" usavam o vencimento, e uma conta atrasada de mês
+anterior quitada hoje não aparecia em lugar nenhum. As regras abaixo
+substituem as de vencimento só nesses pontos; o resto do ADR continua.
+
+- **Dia em que a conta foi quitada** (`Row.PaidOn`, `paid_on` na API): o dia
+  do lançamento em que o líquido pago (pagamentos menos estornos) passou a
+  cobrir o acumulado da conta e não deixou mais de cobrir. Na parcela, o
+  acumulado é a soma dela e das anteriores (os pagamentos quitam em ordem de
+  número); no saldo de orçamento e na cobrança de visita, o valor da conta.
+  Estorno que reabre a conta apaga a data, e a conta sai de "Recebidas";
+  novo pagamento que a quita de novo refaz a data. Conta de valor zero, sem
+  lançamento, vale o vencimento. É função pura (`settledOn`) sobre o livro
+  em ordem (`paid_at`, `created_at`, `id`), lido por `ListReceivableLedger`.
+- **"Recebidas"** (filtros `paid` e `all`, grupo, rodapé e CSV): contas
+  quitadas com `PaidOn` no mês corrente (dia local de São Paulo). A lista
+  das quitadas se ordena pelo dia do pagamento, o mais recente primeiro.
+  As queries de origem passaram a trazer também o orçamento ou a cobrança com
+  lançamento no mês; o Go confere o dia exato.
+- **"Recebido no mês"** (`received_month_cents`): líquido do livro no mês por
+  `paid_at`, de toda a clínica (`SumReceivedInMonth`), independente do
+  vencimento. Pagamento parcial conta; estorno desconta no mês em que foi
+  lançado. É a mesma conta do relatório `GET /reports/received`
+  (`ReceivedByDayMethod`, T-35), então os dois fecham no mesmo mês.
+- **"Previstos"** (`planned_month_cents`) segue sendo o valor das contas com
+  vencimento no mês. Como entra conta atrasada, recebido pode passar de
+  previsto: `received_percent` não tem teto na API (mínimo 0) e a barra do
+  frontend para em 100%.
+- **Contrato (aditivo):** `GET /receivables` ganha `paid_on` (`YYYY-MM-DD` ou
+  nulo) e o CSV ganha a coluna final "Recebimento". Nenhum campo mudou de
+  nome nem de tipo.
+- Fora de escopo: "A pagar" ("Pagas em <mês>") segue pelo vencimento.

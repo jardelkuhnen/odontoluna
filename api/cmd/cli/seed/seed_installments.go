@@ -27,8 +27,9 @@ type demoInstallment struct {
 }
 
 // O orçamento do paciente 2 tem metade paga (seed_payments.go): com 6 parcelas
-// iguais, as três primeiras saem quitadas (meses atrás, fora do "recebidas no
-// mês") e as outras ficam duas vencidas (uma com mais de 30 dias) e uma a vencer.
+// iguais, as três primeiras saem quitadas (as duas primeiras no mês passado e a
+// terceira neste mês, atrasada: "recebidas" é pelo dia do pagamento) e as outras
+// ficam duas vencidas (uma com mais de 30 dias) e uma a vencer.
 // Os orçamentos dos pacientes 3 (quitado) e 4 (em aberto) ficam sem parcelas,
 // para mostrar o card vazio. Os parcelamentos dos orçamentos dos planos de
 // ortodontia estão em seed_receivables.go.

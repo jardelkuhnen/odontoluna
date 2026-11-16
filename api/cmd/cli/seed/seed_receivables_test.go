@@ -1,6 +1,7 @@
 package seed
 
 import (
+	"sort"
 	"testing"
 	"time"
 
@@ -21,35 +22,43 @@ var demoQuoteTotals = map[int]br.Cents{
 
 // installmentGroups são as parcelas demo contadas por situação em um dia, como
 // GET /receivables as agrupa; upcomingLater é o que vence depois de 30 dias
-// (fora do filtro padrão da tela) e paidOutside, o quitado de fora do mês.
+// (fora do filtro padrão da tela) e paidOutside, o quitado em outro mês.
+// paidMonth é pelo dia do pagamento que quitou a parcela, não pelo vencimento
+// (JBK-145), e paidLate é a parte dele que venceu antes do mês corrente.
 type installmentGroups struct {
-	overdue, dueToday, upcoming, upcomingLater, paidMonth, paidOutside int
-	maxOverdueDays                                                     int
+	overdue, dueToday, upcoming, upcomingLater, paidMonth, paidOutside, paidLate int
+	maxOverdueDays                                                               int
 }
 
-// paidParts é quantas parcelas de di os pagamentos demo quitam, na ordem.
-func paidParts(t *testing.T, di demoInstallment, total br.Cents, now time.Time) int {
+// paidDates é o dia em que os pagamentos demo quitam cada parcela de di, na
+// ordem delas; só as quitadas entram. O pagamento quita a parcela mais antiga
+// em aberto, e a parcela é quitada pelo pagamento em que o acumulado a cobre.
+func paidDates(t *testing.T, di demoInstallment, total br.Cents, now time.Time) []time.Time {
 	t.Helper()
-	var net br.Cents
+	var list []demoPayment
 	for _, p := range append(append([]demoPayment{}, demoPayments...), demoPlanPayments...) {
-		if p.patient != di.patient {
-			continue
+		if p.patient == di.patient {
+			require.NotZero(t, p.percent, "pagamento de parcelamento não quita o saldo")
+			require.Zero(t, p.refundPercent, "parcelamento demo sem estorno")
+			list = append(list, p)
 		}
-		require.NotZero(t, p.percent, "pagamento de parcelamento não quita o saldo")
+	}
+	sort.SliceStable(list, func(i, j int) bool {
+		return paymentDate(now, list[i].daysAgo, list[i].month).Before(paymentDate(now, list[j].daysAgo, list[j].month))
+	})
+	var out []time.Time
+	var net br.Cents
+	var upTo br.Cents
+	next := 0
+	insts := splitInstallments(total, di.dueDays, di.paidInMonth, di.method, now)
+	for _, p := range list {
 		net += total.Percent(p.percent)
-		if p.refundPercent > 0 {
-			net -= total.Percent(p.percent).Percent(p.refundPercent)
+		for ; next < len(insts) && net >= upTo+insts[next].AmountCents; next++ {
+			upTo += insts[next].AmountCents
+			out = append(out, paymentDate(now, p.daysAgo, p.month))
 		}
 	}
-	paid := 0
-	for _, in := range splitInstallments(total, di.dueDays, di.paidInMonth, di.method, now) {
-		if net < in.AmountCents {
-			break
-		}
-		net -= in.AmountCents
-		paid++
-	}
-	return paid
+	return out
 }
 
 func countInstallments(t *testing.T, now time.Time) installmentGroups {
@@ -61,13 +70,16 @@ func countInstallments(t *testing.T, now time.Time) installmentGroups {
 	for _, di := range append(append([]demoInstallment{}, demoInstallments...), demoPlanInstallments...) {
 		total, ok := demoQuoteTotals[di.patient]
 		require.True(t, ok, "sem total para o paciente %d", di.patient)
-		paid := paidParts(t, di, total, now)
+		paid := paidDates(t, di, total, now)
 		for i, in := range splitInstallments(total, di.dueDays, di.paidInMonth, di.method, now) {
 			days := int(in.DueDate.Sub(today).Hours() / 24)
 			switch {
-			case i < paid && !in.DueDate.Before(monthStart) && in.DueDate.Before(nextMonth):
+			case i < len(paid) && !paid[i].Before(monthStart) && paid[i].Before(nextMonth):
 				g.paidMonth++
-			case i < paid:
+				if in.DueDate.Before(monthStart) {
+					g.paidLate++
+				}
+			case i < len(paid):
 				g.paidOutside++
 			case days < 0:
 				g.overdue++
@@ -92,7 +104,8 @@ func TestDemoInstallmentsFillTheReceivablesScenario(t *testing.T) {
 	for day := time.Date(2026, time.January, 1, 12, 0, 0, 0, br.SaoPaulo); day.Year() < 2029; day = day.AddDate(0, 0, 1) {
 		g := countInstallments(t, day)
 		assert.Equal(t, installmentGroups{
-			overdue: 2, dueToday: 0, upcoming: 3 + 1, upcomingLater: 0, paidMonth: 4, paidOutside: 3, maxOverdueDays: g.maxOverdueDays,
+			overdue: 2, dueToday: 0, upcoming: 3 + 1, upcomingLater: 0, paidMonth: 4 + 1, paidOutside: 2, paidLate: 1,
+			maxOverdueDays: g.maxOverdueDays,
 		}, g, day.Format("2006-01-02"))
 		assert.Greater(t, g.maxOverdueDays, 30, "uma parcela vencida há mais de 30 dias: %s", day.Format("2006-01-02"))
 	}
@@ -119,7 +132,7 @@ func TestDemoPlanPaymentsAreValid(t *testing.T) {
 	for _, di := range demoPlanInstallments {
 		planned[di.patient] = true
 		// Os pagamentos quitam exatamente as parcelas marcadas como pagas no mês.
-		assert.Equal(t, di.paidInMonth, paidParts(t, di, demoQuoteTotals[di.patient], time.Now()), "patient %d", di.patient)
+		assert.Equal(t, di.paidInMonth, len(paidDates(t, di, demoQuoteTotals[di.patient], time.Now())), "patient %d", di.patient)
 	}
 	for _, p := range demoPlanPayments {
 		assert.True(t, planned[p.patient], "patient %d paga sem parcelas", p.patient)
