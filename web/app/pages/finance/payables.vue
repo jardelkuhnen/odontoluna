@@ -38,9 +38,8 @@ const totalPages = computed(() => Math.max(1, Math.ceil(total.value / PAYABLE_PA
 const isLoading = computed(() => status.value === 'pending' && !data.value)
 
 const groups = computed(() => summary.value ? groupPayables(items.value, summary.value.groups) : [])
-const footer = computed(() => summary.value ? payablesFooter(filter.status, summary.value.groups) : null)
-
 const today = todayInSaoPaulo(new Date())
+const footer = computed(() => summary.value ? payablesFooter(filter.status, summary.value.groups, today) : null)
 const monthLabel = monthName(today)
 const paidPercent = computed(() => summary.value
   ? percentOf(summary.value.paid_month_cents, summary.value.planned_month_cents)

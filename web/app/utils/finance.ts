@@ -154,12 +154,6 @@ export interface FooterWords {
   paid: [string, string]
 }
 
-const PAYABLE_FOOTER: FooterWords = {
-  noun: ['conta', 'contas'],
-  overdue: ['vencida', 'vencidas'],
-  paid: ['paga', 'pagas']
-}
-
 /** Rodapé do cartão: "7 contas em aberto" e o total, somando os grupos do filtro. */
 export function footerByStatus(
   status: PayableStatusFilter, groups: FinanceGroups, words: FooterWords
@@ -177,8 +171,16 @@ export function footerByStatus(
   return { text: `${count} ${words.noun[plural]}${suffix[status]}`, totalCents }
 }
 
-export function payablesFooter(status: PayableStatusFilter, groups: PayableGroups): { text: string, totalCents: number } {
-  return footerByStatus(status, groups, PAYABLE_FOOTER)
+/** Rodapé de "A pagar": "7 contas em aberto", "3 contas pagas em novembro" e o total. `today`: `YYYY-MM-DD`. */
+export function payablesFooter(
+  status: PayableStatusFilter, groups: PayableGroups, today: string
+): { text: string, totalCents: number } {
+  const month = monthName(today)
+  return footerByStatus(status, groups, {
+    noun: ['conta', 'contas'],
+    overdue: ['vencida', 'vencidas'],
+    paid: [`paga em ${month}`, `pagas em ${month}`]
+  })
 }
 
 export interface FinanceTab {
