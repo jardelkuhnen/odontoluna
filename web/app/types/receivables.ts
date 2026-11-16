@@ -35,6 +35,11 @@ export interface Receivable {
   patient_name: string
   origin: ReceivableOrigin
   due_date: string
+  /**
+   * Dia do pagamento que quitou a conta (`YYYY-MM-DD`); nulo enquanto há valor em aberto. É ele, não o
+   * vencimento, que põe a conta em "Recebidas" do mês.
+   */
+  paid_on: string | null
   /** Prevista, ou a do último pagamento na conta recebida; nula na cobrança em aberto. */
   method: PaymentMethod | null
   /** Parcelas do cartão, na conta recebida com cartão de crédito. */
@@ -56,6 +61,8 @@ export interface AgingBucket {
 
 /**
  * Os indicadores e o atraso não dependem dos filtros; `groups` segue o filtro (conjunto inteiro, não só a página).
+ * `received_month_cents` é o líquido pago no mês pelo dia do pagamento (de qualquer vencimento); `planned_month_cents`,
+ * o valor das contas com vencimento no mês. `received_percent` passa de 100 quando entra conta atrasada.
  * Cada indicador traz a quantidade de contas e de pacientes distintos (`*_patients`).
  */
 export interface ReceivableSummary {

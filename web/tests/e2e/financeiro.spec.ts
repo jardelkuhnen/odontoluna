@@ -155,7 +155,7 @@ test.describe('Financeiro: A receber', () => {
     const raw = Buffer.concat(chunks).toString('utf-8')
     const csv = raw.startsWith(String.fromCharCode(0xFEFF)) ? raw.slice(1) : raw
     const lines = csv.split(/\r?\n/).filter(Boolean)
-    expect(lines[0]).toBe('Paciente;Origem;Vencimento;Valor (R$);Forma;Situação')
+    expect(lines[0]).toBe('Paciente;Origem;Vencimento;Valor (R$);Forma;Situação;Recebimento')
     expect(lines.length - 1).toBe(footerBefore.count - 1)
   })
 

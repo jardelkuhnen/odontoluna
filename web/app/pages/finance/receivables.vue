@@ -2,6 +2,7 @@
 /**
  * /finance/receivables — o que os pacientes devem, por vencimento: parcelas de
  * orçamento aceito, saldo de orçamento sem parcelas e cobranças de visita.
+ * "Recebidas" e "Recebido em <mês>" contam pelo dia do pagamento, não pelo vencimento.
  * Admin e recepção (AGENTS.md §7); receber abre o modal "Registrar recebimento".
  */
 import type { Receivable } from '~/types/receivables'
@@ -135,7 +136,7 @@ async function onReceived() {
         :label="`Recebido em ${monthLabel}`"
         :value="formatMoney(summary.received_month_cents)"
         :hint="`${summary.received_percent}% dos ${formatMoney(summary.planned_month_cents)} previstos`"
-        :progress="summary.received_percent"
+        :progress="progressWidth(summary.received_percent)"
       />
     </dl>
 
@@ -215,7 +216,7 @@ async function onReceived() {
           <div>
             <StatusBadge
               :role="installmentStatusRole(r.status)"
-              :label="installmentStatusText(r.status, r.days)"
+              :label="receivableStatusText(r)"
               :dot="r.status === 'overdue'"
             />
           </div>

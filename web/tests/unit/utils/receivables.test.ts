@@ -3,7 +3,8 @@ import type { Installment } from '~/types/installments'
 import type { Receivable, ReceivableGroups, ReceivableOrigin } from '~/types/receivables'
 import {
   agingRows, displayCents, groupReceivables, installmentReceiveSummary, methodText, originText, partialPaymentHint,
-  indicatorHint, receivableKey, receivablesCsvName, receivablesFooter, receiveFormDefaults, receiveSummaryOf
+  indicatorHint, progressWidth, receivableKey, receivableStatusText, receivablesCsvName, receivablesFooter, receiveFormDefaults,
+  receiveSummaryOf
 } from '~/utils/receivables'
 
 const origin = (patch: Partial<ReceivableOrigin> = {}): ReceivableOrigin => ({
@@ -13,7 +14,7 @@ const origin = (patch: Partial<ReceivableOrigin> = {}): ReceivableOrigin => ({
 function receivable(patch: Partial<Receivable> = {}): Receivable {
   return {
     kind: 'installment', quote_id: 'q1', visit_charge_id: null, patient_id: 'p1', patient_name: 'Fernanda Lima Ribeiro',
-    origin: origin({ quote_number: 42, installment_number: 2, installment_count: 6 }), due_date: '2026-11-05',
+    origin: origin({ quote_number: 42, installment_number: 2, installment_count: 6 }), due_date: '2026-11-05', paid_on: null,
     method: 'boleto', installments: null, amount_cents: 45000, open_cents: 45000, status: 'overdue', days: 8, ...patch
   }
 }
@@ -226,5 +227,27 @@ describe('receiveFormDefaults', () => {
   it('sem forma prevista, PIX', () => {
     expect(receiveFormDefaults(123456, null, '2026-11-13').method).toBe('pix')
     expect(receiveFormDefaults(123456, null, '2026-11-13').amount).toBe('1.234,56')
+  })
+})
+
+describe('receivableStatusText', () => {
+  it.each([
+    ['vencida', { status: 'overdue', days: 8, paid_on: null }, 'Vencida há 8 dias'],
+    ['vence hoje', { status: 'due_today', days: 0, paid_on: null }, 'Vence hoje'],
+    ['a vencer', { status: 'upcoming', days: 1, paid_on: null }, 'Em 1 dia'],
+    ['recebida mostra o dia do pagamento, não o vencimento', { status: 'paid', days: 0, paid_on: '2026-11-12' }, 'Recebida em 12/11'],
+    ['recebida no primeiro dia do mês', { status: 'paid', days: 0, paid_on: '2026-11-01' }, 'Recebida em 01/11'],
+    ['recebida sem a data (API antiga)', { status: 'paid', days: 0, paid_on: null }, 'Recebida'],
+    ['em aberto ignora paid_on', { status: 'overdue', days: 2, paid_on: '2026-11-12' }, 'Vencida há 2 dias']
+  ] as const)('%s', (_, r, expected) => {
+    expect(receivableStatusText(r)).toBe(expected)
+  })
+})
+
+describe('progressWidth', () => {
+  it.each([
+    [0, 0], [59, 59], [100, 100], [101, 100], [159, 100], [-5, 0]
+  ])('%i%% vira barra de %i%%', (percent, expected) => {
+    expect(progressWidth(percent)).toBe(expected)
   })
 })
