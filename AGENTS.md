@@ -606,6 +606,15 @@ confirmação a cada passo. Comandos detalhados na skill `orca-linear`
    comentar o bloqueio na issue e parar. O hook `Stop` lembra o agente quando
    a branch tem trabalho sem PR aberto.
 
+### Sessões por tarefa (skill `odontoluna-task-sessions`)
+
+Skill do repositório em `.claude/skills/odontoluna-task-sessions/SKILL.md`.
+Cada issue que gera código roda numa sessão do Orca com worktree próprio e a
+issue vinculada (`orca worktree create --linear-issue`), no máximo duas sessões
+pesadas por vez. A skill traz o lançamento, o preparo do ambiente, o modelo de
+brief e o encerramento (CI, merge, `orca worktree rm --run-hooks`). Não entra
+em `skills-lock.json`.
+
 ### Migrations em ambiente autorizado (skill `odontoluna-migrations`)
 
 Skill do repositório em `.claude/skills/odontoluna-migrations/SKILL.md`.
