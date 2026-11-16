@@ -122,8 +122,13 @@ type bucketResponse struct {
 type summaryResponse struct {
 	OverdueCount       int64            `json:"overdue_count"`
 	OverdueCents       int64            `json:"overdue_cents"`
+	OverduePatients    int64            `json:"overdue_patients"`
+	DueTodayCount      int64            `json:"due_today_count"`
 	DueTodayCents      int64            `json:"due_today_cents"`
+	DueTodayPatients   int64            `json:"due_today_patients"`
+	Next7DaysCount     int64            `json:"next_7_days_count"`
 	Next7DaysCents     int64            `json:"next_7_days_cents"`
+	Next7DaysPatients  int64            `json:"next_7_days_patients"`
 	ReceivedMonthCents int64            `json:"received_month_cents"`
 	PlannedMonthCents  int64            `json:"planned_month_cents"`
 	ReceivedPercent    int              `json:"received_percent"`
@@ -136,9 +141,11 @@ func toSummary(s Summary) summaryResponse {
 		return groupResponse{Count: g.Count, TotalCents: int64(g.TotalCents)}
 	}
 	r := summaryResponse{
-		OverdueCount: s.OverdueCount, OverdueCents: int64(s.OverdueCents), DueTodayCents: int64(s.DueTodayCents),
-		Next7DaysCents: int64(s.NextWeekCents), ReceivedMonthCents: int64(s.ReceivedMonthCents),
-		PlannedMonthCents: int64(s.PlannedMonthCents), ReceivedPercent: s.ReceivedPercent,
+		OverdueCount: s.OverdueCount, OverdueCents: int64(s.OverdueCents), OverduePatients: s.OverduePatients,
+		DueTodayCount: s.DueTodayCount, DueTodayCents: int64(s.DueTodayCents), DueTodayPatients: s.DueTodayPatients,
+		Next7DaysCount: s.NextWeekCount, Next7DaysCents: int64(s.NextWeekCents), Next7DaysPatients: s.NextWeekPatients,
+		ReceivedMonthCents: int64(s.ReceivedMonthCents),
+		PlannedMonthCents:  int64(s.PlannedMonthCents), ReceivedPercent: s.ReceivedPercent,
 		Aging: make([]bucketResponse, len(s.Aging)),
 		Groups: groupsResponse{
 			Overdue: group(s.Groups.Overdue), DueToday: group(s.Groups.DueToday),

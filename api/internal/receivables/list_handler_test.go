@@ -48,8 +48,13 @@ type group struct {
 type summary struct {
 	OverdueCount       int64  `json:"overdue_count"`
 	OverdueCents       int64  `json:"overdue_cents"`
+	OverduePatients    int64  `json:"overdue_patients"`
+	DueTodayCount      int64  `json:"due_today_count"`
 	DueTodayCents      int64  `json:"due_today_cents"`
+	DueTodayPatients   int64  `json:"due_today_patients"`
+	Next7DaysCount     int64  `json:"next_7_days_count"`
 	Next7DaysCents     int64  `json:"next_7_days_cents"`
+	Next7DaysPatients  int64  `json:"next_7_days_patients"`
 	ReceivedMonthCents int64  `json:"received_month_cents"`
 	PlannedMonthCents  int64  `json:"planned_month_cents"`
 	ReceivedPercent    int    `json:"received_percent"`
@@ -470,6 +475,68 @@ func TestSummary(t *testing.T) {
 	})
 }
 
+// Os indicadores trazem a quantidade de contas e de pacientes distintos, e
+// as contas de uma origem qualquer (parcela, saldo, cobrança) entram na conta.
+func TestSummaryCountsAccountsAndDistinctPatients(t *testing.T) {
+	f := newFixture(t)
+	c := f.A
+	dentist := c.Dentist.ID.String()
+	p2 := c.api.createID("/api/v1/patients", `{"full_name":"Segundo Paciente"}`)
+	// p1: duas parcelas vencidas e a de daqui a 3 dias
+	c.setInstallments(t, c.accepted, installmentsBody(-2, 100000, -1, 100000, 3, 70000))
+	// p2: uma vencida
+	q2, _ := c.quoteFor(t, p2, dentist)
+	c.setInstallments(t, q2, installmentsBody(-5, quoteTotal))
+	// p1: uma parcela hoje e outra no último dia da semana
+	q3, _ := c.quoteFor(t, c.patient, dentist)
+	c.setInstallments(t, q3, installmentsBody(0, 100000, 7, 170000))
+	// p2: uma parcela hoje, uma cobrança de visita hoje e, em outro orçamento,
+	// uma parcela em 4 dias e outra fora da semana (dia 8)
+	q4, _ := c.quoteFor(t, p2, dentist)
+	c.setInstallments(t, q4, installmentsBody(0, quoteTotal))
+	c.visitCharge(t, 1, p2, dentist, 0)
+	q5, _ := c.quoteFor(t, p2, dentist)
+	c.setInstallments(t, q5, installmentsBody(4, 100000, 8, 170000))
+
+	s := c.summary(t, "")
+
+	assert.Equal(t, int64(3), s.OverdueCount)
+	assert.Equal(t, int64(2), s.OverduePatients)
+	assert.Equal(t, int64(3), s.DueTodayCount, "parcela de p1, parcela de p2 e cobrança de p2")
+	assert.Equal(t, int64(2), s.DueTodayPatients)
+	assert.Equal(t, int64(3), s.Next7DaysCount, "dias 3, 4 e 7; o dia 8 fica de fora")
+	assert.Equal(t, int64(2), s.Next7DaysPatients)
+
+	t.Run("não mudam com os filtros, e batem com as linhas da lista", func(t *testing.T) {
+		got := c.summary(t, "?status=paid&q=Segundo")
+		assert.Equal(t, s.OverdueCount, got.OverdueCount)
+		assert.Equal(t, s.OverduePatients, got.OverduePatients)
+		assert.Equal(t, s.DueTodayCount, got.DueTodayCount)
+		assert.Equal(t, s.DueTodayPatients, got.DueTodayPatients)
+		assert.Equal(t, s.Next7DaysCount, got.Next7DaysCount)
+		assert.Equal(t, s.Next7DaysPatients, got.Next7DaysPatients)
+
+		counts := map[string]int64{}
+		patients := map[string]map[string]bool{}
+		for _, r := range c.receivables(t, "?status=all&due=7d&page_size=100") {
+			if r.Status == "paid" || r.Days > 7 {
+				continue
+			}
+			counts[r.Status]++
+			if patients[r.Status] == nil {
+				patients[r.Status] = map[string]bool{}
+			}
+			patients[r.Status][r.PatientID] = true
+		}
+		assert.Equal(t, s.OverdueCount, counts["overdue"])
+		assert.Equal(t, s.OverduePatients, int64(len(patients["overdue"])))
+		assert.Equal(t, s.DueTodayCount, counts["due_today"])
+		assert.Equal(t, s.DueTodayPatients, int64(len(patients["due_today"])))
+		assert.Equal(t, s.Next7DaysCount, counts["upcoming"])
+		assert.Equal(t, s.Next7DaysPatients, int64(len(patients["upcoming"])))
+	})
+}
+
 func TestSummaryIncludesVisitChargesAndPaidGroup(t *testing.T) {
 	f := newFixture(t)
 	c := f.A
@@ -581,7 +648,7 @@ func TestReceivablesTenantIsolation(t *testing.T) {
 	t.Run("resumo só soma as dela", func(t *testing.T) {
 		got := b.summary(t, "?status=all&due=all")
 		assert.Equal(t, summary{
-			DueTodayCents: quoteTotal, PlannedMonthCents: quoteTotal,
+			DueTodayCount: 1, DueTodayPatients: 1, DueTodayCents: quoteTotal, PlannedMonthCents: quoteTotal,
 			Aging:  []aged{{"1_30", 0, 0}, {"31_60", 0, 0}, {"61_90", 0, 0}, {"over_90", 0, 0}},
 			Groups: summary{}.Groups,
 		}.withDueToday(), got)
@@ -598,7 +665,9 @@ func TestReceivablesTenantIsolation(t *testing.T) {
 		for _, r := range a.receivables(t, "?status=all&due=all") {
 			assert.Equal(t, a.patient, r.PatientID)
 		}
-		assert.NotZero(t, a.summary(t, "").OverdueCents+a.summary(t, "").DueTodayCents)
+		got := a.summary(t, "")
+		assert.NotZero(t, got.OverdueCents+got.DueTodayCents)
+		assert.NotZero(t, got.OverdueCount+got.DueTodayCount, "as contas da A não somem")
 	})
 }
 
