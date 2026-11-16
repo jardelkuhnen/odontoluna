@@ -14,7 +14,8 @@ import (
 )
 
 // Demo grava a clínica demo, a equipe, o catálogo, os pacientes e a agenda
-// da semana corrente numa transação, depois os orçamentos e os pagamentos, e devolve o id da clínica.
+// da semana corrente numa transação, depois os orçamentos, os pagamentos, o
+// financeiro (contas a receber e a pagar) e o restante, e devolve o id da clínica.
 func Demo(ctx context.Context, pool *pgxpool.Pool) (uuid.UUID, error) {
 	var clinicID uuid.UUID
 	err := database.WithTx(ctx, pool, func(q *db.Queries) error {
@@ -47,6 +48,9 @@ func Demo(ctx context.Context, pool *pgxpool.Pool) (uuid.UUID, error) {
 	if err = seedPayments(ctx, pool, clinicID, time.Now()); err != nil {
 		return clinicID, err
 	}
+	if err = seedInstallments(ctx, pool, clinicID, time.Now()); err != nil {
+		return clinicID, err
+	}
 	if err = seedPlans(ctx, pool, clinicID, time.Now()); err != nil {
 		return clinicID, err
 	}
@@ -54,6 +58,12 @@ func Demo(ctx context.Context, pool *pgxpool.Pool) (uuid.UUID, error) {
 		return clinicID, err
 	}
 	if err = seedStandaloneCharges(ctx, pool, clinicID, time.Now()); err != nil {
+		return clinicID, err
+	}
+	if err = seedReceivables(ctx, pool, clinicID, time.Now()); err != nil {
+		return clinicID, err
+	}
+	if err = seedPayables(ctx, pool, clinicID, time.Now()); err != nil {
 		return clinicID, err
 	}
 	if err = seedOdontogram(ctx, pool, clinicID); err != nil {

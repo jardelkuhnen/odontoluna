@@ -16,8 +16,8 @@ require_pr() {
   [ -n "${ORCA_WORKTREE_ID:-}" ] && command -v gh >/dev/null || return 0
   local branch prs
   branch=$(git rev-parse --abbrev-ref HEAD)
-  [ "$branch" != "main" ] && [ "$branch" != "HEAD" ] || return 0
-  if [ -z "$(git status --porcelain)" ] && [ "$(git rev-list --count origin/main..HEAD 2>/dev/null || echo 0)" = "0" ]; then
+  [ "$branch" != "develop" ] && [ "$branch" != "HEAD" ] || return 0
+  if [ -z "$(git status --porcelain)" ] && [ "$(git rev-list --count origin/develop..HEAD 2>/dev/null || echo 0)" = "0" ]; then
     return 0
   fi
   # Sem rede/gh autenticado: não bloqueia.

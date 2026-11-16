@@ -18,6 +18,7 @@ import (
 	"github.com/jardelkuhnen/odontoluna/api/internal/inventory"
 	"github.com/jardelkuhnen/odontoluna/api/internal/odontogram"
 	"github.com/jardelkuhnen/odontoluna/api/internal/patients"
+	"github.com/jardelkuhnen/odontoluna/api/internal/payables"
 	"github.com/jardelkuhnen/odontoluna/api/internal/payments"
 	"github.com/jardelkuhnen/odontoluna/api/internal/platform/auth"
 	"github.com/jardelkuhnen/odontoluna/api/internal/platform/config"
@@ -25,6 +26,7 @@ import (
 	"github.com/jardelkuhnen/odontoluna/api/internal/platform/storage"
 	"github.com/jardelkuhnen/odontoluna/api/internal/procedures"
 	"github.com/jardelkuhnen/odontoluna/api/internal/quotes"
+	"github.com/jardelkuhnen/odontoluna/api/internal/receivables"
 	"github.com/jardelkuhnen/odontoluna/api/internal/reports"
 	"github.com/jardelkuhnen/odontoluna/api/internal/rooms"
 	"github.com/jardelkuhnen/odontoluna/api/internal/selfschedule"
@@ -79,6 +81,8 @@ func New(cfg config.Config, logger *slog.Logger, pool *pgxpool.Pool, sender mail
 		assistantsettings.NewCredentials(cfg.AIClaudeAPIKey, cfg.AIGeminiAPIKey),
 	)
 	paymentsSvc := payments.NewService(pool, payments.NewRepository(q), quotesSvc, patientsSvc, chargesSvc)
+	payablesSvc := payables.NewService(pool, payables.NewRepository(q), storage.NewS3(cfg.Storage()))
+	receivablesSvc := receivables.NewService(pool, receivables.NewRepository(q), paymentsSvc)
 	reportsSvc := reports.NewService(reports.NewRepository(q))
 	signupSvc := signup.NewService(pool, signup.NewRepository(q), usersSvc, proceduresSvc, sender, cfg.AppURL)
 
@@ -102,6 +106,8 @@ func New(cfg config.Config, logger *slog.Logger, pool *pgxpool.Pool, sender mail
 		odontogram:   odontogram.NewHandler(odontogramSvc),
 		quotes:       quotes.NewHandler(quotesSvc),
 		payments:     payments.NewHandler(paymentsSvc),
+		payables:     payables.NewHandler(payablesSvc),
+		receivables:  receivables.NewHandler(receivablesSvc),
 		charges:      visitcharges.NewHandler(chargesSvc),
 		plans:        treatmentplans.NewHandler(plansSvc),
 		reports:      reports.NewHandler(reportsSvc),

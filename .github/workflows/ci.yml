@@ -3,7 +3,7 @@ name: ci
 on:
   pull_request:
   push:
-    branches: [main]
+    branches: [develop]
 
 jobs:
   guardrails:
@@ -54,7 +54,7 @@ jobs:
 
   # Benchmarks da API (docs/benchmarks.md). No PR roda os benchmarks do PR e
   # os da base com o mesmo código de benchmark e compara com benchstat; na
-  # main só publica os números. Regressão é aviso, nunca falha: runner
+  # develop só publica os números. Regressão é aviso, nunca falha: runner
   # compartilhado é ruidoso.
   bench:
     runs-on: ubuntu-latest

@@ -18,7 +18,7 @@ scripts, para que agente, pessoa e CI vejam o mesmo resultado:
 
 | Momento | Onde | O quê |
 |---------|------|-------|
-| Antes de editar | `.claude/settings.json` (`permissions.deny`) e `scripts/hooks/pre-edit.sh` | Bloqueia edição de `api/internal/db/**`, de migração já na `main` e de `.env`; bloqueia comandos git destrutivos e push para `main` |
+| Antes de editar | `.claude/settings.json` (`permissions.deny`) e `scripts/hooks/pre-edit.sh` | Bloqueia edição de `api/internal/db/**`, de migração já na `develop` e de `.env`; bloqueia comandos git destrutivos e push direto para `develop` e `main` |
 | Depois de editar | `scripts/hooks/post-edit.sh` | Só o arquivo alterado: `check-tenancy`, `check-migrations`, `gofmt` + `go vet`, `eslint` |
 | Ao encerrar | `scripts/hooks/stop-gate.sh` | Só a parte alterada: build, vet, golangci-lint, testes, lint e testes do web, drift do sqlc |
 | No PR | `.github/workflows/ci.yml` | Tudo, sempre. É o portão que vale; hooks locais podem ser contornados |

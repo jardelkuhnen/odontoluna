@@ -127,10 +127,11 @@ func TestDemoOverLegacySeededDatabase(t *testing.T) {
 			assert.Equal(t, before.Patients, after.Patients)
 			assert.GreaterOrEqual(t, after.Appointments, before.Appointments)
 			if upTo != "base" {
-				// Só a consulta avulsa cobrada é nova (o seed dela é posterior).
+				// Só a consulta avulsa cobrada é nova (o seed dela é posterior), e os
+				// pagamentos dos orçamentos dos planos, que o seed do Financeiro acrescenta.
 				assert.Equal(t, before.Appointments+1, after.Appointments)
 				assert.Equal(t, before.Sessions, after.Sessions)
-				assert.Equal(t, before.QuotePayments, after.QuotePayments)
+				assert.Equal(t, before.QuotePayments+len(demoPlanPayments), after.QuotePayments)
 				assert.Equal(t, before.Plans, after.Plans)
 			}
 			// E o que faltava nasceu: estoque, seis cobranças e cinco pagamentos de visita.

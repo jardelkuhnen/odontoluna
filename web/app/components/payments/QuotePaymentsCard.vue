@@ -11,7 +11,7 @@ const payments = usePayments()
 const auth = useAuth()
 
 const { data, refresh } = await useAsyncData(
-  () => `quote:${props.quote.id}:payments`,
+  () => quotePaymentsKey(props.quote.id),
   async () => {
     const [balance, statement] = await Promise.all([
       payments.balance(props.quote.id), payments.statement(props.quote.patient_id)
@@ -27,6 +27,11 @@ const isRefundOpen = ref(false)
 const refundable = computed(() => refunding.value && data.value
   ? refundableCents(refunding.value, data.value.ledger)
   : 0)
+
+/** Pagamento e estorno mudam o que cada parcela já recebeu: atualiza este card e o de parcelas. */
+async function refreshAll() {
+  await Promise.all([refresh(), refreshNuxtData(quoteInstallmentsKey(props.quote.id))])
+}
 
 function startRefund(p: Payment) {
   refunding.value = p
@@ -102,13 +107,13 @@ function startRefund(p: Payment) {
         v-model:open="isPayOpen"
         :quote-id="quote.id"
         :due-cents="data.balance.due_cents"
-        @created="refresh()"
+        @created="refreshAll()"
       />
       <RefundConfirmModal
         v-model:open="isRefundOpen"
         :payment="refunding"
         :refundable-cents="refundable"
-        @refunded="refresh()"
+        @refunded="refreshAll()"
       />
     </template>
     <USkeleton

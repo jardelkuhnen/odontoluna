@@ -11,7 +11,7 @@
 # Tabela sem clinic_id por decisão: comentário na linha anterior à
 #   create table:  -- tenancy: exempt <motivo>
 #
-# Uso: [BASE_REF=origin/main] scripts/check-migrations.sh [arquivo.sql ...]
+# Uso: [BASE_REF=origin/develop] scripts/check-migrations.sh [arquivo.sql ...]
 set -euo pipefail
 
 cd "$(dirname "$0")/.."
