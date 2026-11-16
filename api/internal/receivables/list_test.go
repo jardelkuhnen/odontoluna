@@ -1,6 +1,7 @@
 package receivables
 
 import (
+	"slices"
 	"testing"
 	"time"
 
@@ -612,4 +613,128 @@ func TestBuildRowsKeepsAllOrigins(t *testing.T) {
 	require.Len(t, rows, 3)
 	assert.Equal(t, []Kind{KindQuoteBalance, KindInstallment, KindVisitCharge}, []Kind{rows[0].Kind, rows[1].Kind, rows[2].Kind})
 	assert.Empty(t, buildRows(nil, nil, now15))
+}
+
+// tied é uma linha de orçamento (quote > 0) ou de cobrança de visita
+// (quote == 0) para os testes de desempate. installment > 0 vira parcela
+// "installment de 6"; sem ele, é o saldo do orçamento.
+func tied(n byte, offset int, open br.Cents, name string, quote, installment int32) Row {
+	r := row(n, offset, 100, open)
+	r.PatientName = name
+	switch {
+	case quote == 0:
+		r.Kind = KindVisitCharge
+	case installment == 0:
+		r.Kind = KindQuoteBalance
+		r.Origin = Origin{QuoteNumber: ptr(quote)}
+	default:
+		r.Kind = KindInstallment
+		r.Origin = Origin{QuoteNumber: ptr(quote), InstallmentNumber: ptr(installment), InstallmentCount: ptr(int32(6))}
+	}
+	return r
+}
+
+func TestSelectRowsTieBreakOrder(t *testing.T) {
+	t.Parallel()
+	// Ids invertidos de propósito: o id só pode decidir quando todo o resto
+	// empata, então um id que contraria a ordem esperada denuncia o desempate
+	// que faltar.
+	tests := []struct {
+		name string
+		rows []Row // na ordem esperada
+	}{
+		{"parcelas do mesmo orçamento e dia saem na ordem do número", []Row{
+			tied(9, -1, 100, "Ana", 5, 1), tied(8, -1, 100, "Ana", 5, 2), tied(7, -1, 100, "Ana", 5, 3), tied(6, -1, 100, "Ana", 5, 10),
+		}},
+		{"orçamento de número menor antes, mesmo paciente e dia", []Row{
+			tied(9, 3, 100, "Ana", 4, 6), tied(8, 3, 100, "Ana", 7, 1),
+		}},
+		{"paciente em ordem alfabética antes do orçamento", []Row{
+			tied(9, 0, 100, "Ana", 9, 1), tied(8, 0, 100, "Bruno", 1, 1),
+		}},
+		{"vencimento manda antes do paciente", []Row{
+			tied(9, -5, 100, "Zeca", 9, 1), tied(8, -2, 100, "Ana", 1, 1),
+		}},
+		{"saldo do orçamento e cobrança de visita no mesmo dia: orçamento primeiro", []Row{
+			tied(9, 2, 100, "Ana", 5, 0), tied(8, 2, 100, "Ana", 0, 0),
+		}},
+		{"tudo igual: o id decide", []Row{
+			tied(1, 2, 100, "Ana", 0, 0), tied(2, 2, 100, "Ana", 0, 0), tied(3, 2, 100, "Ana", 0, 0),
+		}},
+		{"quitadas: vencimento mais recente primeiro, empate segue a regra comum", []Row{
+			tied(9, -1, 0, "Ana", 5, 1), tied(8, -1, 0, "Ana", 5, 2), tied(7, -1, 0, "Bruno", 1, 1), tied(6, -3, 0, "Ana", 5, 3),
+		}},
+		{"os grupos mantêm a ordem acima do desempate", []Row{
+			tied(9, -2, 100, "Zeca", 9, 9), tied(8, 0, 100, "Ana", 1, 1), tied(7, 4, 100, "Ana", 1, 2), tied(6, -1, 0, "Ana", 1, 3),
+		}},
+	}
+	f := Filter{Status: FilterAll, Due: DueAll}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			want := ids(tt.rows)
+			// todas as ordens de entrada dão a mesma saída
+			permute(tt.rows, func(in []Row) {
+				assert.Equal(t, want, ids(selectRows(in, f, now15)), "entrada %v", ids(in))
+			})
+		})
+	}
+}
+
+func TestCompareRows(t *testing.T) {
+	t.Parallel()
+	tests := []struct {
+		name string
+		a, b Row
+		want int
+	}{
+		{"grupo antes da data", tied(1, 3, 100, "Zeca", 9, 9), tied(2, -9, 0, "Ana", 1, 1), -1},
+		{"data menor primeiro", tied(1, 1, 100, "Zeca", 9, 9), tied(2, 2, 100, "Ana", 1, 1), -1},
+		{"quitada: data maior primeiro", tied(1, -1, 0, "Zeca", 9, 9), tied(2, -2, 0, "Ana", 1, 1), -1},
+		{"nome", tied(1, 1, 100, "Ana", 9, 9), tied(2, 1, 100, "Bia", 1, 1), -1},
+		{"orçamento", tied(2, 1, 100, "Ana", 1, 9), tied(1, 1, 100, "Ana", 2, 1), -1},
+		{"orçamento sem número vai depois", tied(1, 1, 100, "Ana", 0, 0), tied(2, 1, 100, "Ana", 3, 1), 1},
+		{"orçamento com número vai antes", tied(2, 1, 100, "Ana", 3, 1), tied(1, 1, 100, "Ana", 0, 0), -1},
+		{"parcela", tied(2, 1, 100, "Ana", 1, 2), tied(1, 1, 100, "Ana", 1, 3), -1},
+		{"sem parcela vem antes", tied(2, 1, 100, "Ana", 1, 0), tied(1, 1, 100, "Ana", 1, 1), -1},
+		{"com parcela vem depois", tied(1, 1, 100, "Ana", 1, 1), tied(2, 1, 100, "Ana", 1, 0), 1},
+		{"id", tied(1, 1, 100, "Ana", 1, 1), tied(2, 1, 100, "Ana", 1, 1), -1},
+		{"igual", tied(1, 1, 100, "Ana", 1, 1), tied(1, 1, 100, "Ana", 1, 1), 0},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			assert.Equal(t, tt.want, compareRows(tt.a, tt.b))
+			assert.Equal(t, -tt.want, compareRows(tt.b, tt.a), "simétrica")
+		})
+	}
+}
+
+func ids(rows []Row) []uuid.UUID {
+	out := make([]uuid.UUID, len(rows))
+	for i, r := range rows {
+		out[i] = r.id
+	}
+	return out
+}
+
+// permute chama fn com cada permutação de rows (Heap); rows não é alterado.
+func permute(rows []Row, fn func([]Row)) {
+	a := slices.Clone(rows)
+	var gen func(k int)
+	gen = func(k int) {
+		if k <= 1 {
+			fn(slices.Clone(a))
+			return
+		}
+		for i := 0; i < k; i++ {
+			gen(k - 1)
+			if k%2 == 0 {
+				a[i], a[k-1] = a[k-1], a[i]
+			} else {
+				a[0], a[k-1] = a[k-1], a[0]
+			}
+		}
+	}
+	gen(len(a))
 }
