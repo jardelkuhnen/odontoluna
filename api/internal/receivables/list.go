@@ -303,9 +303,46 @@ func groupRank(s Status) int {
 	return 3
 }
 
-// selectRows devolve as linhas do filtro, nos grupos da lista: dentro de cada
-// um, a mais antiga primeiro; as quitadas, a mais recente primeiro. Não
-// altera rows.
+// compareRows é a ordem total da lista e da exportação: grupo (vencidas, hoje,
+// a vencer, quitadas), vencimento (o mais antigo primeiro; nas quitadas, o
+// mais recente), nome do paciente, número do orçamento, número da parcela e,
+// por fim, o id da origem. Linha sem orçamento (cobrança de visita) vem depois
+// das de orçamento, e linha sem parcela, antes das parcelas. Como o id fecha o
+// desempate, a ordem não depende da que o banco devolveu, e as páginas não
+// repetem nem perdem linhas.
+func compareRows(a, b Row) int {
+	date := a.DueDate.Compare(b.DueDate)
+	if a.Status == StatusPaid {
+		date = -date
+	}
+	return cmp.Or(
+		cmp.Compare(groupRank(a.Status), groupRank(b.Status)),
+		date,
+		cmp.Compare(a.PatientName, b.PatientName),
+		compareNumber(a.Origin.QuoteNumber, b.Origin.QuoteNumber, true),
+		compareNumber(a.Origin.InstallmentNumber, b.Origin.InstallmentNumber, false),
+		strings.Compare(a.id.String(), b.id.String()),
+	)
+}
+
+// compareNumber compara dois números opcionais; o nil vai para o fim se
+// nilLast, senão para o começo.
+func compareNumber(a, b *int32, nilLast bool) int {
+	if a != nil && b != nil {
+		return cmp.Compare(*a, *b)
+	}
+	if (a == nil) == (b == nil) {
+		return 0
+	}
+	// só um é nil: vai depois do outro se nilLast, antes se não
+	if (a == nil) == nilLast {
+		return 1
+	}
+	return -1
+}
+
+// selectRows devolve as linhas do filtro na ordem de compareRows. Não altera
+// rows.
 func selectRows(rows []Row, f Filter, now time.Time) []Row {
 	today := dateOf(now)
 	out := make([]Row, 0, len(rows))
@@ -314,16 +351,7 @@ func selectRows(rows []Row, f Filter, now time.Time) []Row {
 			out = append(out, r)
 		}
 	}
-	slices.SortFunc(out, func(a, b Row) int {
-		if c := cmp.Compare(groupRank(a.Status), groupRank(b.Status)); c != 0 {
-			return c
-		}
-		c := a.DueDate.Compare(b.DueDate)
-		if a.Status == StatusPaid {
-			c = -c
-		}
-		return cmp.Or(c, cmp.Compare(a.PatientName, b.PatientName), strings.Compare(a.id.String(), b.id.String()))
-	})
+	slices.SortFunc(out, compareRows)
 	return out
 }
 

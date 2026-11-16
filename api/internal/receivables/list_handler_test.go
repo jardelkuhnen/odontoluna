@@ -384,6 +384,83 @@ func TestListFiltersOrderAndPagination(t *testing.T) {
 	})
 }
 
+// Vários vencimentos no mesmo dia, do mesmo paciente: a ordem tem de ser a
+// mesma em toda chamada e em toda página, com as parcelas pelo número.
+func TestListOrderIsStableWithSameDueDate(t *testing.T) {
+	f := newFixture(t)
+	c := f.A
+	// seis parcelas no mesmo dia: com o id aleatório decidindo, a chance de
+	// saírem em ordem por acaso é de 1 em 720
+	c.setInstallments(t, c.accepted, installmentsBody(5, 45000, 5, 45000, 5, 45000, 5, 45000, 5, 45000, 5, 45000))
+	second, _ := c.quoteFor(t, c.patient, c.Dentist.ID.String())
+	c.setInstallments(t, second, installmentsBody(5, 100000, 5, 170000))
+	c.visitCharge(t, 1, c.patient, c.Dentist.ID.String(), 5)
+
+	// "orçamento.parcela", ou "visita" na cobrança
+	label := func(r receivable) string {
+		if r.Origin.QuoteNumber == nil {
+			return "visita"
+		}
+		return fmt.Sprintf("%d.%d", *r.Origin.QuoteNumber, *r.Origin.InstallmentNumber)
+	}
+	labels := func(rows []receivable) []string {
+		var out []string
+		for _, r := range rows {
+			out = append(out, label(r))
+		}
+		return out
+	}
+	listed := c.receivables(t, "?due=all")
+	first := labels(listed)
+	require.Len(t, first, 9)
+	num := 1 << 30
+	for _, r := range listed {
+		if r.Origin.QuoteNumber != nil {
+			num = min(num, *r.Origin.QuoteNumber)
+		}
+	}
+	var want []string
+	for i := 1; i <= 6; i++ {
+		want = append(want, fmt.Sprintf("%d.%d", num, i))
+	}
+	for i := 1; i <= 2; i++ {
+		want = append(want, fmt.Sprintf("%d.%d", num+1, i))
+	}
+	want = append(want, "visita")
+
+	t.Run("parcelas em ordem de número, orçamento por número, visita por último", func(t *testing.T) {
+		assert.Equal(t, want, first)
+	})
+	t.Run("chamadas seguidas devolvem a mesma ordem", func(t *testing.T) {
+		for range 5 {
+			assert.Equal(t, first, labels(c.receivables(t, "?due=all")))
+		}
+	})
+	t.Run("a paginação não repete nem perde linhas", func(t *testing.T) {
+		var got []string
+		for page := 1; page <= 5; page++ {
+			got = append(got, labels(c.receivables(t, fmt.Sprintf("?due=all&page=%d&page_size=2", page)))...)
+		}
+		assert.Equal(t, first, got)
+		assert.Empty(t, c.receivables(t, "?due=all&page=6&page_size=2"))
+	})
+	t.Run("a exportação segue a mesma ordem", func(t *testing.T) {
+		w := c.api.as(c.Admin).do("GET", "/api/v1/receivables/export?due=all", "")
+		require.Equal(t, http.StatusOK, w.Code, w.Body.String())
+		lines := strings.Split(strings.TrimSuffix(strings.TrimPrefix(w.Body.String(), "\xEF\xBB\xBF"), "\r\n"), "\r\n")
+		require.Len(t, lines, 10, w.Body.String())
+		for i, line := range lines[1:] {
+			origin := strings.Split(line, ";")[1]
+			if want[i] == "visita" {
+				assert.Contains(t, origin, "consulta avulsa")
+				continue
+			}
+			q, p, _ := strings.Cut(want[i], ".")
+			assert.Contains(t, origin, fmt.Sprintf("#%04s · parcela %s de", q, p))
+		}
+	})
+}
+
 func daysFromToday(t *testing.T, due string) int {
 	t.Helper()
 	d, err := time.Parse("2006-01-02", due)
