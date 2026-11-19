@@ -3,10 +3,10 @@
 - **Status:** aceito
 - **Data:** 2026-09-24
 
-> **Substituído em parte pelo [0012](0012-mutacao-so-em-release.md):**
-> o item 4 da decisão (a CI roda os dois no PR) mudou. A mutação Go roda no
-> CI só em branch `release/*`, sobre o acumulado desde a tag anterior; o
-> PR não a roda; o Stryker não roda no CI. O resto deste ADR vale.
+> **Substituído em parte pelo [0014](0014-mutacao-so-local.md)** (que
+> substitui o [0012](0012-mutacao-so-em-release.md)): o item 4 da decisão (a
+> CI roda os dois no PR) não vale. A CI nunca roda mutação, nem Go nem
+> Stryker; ela é só local, do autor do PR. O resto deste ADR vale.
 
 ## Contexto
 
