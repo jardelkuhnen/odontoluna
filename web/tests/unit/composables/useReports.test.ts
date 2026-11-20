@@ -1,5 +1,6 @@
-import { describe, expect, it } from 'vitest'
-import { defaultRange, MAX_RANGE_DAYS, rangeErrors } from '~/composables/useReports'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { defaultRange, MAX_RANGE_DAYS, rangeErrors, useReports } from '~/composables/useReports'
+import { stubUseApi } from '../helpers/api'
 
 describe('defaultRange', () => {
   it('vai do dia 1 do mês até hoje', () => {
@@ -31,5 +32,28 @@ describe('rangeErrors', () => {
     expect(rangeErrors({ from: '2024-01-01', to: '2024-12-31' })).toEqual({}) // 366 dias
     expect(rangeErrors({ from: '2026-01-01', to: '2027-01-01' })).toEqual({}) // 366 dias
     expect(rangeErrors({ from: '2026-01-01', to: '2027-01-02' }).to).toMatch(/366/) // 367 dias
+  })
+})
+
+describe('useReports', () => {
+  let api: ReturnType<typeof stubUseApi>
+
+  beforeEach(() => {
+    api = stubUseApi()
+  })
+  afterEach(() => vi.unstubAllGlobals())
+
+  it('received pede o período e devolve o conteúdo de data', async () => {
+    const data = { net_cents: 1 }
+    api.get.mockResolvedValue({ data })
+    expect(await useReports().received({ from: '2026-10-01', to: '2026-10-31' })).toBe(data)
+    expect(api.get).toHaveBeenCalledWith('/reports/received?from=2026-10-01&to=2026-10-31')
+  })
+
+  it('revenueByMonth pede os últimos meses e devolve o conteúdo de data', async () => {
+    const data = { through: '2026-11-20', months: [], comparison: {} }
+    api.get.mockResolvedValue({ data })
+    expect(await useReports().revenueByMonth(12)).toBe(data)
+    expect(api.get).toHaveBeenCalledWith('/reports/revenue-by-month?months=12')
   })
 })

@@ -2,6 +2,7 @@ package reports
 
 import (
 	"net/url"
+	"strconv"
 	"time"
 
 	"github.com/jardelkuhnen/odontoluna/api/internal/platform/httpx"
@@ -78,6 +79,53 @@ func toReceived(r Received) receivedResponse {
 	}
 	for i, d := range r.Days {
 		out.Days[i] = dayResponse{Date: d.Date.Format(dateLayout), totalsResponse: toTotals(d.Totals), ByMethod: toMethods(d.Methods)}
+	}
+	return out
+}
+
+// parseMonths lê ?months= (opcional, padrão 12).
+func parseMonths(q url.Values) (int, error) {
+	v := q.Get("months")
+	if v == "" {
+		return defaultMonths, nil
+	}
+	n, err := strconv.Atoi(v)
+	if err != nil {
+		return 0, httpx.ValidationError(map[string]string{"months": "Número inteiro inválido"})
+	}
+	return n, nil
+}
+
+type monthResponse struct {
+	Month string `json:"month"` // YYYY-MM
+	totalsResponse
+	Partial bool `json:"partial"`
+}
+
+type comparisonResponse struct {
+	Month      string `json:"month"` // YYYY-MM
+	ThroughDay int    `json:"through_day"`
+	NetCents   int64  `json:"net_cents"`
+}
+
+type monthlyResponse struct {
+	Through    string             `json:"through"` // último dia contado (hoje), YYYY-MM-DD
+	Months     []monthResponse    `json:"months"`
+	Comparison comparisonResponse `json:"comparison"`
+}
+
+const monthLayout = "2006-01"
+
+func toMonthly(r MonthlyRevenue) monthlyResponse {
+	out := monthlyResponse{
+		Through: r.Through.Format(dateLayout),
+		Months:  make([]monthResponse, len(r.Months)),
+		Comparison: comparisonResponse{
+			Month: r.Comparison.Month.Format(monthLayout), ThroughDay: r.Comparison.ThroughDay, NetCents: int64(r.Comparison.NetCents),
+		},
+	}
+	for i, m := range r.Months {
+		out.Months[i] = monthResponse{Month: m.Month.Format(monthLayout), totalsResponse: toTotals(m.Totals), Partial: m.Partial}
 	}
 	return out
 }

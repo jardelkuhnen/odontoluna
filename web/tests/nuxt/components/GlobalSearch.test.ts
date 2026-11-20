@@ -206,7 +206,7 @@ describe('GlobalSearch: telas e ações', () => {
   })
 
   const RESTRICTED = [
-    'Financeiro', 'Recebimentos', 'Configurações', 'Contas a receber', 'Contas a pagar',
+    'Financeiro', 'Relatórios', 'Recebimentos', 'Configurações', 'Contas a receber', 'Contas a pagar',
     'Dados da clínica', 'Equipe', 'Salas', 'Horário de funcionamento', 'Atendimento automático'
   ]
 

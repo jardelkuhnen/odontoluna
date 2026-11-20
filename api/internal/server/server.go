@@ -16,6 +16,7 @@ import (
 	"github.com/jardelkuhnen/odontoluna/api/internal/db"
 	"github.com/jardelkuhnen/odontoluna/api/internal/documents"
 	"github.com/jardelkuhnen/odontoluna/api/internal/inventory"
+	"github.com/jardelkuhnen/odontoluna/api/internal/occupancy"
 	"github.com/jardelkuhnen/odontoluna/api/internal/odontogram"
 	"github.com/jardelkuhnen/odontoluna/api/internal/patients"
 	"github.com/jardelkuhnen/odontoluna/api/internal/payables"
@@ -84,6 +85,7 @@ func New(cfg config.Config, logger *slog.Logger, pool *pgxpool.Pool, sender mail
 	payablesSvc := payables.NewService(pool, payables.NewRepository(q), storage.NewS3(cfg.Storage()))
 	receivablesSvc := receivables.NewService(pool, receivables.NewRepository(q), paymentsSvc)
 	reportsSvc := reports.NewService(reports.NewRepository(q))
+	occupancySvc := occupancy.NewService(occupancy.NewRepository(q))
 	signupSvc := signup.NewService(pool, signup.NewRepository(q), usersSvc, proceduresSvc, sender, cfg.AppURL)
 
 	return routes(cfg, logger, deps{
@@ -111,6 +113,7 @@ func New(cfg config.Config, logger *slog.Logger, pool *pgxpool.Pool, sender mail
 		charges:      visitcharges.NewHandler(chargesSvc),
 		plans:        treatmentplans.NewHandler(plansSvc),
 		reports:      reports.NewHandler(reportsSvc),
+		occupancy:    occupancy.NewHandler(occupancySvc),
 		inventory:    inventory.NewHandler(inventorySvc),
 	})
 }

@@ -20,6 +20,7 @@ export const NAV_ITEMS: NavItem[] = [
   { label: 'Orçamentos', icon: 'i-lucide-file-text', to: '/quotes' },
   { label: 'Catálogo', icon: 'i-lucide-clipboard-list', to: '/settings/procedures' },
   { label: 'Financeiro', icon: 'i-lucide-landmark', to: '/finance', roles: ['admin', 'reception'] },
+  { label: 'Relatórios', icon: 'i-lucide-chart-column', to: '/reports', roles: ['admin'] },
   { label: 'Recebimentos', icon: 'i-lucide-wallet', to: '/reports/received', roles: ['admin'] },
   { label: 'Configurações', icon: 'i-lucide-settings', to: '/settings', roles: ['admin'] }
 ]
