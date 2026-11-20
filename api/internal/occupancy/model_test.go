@@ -240,3 +240,15 @@ func TestWindowStart(t *testing.T) {
 		})
 	}
 }
+
+func TestComputeMinutesOfOpeningHours(t *testing.T) {
+	t.Parallel()
+	// Abre às 08:30 e fecha às 12:15: 225 minutos por dia.
+	hours := []HourRange{{time.Monday, h(8, 30), h(12, 15)}}
+	got := compute(date(sunday), 1, br.SaoPaulo, hours, []Room{roomA}, []Appointment{
+		appt(roomA, "2026-11-16 08:00", "2026-11-16 09:00"), // só 08:30–09:00 conta
+		appt(roomA, "2026-11-16 12:00", "2026-11-16 13:00"), // só 12:00–12:15 conta
+	})
+	assert.Equal(t, 225, got.Weeks[0].CapacityMinutes)
+	assert.Equal(t, 30+15, got.Weeks[0].BookedMinutes)
+}

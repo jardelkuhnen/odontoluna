@@ -131,3 +131,34 @@ func TestComparisonKeepsRefundAsPostedDay(t *testing.T) {
 	assert.Equal(t, br.Cents(1000), got.Comparison.NetCents)
 	assert.Equal(t, br.Cents(600), got.Months[0].NetCents)
 }
+
+func TestAggregateMonthlyAcrossYearBoundary(t *testing.T) {
+	t.Parallel()
+	got := aggregateMonthly(day("2026-02-10"), 4, []Row{
+		row("2025-11-30", 100, 0),
+		row("2025-12-01", 200, 0),
+		row("2026-01-31", 400, 0),
+		row("2026-02-03", 800, 0),
+	})
+	require.Len(t, got.Months, 4)
+	want := []struct {
+		month string
+		net   br.Cents
+	}{{"2025-11-01", 100}, {"2025-12-01", 200}, {"2026-01-01", 400}, {"2026-02-01", 800}}
+	for i, w := range want {
+		assert.Equal(t, day(w.month), got.Months[i].Month)
+		assert.Equal(t, w.net, got.Months[i].NetCents, w.month)
+	}
+	assert.Equal(t, Comparison{Month: day("2026-01-01"), ThroughDay: 10, NetCents: 0}, got.Comparison)
+}
+
+func TestAggregateMonthlyIgnoresRowsOutsideTheWindow(t *testing.T) {
+	t.Parallel()
+	got := aggregateMonthly(day("2026-11-20"), 2, []Row{
+		row("2026-09-30", 1, 0), // antes do primeiro mês
+		row("2026-10-10", 10, 0),
+		row("2026-12-05", 100, 0), // depois do mês atual
+	})
+	assert.Equal(t, br.Cents(10), got.Months[0].NetCents)
+	assert.Equal(t, br.Cents(0), got.Months[1].NetCents)
+}
