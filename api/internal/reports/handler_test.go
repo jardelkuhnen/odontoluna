@@ -184,7 +184,8 @@ func TestReceivedIsolation(t *testing.T) {
 }
 
 type monthly struct {
-	Months []struct {
+	Through string `json:"through"`
+	Months  []struct {
 		Month string `json:"month"`
 		totals
 		Partial bool `json:"partial"`
@@ -219,6 +220,7 @@ func TestRevenueByMonthAggregatesAndMatchesReceived(t *testing.T) {
 	require.NoError(t, json.Unmarshal(c.revenueByMonth(t, c.Admin.Token, "?months=6", http.StatusOK).Body.Bytes(), &env))
 	got := env.Data
 
+	assert.Equal(t, today, got.Through)
 	require.Len(t, got.Months, 6)
 	last, prev := got.Months[5], got.Months[4]
 	assert.Equal(t, now.Format("2006-01"), last.Month)

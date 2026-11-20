@@ -40,6 +40,7 @@ func TestToMonthly(t *testing.T) {
 		row("2026-11-02", 500, 0),
 	}))
 	assert.Equal(t, monthlyResponse{
+		Through: "2026-11-20",
 		Months: []monthResponse{
 			{Month: "2026-10", totalsResponse: totalsResponse{1000, 100, 900}},
 			{Month: "2026-11", totalsResponse: totalsResponse{500, 0, 500}, Partial: true},

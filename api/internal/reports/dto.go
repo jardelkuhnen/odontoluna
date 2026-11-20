@@ -109,6 +109,7 @@ type comparisonResponse struct {
 }
 
 type monthlyResponse struct {
+	Through    string             `json:"through"` // último dia contado (hoje), YYYY-MM-DD
 	Months     []monthResponse    `json:"months"`
 	Comparison comparisonResponse `json:"comparison"`
 }
@@ -117,7 +118,8 @@ const monthLayout = "2006-01"
 
 func toMonthly(r MonthlyRevenue) monthlyResponse {
 	out := monthlyResponse{
-		Months: make([]monthResponse, len(r.Months)),
+		Through: r.Through.Format(dateLayout),
+		Months:  make([]monthResponse, len(r.Months)),
 		Comparison: comparisonResponse{
 			Month: r.Comparison.Month.Format(monthLayout), ThroughDay: r.Comparison.ThroughDay, NetCents: int64(r.Comparison.NetCents),
 		},

@@ -40,6 +40,7 @@ type Comparison struct {
 
 // MonthlyRevenue é a receita dos últimos meses, do mais antigo ao atual.
 type MonthlyRevenue struct {
+	Through    time.Time // último dia contado (hoje), data sem hora
 	Months     []MonthTotals
 	Comparison Comparison
 }
@@ -64,7 +65,7 @@ func monthlyWindow(today time.Time, months int) (from, to time.Time) {
 // do relatório de recebimentos: o estorno conta no dia em que foi lançado.
 func aggregateMonthly(today time.Time, months int, rows []Row) MonthlyRevenue {
 	from, _ := monthlyWindow(today, months)
-	out := MonthlyRevenue{Months: make([]MonthTotals, months)}
+	out := MonthlyRevenue{Through: today, Months: make([]MonthTotals, months)}
 	for i := range out.Months {
 		out.Months[i].Month = from.AddDate(0, i, 0)
 	}

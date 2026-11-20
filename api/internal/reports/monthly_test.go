@@ -87,6 +87,7 @@ func TestAggregateMonthly(t *testing.T) {
 	}
 	got := aggregateMonthly(day("2026-11-20"), 3, rows)
 
+	assert.Equal(t, day("2026-11-20"), got.Through)
 	require.Len(t, got.Months, 3)
 	assert.Equal(t, MonthTotals{Month: day("2026-09-01"), Totals: Totals{1000, 0, 1000}}, got.Months[0])
 	assert.Equal(t, MonthTotals{Month: day("2026-10-01"), Totals: Totals{14000, 500, 13500}}, got.Months[1])
