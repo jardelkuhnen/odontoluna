@@ -58,7 +58,7 @@ Funcionalidade: Busca global (paleta de comandos)
     Dado que entrei como "<email>"
     Quando pressiono "Control+K"
     Então a paleta <configuracoes> "Configurações"
-    E a paleta <financeiro> "Financeiro"
+    E a paleta <financeiro> "Contas"
 
     Exemplos:
       | email                         | configuracoes | financeiro |
