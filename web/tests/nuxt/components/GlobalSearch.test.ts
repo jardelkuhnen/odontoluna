@@ -206,13 +206,13 @@ describe('GlobalSearch: telas e ações', () => {
   })
 
   const RESTRICTED = [
-    'Financeiro', 'Relatórios', 'Recebimentos', 'Configurações', 'Contas a receber', 'Contas a pagar',
+    'Contas', 'Relatórios', 'Recebimentos', 'Configurações', 'Contas a receber', 'Contas a pagar',
     'Dados da clínica', 'Equipe', 'Salas', 'Horário de funcionamento', 'Atendimento automático'
   ]
 
   it.each([
     ['admin', RESTRICTED],
-    ['reception', ['Financeiro', 'Contas a receber']],
+    ['reception', ['Contas', 'Contas a receber']],
     ['dentist', []]
   ] as const)('papel %s vê as telas restritas: %j', async (role, allowed) => {
     wrapper = await mountAs(role)

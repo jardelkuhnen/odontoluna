@@ -18,8 +18,8 @@ Funcionalidade: Financeiro
 
   Esquema do Cenário: Menu e abas por papel
     Dado que entrei como "<email>"
-    Então o menu mostra "Financeiro"
-    Quando clico em "Financeiro" no menu
+    Então o menu mostra "Contas"
+    Quando clico em "Contas" no menu
     Então estou na página "/finance/receivables"
     E a aba "A receber" está selecionada
     E <aba_pagar> a aba "A pagar"
@@ -31,7 +31,7 @@ Funcionalidade: Financeiro
 
   Cenário: Dentista não vê o Financeiro
     Dado que entrei como "dentista@demo.odontoluna.dev"
-    Então o menu não mostra "Financeiro"
+    Então o menu não mostra "Contas" nem o grupo "Financeiro"
     Quando acesso "/finance/receivables"
     Então estou na página "/"
 
