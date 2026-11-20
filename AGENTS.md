@@ -491,6 +491,15 @@ Playwright: `http://localhost:$WEB_PORT`) e nunca suba o compose sem
 Sem `.env` valem as portas padrão (5432, 1025, 8025, 8080, 3000), como no
 checkout principal.
 
+### CI no runner do Mac (cota do GitHub esgotada)
+
+Todo job do CI usa `runs-on: ${{ vars.CI_RUNNER || 'ubuntu-latest' }}`. Com a
+variável de repositório `CI_RUNNER=odontoluna-mac` o CI roda no runner
+self-hosted `mac01-odontoluna`; **apagar a variável volta ao
+`ubuntu-latest`**. Scripts em `scripts/` precisam funcionar em Linux e
+macOS (bash 3.2, utilitários BSD). Requisitos, limites e comandos em
+`docs/runbooks/ci-runner-mac.md`.
+
 ---
 
 ## 13. Pronto quando (toda tarefa)
