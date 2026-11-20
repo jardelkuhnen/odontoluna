@@ -1,0 +1,335 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>PROTÓTIPO JBK-135 · Menu agrupado e barra inferior</title>
+<!-- PROTÓTIPO DESCARTÁVEL (JBK-135). Não faz parte do app: HTML estático, sem build, sem API.
+     Usa os tokens reais do design system (web/app/assets/css/tokens.css). -->
+<link rel="stylesheet" href="../../../web/app/assets/css/tokens.css">
+<link rel="stylesheet" href="../../../web/app/assets/css/typography.css">
+<style>
+  :root { --strip-h: 40px; --header-h: 56px; --bar-h: 64px; }
+  * { box-sizing: border-box; }
+  html { background: var(--color-canvas); color: var(--color-text); font-feature-settings: "cv11", "ss01", "tnum"; -webkit-font-smoothing: antialiased; }
+  body { margin: 0; font-family: 'Inter Variable', Inter, -apple-system, system-ui, 'Segoe UI', Helvetica, Arial, sans-serif; background: var(--color-canvas); color: var(--color-text); font-size: 14px; line-height: 1.5; }
+  button { font: inherit; color: inherit; background: none; border: 0; padding: 0; cursor: pointer; }
+  a { color: inherit; text-decoration: none; }
+  svg.i { width: 18px; height: 18px; flex-shrink: 0; }
+  :focus-visible { outline: 2px solid var(--color-primary); outline-offset: -2px; border-radius: var(--radius-md); }
+  .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+
+  /* Faixa de protótipo (não existe no app) */
+  .strip { position: sticky; top: 0; z-index: 100; height: var(--strip-h); display: flex; align-items: center; gap: 10px; padding: 0 12px; background: var(--color-warning-soft); color: var(--color-warning-text); border-bottom: 1px solid var(--color-warning-accent); font-size: 12px; font-weight: 600; overflow-x: auto; white-space: nowrap; }
+  .strip label { display: inline-flex; align-items: center; gap: 4px; font-weight: 500; }
+  .strip select { font: inherit; font-size: 12px; background: var(--color-surface); color: var(--color-text); border: 1px solid var(--color-border-strong); border-radius: var(--radius-sm); padding: 2px 4px; }
+  .strip .tag { padding: 1px 8px; border: 1px solid var(--color-warning-accent); border-radius: var(--radius-pill); }
+
+  /* Barra lateral (desktop e tablet) */
+  .sidebar { display: none; position: fixed; left: 0; top: var(--strip-h); bottom: 0; z-index: 50; flex-direction: column; background: var(--color-surface-muted); width: 240px; transition: width var(--motion-base) var(--motion-ease); }
+  .sidebar.rail { width: 64px; }
+  .brand { display: flex; align-items: center; gap: 8px; height: var(--header-h); padding: 0 16px; overflow: hidden; }
+  .brand img { width: 32px; height: 32px; flex-shrink: 0; }
+  .brand span { white-space: nowrap; }
+  nav.menu { flex: 1; overflow-y: auto; padding: 8px; }
+  .navitem { display: flex; align-items: center; gap: 12px; width: 100%; padding: 8px 12px; border-radius: var(--radius-md); color: var(--color-text-muted); transition: background var(--motion-base), color var(--motion-base); text-align: left; }
+  .navitem span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .navitem:hover { background: var(--color-surface); color: var(--color-text); }
+  .navitem[aria-current="page"] { background: var(--color-primary-soft); color: var(--color-primary-soft-text); }
+  .rail .navitem { justify-content: center; padding: 8px 0; }
+
+  .group { margin-top: 12px; }
+  .group-label { display: flex; align-items: center; justify-content: space-between; width: 100%; padding: 4px 12px; font-size: 12px; line-height: 1.4; font-weight: 600; letter-spacing: 0.02em; color: var(--color-text-muted); }
+  .group.has-active .group-label { color: var(--color-text); }
+  button.group-label { border-radius: var(--radius-md); }
+  button.group-label:hover { color: var(--color-text); background: var(--color-surface); }
+  .group-label .chev { width: 14px; height: 14px; transition: transform var(--motion-base) var(--motion-ease); }
+  .group.closed .chev { transform: rotate(-90deg); }
+  .group-label .dot { display: none; width: 6px; height: 6px; border-radius: 50%; background: var(--color-primary); margin-right: 6px; }
+  .group.closed.has-active .dot { display: inline-block; }
+  .group-label .l { display: inline-flex; align-items: center; }
+  .group.closed .group-items { display: none; }
+  .group-items { display: flex; flex-direction: column; gap: 2px; margin-top: 2px; }
+  .rail .group-label { display: none; }
+  .rail .group { margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--color-border-subtle); }
+  .rail .group.closed .group-items { display: flex; }
+  .home { margin-bottom: 0; }
+
+  .userbox { display: flex; align-items: center; gap: 12px; padding: 12px; border-top: 1px solid var(--color-border-subtle); }
+  .avatar { width: 32px; height: 32px; border-radius: 50%; background: var(--color-primary-soft); color: var(--color-primary-soft-text); display: grid; place-items: center; font-size: 12px; font-weight: 600; flex-shrink: 0; }
+  .userbox .who { min-width: 0; }
+  .userbox .who p { margin: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .rail .userbox { justify-content: center; }
+  .rail .userbox .who { display: none; }
+
+  /* Coluna principal */
+  .main-col { min-width: 0; display: flex; flex-direction: column; min-height: calc(100vh - var(--strip-h)); }
+  header.top { position: sticky; top: var(--strip-h); z-index: 40; display: flex; align-items: center; height: var(--header-h); padding: 0 12px; background: var(--color-surface); border-bottom: 1px solid var(--color-border-subtle); gap: 8px; }
+  .iconbtn { display: inline-grid; place-items: center; width: 36px; height: 36px; border-radius: var(--radius-md); color: var(--color-text-muted); }
+  .iconbtn:hover { background: var(--color-surface-muted); color: var(--color-text); }
+  .clinic { display: flex; align-items: center; gap: 8px; color: var(--color-text-muted); min-width: 0; }
+  .clinic span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .grow { flex: 1; }
+  .hdr-brand { display: flex; align-items: center; gap: 8px; }
+  .hdr-brand img { width: 28px; height: 28px; }
+  .desk-only { display: none; }
+  .logout-label { display: none; }
+
+  main { flex: 1; padding: 12px 12px calc(var(--bar-h) + 24px + env(safe-area-inset-bottom)); min-width: 0; }
+  .crumb { color: var(--color-text-subtle); margin: 0; }
+  h1 { margin: 2px 0 12px; }
+  .tabs { display: inline-flex; gap: 2px; padding: 3px; background: var(--color-surface-sunken); border-radius: var(--radius-md); margin-bottom: 16px; }
+  .tabs button { padding: 6px 14px; border-radius: var(--radius-sm); color: var(--color-text-muted); }
+  .tabs button[aria-selected="true"] { background: var(--color-surface); color: var(--color-text); box-shadow: var(--shadow-sm); }
+  .cards { display: grid; grid-template-columns: 1fr; gap: 12px; }
+  .card { background: var(--color-surface); border: 1px solid var(--color-border-subtle); border-radius: var(--radius-lg); padding: 16px; }
+  .card .k { color: var(--color-text-muted); margin: 0 0 4px; }
+  .card .v { margin: 0; font-variant-numeric: tabular-nums; }
+  .skel { height: 10px; border-radius: var(--radius-pill); background: var(--color-surface-sunken); margin-top: 10px; }
+  .skel.s { width: 60%; }
+  .note { margin-top: 20px; color: var(--color-text-subtle); }
+
+  /* Barra inferior (celular) */
+  .bottombar { position: fixed; left: 0; right: 0; bottom: 0; z-index: 60; display: flex; background: var(--color-surface); border-top: 1px solid var(--color-border); padding-bottom: env(safe-area-inset-bottom); }
+  .tab { flex: 1; min-width: 0; min-height: var(--bar-h); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; color: var(--color-text-muted); font-size: 12px; line-height: 1.2; font-weight: 500; }
+  .tab .pill { display: grid; place-items: center; width: 56px; height: 28px; border-radius: var(--radius-pill); position: relative; transition: background var(--motion-base); }
+  .tab svg.i { width: 20px; height: 20px; }
+  .tab[aria-current="page"] { color: var(--color-primary-soft-text); font-weight: 600; }
+  .tab[aria-current="page"] .pill { background: var(--color-primary-soft); }
+  .tab .badge { position: absolute; top: 4px; right: 14px; width: 7px; height: 7px; border-radius: 50%; background: var(--color-primary); display: none; }
+  .tab.more.has-active .badge { display: block; }
+  .tab.more.has-active { color: var(--color-primary-soft-text); font-weight: 600; }
+  .tab.more.has-active .pill { background: var(--color-primary-soft); }
+
+  /* Gaveta do celular (folha inferior) */
+  .scrim { position: fixed; inset: 0; z-index: 70; background: rgba(15, 17, 22, 0.36); opacity: 0; pointer-events: none; transition: opacity var(--motion-base); }
+  .sheet { position: fixed; left: 0; right: 0; bottom: 0; z-index: 80; max-height: 90vh; display: flex; flex-direction: column; background: var(--color-surface-muted); border-radius: var(--radius-xl) var(--radius-xl) 0 0; transform: translateY(102%); transition: transform var(--motion-base) var(--motion-ease); padding-bottom: env(safe-area-inset-bottom); }
+  body.drawer-open .scrim { opacity: 1; pointer-events: auto; }
+  body.drawer-open .sheet { transform: none; }
+  .grab { width: 36px; height: 4px; border-radius: 2px; background: var(--color-border-strong); margin: 8px auto 0; }
+  .sheet-head { display: flex; align-items: center; justify-content: space-between; padding: 4px 8px 0 16px; }
+  .sheet nav.menu { padding: 4px 8px 8px; }
+  .sheet .navitem { padding: 10px 12px; }
+  .sheet .navitem svg.i { width: 20px; height: 20px; }
+  .sheet .group:first-child { margin-top: 0; }
+  .barmark { margin-left: auto; color: var(--color-text-muted); font-size: 12px; font-weight: 500; }
+
+  @media (max-width: 767px) {
+    .strip { position: static; height: auto; flex-wrap: wrap; padding: 6px 12px; row-gap: 4px; }
+    header.top { top: 0; }
+  }
+  @media (min-width: 768px) {
+    :root { --header-h: 56px; }
+    .sidebar { display: flex; }
+    .main-col { margin-left: 240px; transition: margin var(--motion-base) var(--motion-ease); }
+    .main-col.rail { margin-left: 64px; }
+    .bottombar, .sheet, .scrim, .mob-only { display: none !important; }
+    .desk-only { display: inline-grid; } #logoutBtn { display: inline-flex; align-items: center; }
+    .hdr-brand { display: none; }
+    header.top { padding: 0 16px; }
+    .clinic { margin-left: 8px; }
+    main { padding: 24px; }
+    .cards { grid-template-columns: repeat(3, 1fr); }
+    .logout-label { display: inline; }
+  }
+  @media (prefers-reduced-motion: reduce) { * { transition-duration: 0.01ms !important; } }
+</style>
+</head>
+<body>
+
+<div class="strip" role="region" aria-label="Controles do protótipo">
+  <span class="tag">PROTÓTIPO · JBK-135</span>
+  <label>Papel
+    <select id="role">
+      <option value="admin">Administrador</option>
+      <option value="reception">Recepção</option>
+      <option value="dentist">Dentista</option>
+    </select>
+  </label>
+  <label>Grupos
+    <select id="mode">
+      <option value="open">Sempre abertos (recomendado)</option>
+      <option value="collapsible">Recolhíveis</option>
+    </select>
+  </label>
+  <label>Tema
+    <select id="theme"><option value="light">Claro</option><option value="dark">Escuro</option></select>
+  </label>
+</div>
+
+<aside class="sidebar" id="sidebar" aria-label="Menu lateral"></aside>
+
+<div class="main-col" id="maincol">
+  <header class="top">
+    <a class="hdr-brand mob-only" href="#/" aria-label="OdontoLuna"><img src="../../../web/public/brand/logo.png" alt=""><span class="text-h3">OdontoLuna</span></a>
+    <button class="iconbtn desk-only" id="railToggle" aria-label="Alternar barra lateral"></button>
+    <div class="clinic text-ui"><span id="clinicName">Clínica Sorriso</span></div>
+    <div class="grow"></div>
+    <button class="iconbtn" id="themeBtn" aria-label="Alternar tema"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M4.93 4.93l1.41 1.41m11.32 11.32l1.41 1.41M2 12h2m16 0h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/></g></svg></button>
+    <button class="iconbtn desk-only text-ui" style="width:auto;padding:0 10px;gap:6px" id="logoutBtn"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="m16 17l5-5l-5-5m5 5H9m0 9H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/></svg><span class="logout-label">Sair</span></button>
+  </header>
+  <main id="page"></main>
+</div>
+
+<!-- Celular: barra inferior + gaveta -->
+<nav class="bottombar" id="bottombar" aria-label="Navegação principal"></nav>
+<div class="scrim" id="scrim"></div>
+<div class="sheet" id="sheet" role="dialog" aria-label="Menu" aria-modal="true"></div>
+
+<script>
+/* ---------------------------------------------------------------------------
+   Dados do menu: espelha o formato proposto para web/app/utils/navigation.ts
+   (NAV_GROUPS; NAV_ITEMS continua existindo como lista plana para a busca ⌘K).
+   Papéis e rotas são os de hoje (layouts/default.vue + PR #126).
+--------------------------------------------------------------------------- */
+const ICONS = {"house":"<g fill=\"none\" stroke=\"currentColor\" stroke-linecap=\"round\" stroke-linejoin=\"round\" stroke-width=\"2\"><path d=\"M15 21v-8a1 1 0 0 0-1-1h-4a1 1 0 0 0-1 1v8\"/><path d=\"M3 10a2 2 0 0 1 .709-1.528l7-6a2 2 0 0 1 2.582 0l7 6A2 2 0 0 1 21 10v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z\"/></g>","calendar-days":"<g fill=\"none\" stroke=\"currentColor\" stroke-linecap=\"round\" stroke-linejoin=\"round\" stroke-width=\"2\"><path d=\"M8 2v3m8-3v3\"/><rect width=\"18\" height=\"18\" x=\"3\" y=\"3\" rx=\"2\"/><path d=\"M3 9h18M8 13h.01M12 13h.01M16 13h.01M8 17h.01M12 17h.01M16 17h.01\"/></g>","users":"<g fill=\"none\" stroke=\"currentColor\" stroke-linecap=\"round\" stroke-linejoin=\"round\" stroke-width=\"2\"><path d=\"M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2M16 3.128a4 4 0 0 1 0 7.744M22 21v-2a4 4 0 0 0-3-3.87\"/><circle cx=\"9\" cy=\"7\" r=\"4\"/></g>","clipboard-check":"<g fill=\"none\" stroke=\"currentColor\" stroke-linecap=\"round\" stroke-linejoin=\"round\" stroke-width=\"2\"><rect width=\"8\" height=\"4\" x=\"8\" y=\"2\" rx=\"1\" ry=\"1\"/><path d=\"M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2\"/><path d=\"m9 14l2 2l4-4\"/></g>","package":"<g fill=\"none\" stroke=\"currentColor\" stroke-linecap=\"round\" stroke-linejoin=\"round\" stroke-width=\"2\"><path d=\"M11 21.73a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73zm1 .27V12\"/><path d=\"M3.29 7L12 12l8.71-5M7.5 4.27l9 5.15\"/></g>","file-text":"<g fill=\"none\" stroke=\"currentColor\" stroke-linecap=\"round\" stroke-linejoin=\"round\" stroke-width=\"2\"><path d=\"M6 22a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h8a2.4 2.4 0 0 1 1.704.706l3.588 3.588A2.4 2.4 0 0 1 20 8v12a2 2 0 0 1-2 2z\"/><path d=\"M14 2v5a1 1 0 0 0 1 1h5M10 9H8m8 4H8m8 4H8\"/></g>","clipboard-list":"<g fill=\"none\" stroke=\"currentColor\" stroke-linecap=\"round\" stroke-linejoin=\"round\" stroke-width=\"2\"><rect width=\"8\" height=\"4\" x=\"8\" y=\"2\" rx=\"1\" ry=\"1\"/><path d=\"M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2m4 7h4m-4 5h4m-8-5h.01M8 16h.01\"/></g>","landmark":"<path fill=\"none\" stroke=\"currentColor\" stroke-linecap=\"round\" stroke-linejoin=\"round\" stroke-width=\"2\" d=\"M10 18v-7m1.119-8.795a2 2 0 0 1 1.762 0l7.84 3.846A.5.5 0 0 1 20.5 7h-17a.5.5 0 0 1-.22-.949zM14 18v-7m4 7v-7M3 22h18M6 18v-7\"/>","chart-column":"<path fill=\"none\" stroke=\"currentColor\" stroke-linecap=\"round\" stroke-linejoin=\"round\" stroke-width=\"2\" d=\"M3 3v16a2 2 0 0 0 2 2h16m-3-4V9m-5 8V5M8 17v-3\"/>","wallet":"<g fill=\"none\" stroke=\"currentColor\" stroke-linecap=\"round\" stroke-linejoin=\"round\" stroke-width=\"2\"><path d=\"M19 7V4a1 1 0 0 0-1-1H5a2 2 0 0 0 0 4h15a1 1 0 0 1 1 1v4h-3a2 2 0 0 0 0 4h3a1 1 0 0 0 1-1v-2a1 1 0 0 0-1-1\"/><path d=\"M3 5v14a2 2 0 0 0 2 2h15a1 1 0 0 0 1-1v-4\"/></g>","settings":"<g fill=\"none\" stroke=\"currentColor\" stroke-linecap=\"round\" stroke-linejoin=\"round\" stroke-width=\"2\"><path d=\"M9.671 4.136a2.34 2.34 0 0 1 4.659 0a2.34 2.34 0 0 0 3.319 1.915a2.34 2.34 0 0 1 2.33 4.033a2.34 2.34 0 0 0 0 3.831a2.34 2.34 0 0 1-2.33 4.033a2.34 2.34 0 0 0-3.319 1.915a2.34 2.34 0 0 1-4.659 0a2.34 2.34 0 0 0-3.32-1.915a2.34 2.34 0 0 1-2.33-4.033a2.34 2.34 0 0 0 0-3.831A2.34 2.34 0 0 1 6.35 6.051a2.34 2.34 0 0 0 3.319-1.915\"/><circle cx=\"12\" cy=\"12\" r=\"3\"/></g>","menu":"<path fill=\"none\" stroke=\"currentColor\" stroke-linecap=\"round\" stroke-linejoin=\"round\" stroke-width=\"2\" d=\"M4 5h16M4 12h16M4 19h16\"/>","x":"<path fill=\"none\" stroke=\"currentColor\" stroke-linecap=\"round\" stroke-linejoin=\"round\" stroke-width=\"2\" d=\"M18 6L6 18M6 6l12 12\"/>","chevron-down":"<path fill=\"none\" stroke=\"currentColor\" stroke-linecap=\"round\" stroke-linejoin=\"round\" stroke-width=\"2\" d=\"m6 9l6 6l6-6\"/>","panel-left-close":"<g fill=\"none\" stroke=\"currentColor\" stroke-linecap=\"round\" stroke-linejoin=\"round\" stroke-width=\"2\"><rect width=\"18\" height=\"18\" x=\"3\" y=\"3\" rx=\"2\"/><path d=\"M9 3v18m7-6l-3-3l3-3\"/></g>","sun":"<g fill=\"none\" stroke=\"currentColor\" stroke-linecap=\"round\" stroke-linejoin=\"round\" stroke-width=\"2\"><circle cx=\"12\" cy=\"12\" r=\"4\"/><path d=\"M12 2v2m0 16v2M4.93 4.93l1.41 1.41m11.32 11.32l1.41 1.41M2 12h2m16 0h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41\"/></g>","log-out":"<path fill=\"none\" stroke=\"currentColor\" stroke-linecap=\"round\" stroke-linejoin=\"round\" stroke-width=\"2\" d=\"m16 17l5-5l-5-5m5 5H9m0 9H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4\"/>"};
+const HOME = { label: 'Início', icon: 'house', to: '/' };
+const NAV_GROUPS = [
+  { id: 'care', label: 'Atendimento', items: [
+    { label: 'Agenda',       icon: 'calendar-days',   to: '/agenda' },
+    { label: 'Pacientes',    icon: 'users',           to: '/patients' },
+    { label: 'Planos',       icon: 'clipboard-check', to: '/plans' },
+    { label: 'Orçamentos',   icon: 'file-text',       to: '/quotes' } ] },
+  { id: 'money', label: 'Financeiro', items: [
+    { label: 'Contas',       icon: 'landmark',        to: '/finance',          roles: ['admin', 'reception'] },
+    { label: 'Recebimentos', icon: 'wallet',          to: '/reports/received', roles: ['admin'] },
+    { label: 'Relatórios',   icon: 'chart-column',    to: '/reports',          roles: ['admin'] } ] },
+  { id: 'clinic', label: 'Clínica', items: [
+    { label: 'Catálogo',     icon: 'clipboard-list',  to: '/settings/procedures' },
+    { label: 'Estoque',      icon: 'package',         to: '/inventory' },
+    { label: 'Configurações', icon: 'settings',       to: '/settings',         roles: ['admin'] } ] }
+];
+/* Barra inferior: lista de prioridade única; cada papel leva os 4 primeiros que pode abrir. */
+const BAR_PRIORITY = ['/agenda', '/patients', '/quotes', '/finance', '/plans'];
+const ROLE_LABEL = { admin: 'Administrador', reception: 'Recepção', dentist: 'Dentista' };
+const USER = { admin: 'Marina Costa', reception: 'Paulo Reis', dentist: 'Dra. Helena Souza' };
+/* Telas que o protótipo "abre" (título + trilha). */
+const PAGES = {
+  '/': ['Início', 'Resumo do dia'], '/agenda': ['Agenda', 'Atendimento'], '/patients': ['Pacientes', 'Atendimento'],
+  '/plans': ['Planos de tratamento', 'Atendimento'], '/quotes': ['Orçamentos', 'Atendimento'],
+  '/finance': ['Financeiro', 'Financeiro'], '/reports/received': ['Recebimentos', 'Financeiro'], '/reports': ['Relatórios', 'Financeiro'],
+  '/settings/procedures': ['Catálogo', 'Clínica'], '/inventory': ['Estoque', 'Clínica'], '/settings': ['Configurações', 'Clínica']
+};
+
+const ALL_ITEMS = [HOME, ...NAV_GROUPS.flatMap(g => g.items)];
+const visible = (items, role) => items.filter(i => !i.roles || i.roles.includes(role));
+/* Grupo sem item para o papel não aparece. */
+const groupsFor = role => NAV_GROUPS.map(g => ({ ...g, items: visible(g.items, role) })).filter(g => g.items.length > 0);
+const barFor = role => BAR_PRIORITY.map(to => ALL_ITEMS.find(i => i.to === to)).filter(i => i && visible([i], role).length).slice(0, 4);
+
+/* Item ativo: rota exata ou subrota, salvo se outro item mais específico casar (igual ao layout atual). */
+function isActive(to, route, role) {
+  if (to === '/') return route === '/';
+  if (route === to) return true;
+  if (!route.startsWith(to + '/')) return false;
+  return !visible(ALL_ITEMS, role).some(i => i.to.length > to.length && route.startsWith(i.to));
+}
+
+const params = new URLSearchParams(location.search);
+const state = {
+  role: params.get('role') || 'admin',
+  mode: params.get('mode') || 'open',
+  dark: params.get('theme') === 'dark',
+  rail: params.has('rail') ? params.get('rail') === '1' : window.matchMedia('(min-width: 768px) and (max-width: 1023px)').matches,
+  drawer: params.get('drawer') === '1',
+  tab: params.get('tab') || 'receivable',
+  closed: new Set((params.get('closed') || '').split(',').filter(Boolean)),
+  route: (location.hash || '#/').slice(1) || '/'
+};
+
+const svg = n => `<svg class="i" viewBox="0 0 24 24" aria-hidden="true">${ICONS[n] || ''}</svg>`;
+const $ = id => document.getElementById(id);
+
+function itemHtml(i, cls = '') {
+  const on = isActive(i.to, state.route, state.role);
+  return `<a class="navitem text-ui ${cls}" href="#${i.to}" ${on ? 'aria-current="page"' : ''} title="${state.rail ? i.label : ''}">${svg(i.icon)}<span>${i.label}</span></a>`;
+}
+
+function menuHtml(opts = {}) {
+  const { role, mode } = state;
+  const collapsible = mode === 'collapsible' && !opts.noCollapse;
+  const bar = new Set(barFor(role).map(i => i.to));
+  let html = `<nav class="menu" aria-label="Seções">`;
+  html += `<div class="home">${itemHtml(HOME)}</div>`;
+  for (const g of groupsFor(role)) {
+    const hasActive = g.items.some(i => isActive(i.to, state.route, role));
+    const closed = collapsible && state.closed.has(g.id);
+    const items = g.items.map(i => {
+      const base = itemHtml(i);
+      return opts.markBar && bar.has(i.to) ? base.replace('</a>', '<span class="barmark">na barra</span></a>') : base;
+    }).join('');
+    const label = collapsible
+      ? `<button class="group-label" data-group="${g.id}" aria-expanded="${!closed}"><span class="l"><i class="dot"></i>${g.label}</span><svg class="i chev" viewBox="0 0 24 24" aria-hidden="true">${ICONS['chevron-down']}</svg></button>`
+      : `<div class="group-label" role="presentation"><span class="l">${g.label}</span></div>`;
+    html += `<section class="group ${hasActive ? 'has-active' : ''} ${closed ? 'closed' : ''}" aria-label="${g.label}">${label}<div class="group-items">${items}</div></section>`;
+  }
+  return html + `</nav>`;
+}
+
+function userHtml() {
+  const initials = USER[state.role].split(' ').filter(w => !w.endsWith('.')).map(w => w[0]).slice(0, 2).join('');
+  return `<div class="userbox"><div class="avatar">${initials}</div><div class="who"><p class="text-ui">${USER[state.role]}</p><p class="text-caption" style="color:var(--color-text-muted)">${ROLE_LABEL[state.role]}</p></div></div>`;
+}
+
+function render() {
+  document.documentElement.classList.toggle('dark', state.dark);
+  document.body.classList.toggle('drawer-open', state.drawer);
+  $('role').value = state.role; $('mode').value = state.mode; $('theme').value = state.dark ? 'dark' : 'light';
+  // se a rota não é permitida ao papel, volta ao Início (no app real o middleware faz isso)
+  const allowed = visible(ALL_ITEMS, state.role).map(i => i.to);
+  if (PAGES[state.route] && !allowed.includes(state.route) && !state.route.startsWith('/settings/')) state.route = '/';
+
+  // barra lateral
+  const sb = $('sidebar');
+  sb.classList.toggle('rail', state.rail); $('maincol').classList.toggle('rail', state.rail);
+  sb.innerHTML = `<div class="brand"><img src="../../../web/public/brand/logo.png" alt=""><span class="text-h2">OdontoLuna</span></div>${menuHtml()}${userHtml()}`;
+  $('railToggle').innerHTML = svg('panel-left-close');
+  $('themeBtn').innerHTML = svg('sun');
+
+  // barra inferior
+  const bar = barFor(state.role);
+  const inBar = bar.some(i => i.to === state.route || isActive(i.to, state.route, state.role));
+  $('bottombar').innerHTML = bar.map(i => {
+    const on = isActive(i.to, state.route, state.role);
+    return `<a class="tab" href="#${i.to}" ${on ? 'aria-current="page"' : ''}><span class="pill">${svg(i.icon)}</span><span>${i.label}</span></a>`;
+  }).join('') + `<button class="tab more ${inBar ? '' : 'has-active'}" id="moreBtn" aria-haspopup="dialog" aria-expanded="${state.drawer}"><span class="pill">${svg('menu')}<i class="badge"></i></span><span>Menu</span></button>`;
+
+  // gaveta: mapa completo, igual ao do desktop (a repetição dos 4 itens é proposital)
+  $('sheet').innerHTML = `<div class="grab"></div><div class="sheet-head"><span class="text-h3">Menu</span><button class="iconbtn" id="closeSheet" aria-label="Fechar">${svg('x')}</button></div>${menuHtml({ markBar: true })}${userHtml()}`;
+
+  // página
+  const [title, crumb] = PAGES[state.route] || ['Em construção', ''];
+  let tabs = '';
+  if (state.route === '/finance') {
+    const t = [['receivable', 'A receber'], ...(state.role === 'admin' ? [['payable', 'A pagar']] : [])];
+    if (!t.some(x => x[0] === state.tab)) state.tab = 'receivable';
+    tabs = t.length > 1 ? `<div class="tabs" role="tablist">${t.map(([k, l]) => `<button role="tab" data-tab="${k}" aria-selected="${state.tab === k}" class="text-ui">${l}</button>`).join('')}</div>` : '';
+  }
+  $('page').innerHTML = `<p class="crumb text-caption">${crumb}</p><h1 class="text-h1">${title}</h1>${tabs}
+    <div class="cards">${(state.route === '/finance' || state.route.startsWith('/reports') ? [['Vencido', 'R$ 3.200,00'], ['Vence hoje', 'R$ 900,00'], ['Próximos 7 dias', 'R$ 4.150,00']] : [['', ''], ['', ''], ['', '']]).map(([k, v]) => `<div class="card">${k ? `<p class="k text-caption">${k}</p><p class="v text-h2">${v}</p>` : ''}<div class="skel"></div><div class="skel s"></div><div class="skel"></div></div>`).join('')}</div>
+    <p class="note text-caption">Conteúdo de exemplo. Só a navegação é o protótipo: clique nos itens, troque o papel e o modo de grupos na faixa amarela.</p>`;
+}
+
+function go(route) { state.route = route; state.drawer = false; location.hash = route; render(); }
+
+document.addEventListener('click', e => {
+  const t = e.target.closest('a[href^="#"], button');
+  if (!t) return;
+  if (t.matches('a[href^="#"]')) { e.preventDefault(); go(t.getAttribute('href').slice(1) || '/'); }
+  else if (t.id === 'moreBtn') { state.drawer = true; render(); }
+  else if (t.id === 'closeSheet') { state.drawer = false; render(); }
+  else if (t.id === 'railToggle') { state.rail = !state.rail; render(); }
+  else if (t.id === 'themeBtn') { state.dark = !state.dark; render(); }
+  else if (t.dataset.group) { const g = t.dataset.group; state.closed.has(g) ? state.closed.delete(g) : state.closed.add(g); render(); }
+  else if (t.dataset.tab) { state.tab = t.dataset.tab; render(); }
+});
+$('scrim').addEventListener('click', () => { state.drawer = false; render(); });
+document.addEventListener('keydown', e => { if (e.key === 'Escape' && state.drawer) { state.drawer = false; render(); } });
+$('role').addEventListener('change', e => { state.role = e.target.value; render(); });
+$('mode').addEventListener('change', e => { state.mode = e.target.value; render(); });
+$('theme').addEventListener('change', e => { state.dark = e.target.value === 'dark'; render(); });
+window.addEventListener('hashchange', () => { state.route = (location.hash || '#/').slice(1) || '/'; render(); });
+render();
+</script>
+</body>
+</html>
