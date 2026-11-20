@@ -183,6 +183,7 @@ então não há `Allow-Credentials`.
 | `HTTP_ADDR` | não | Sobrepõe `PORT` (uso local) |
 | `STORAGE_ENDPOINT` `STORAGE_REGION` `STORAGE_BUCKET` `STORAGE_ACCESS_KEY_ID` `STORAGE_SECRET_ACCESS_KEY` | sim | Supabase Storage S3 (passo 1) |
 | `SMTP_HOST` `SMTP_PORT` `SMTP_USERNAME` `SMTP_PASSWORD` `MAIL_FROM` | não | SMTP de sandbox |
+| `NEW_RELIC_ENABLED` `NEW_RELIC_APP_NAME` `NEW_RELIC_LICENSE_KEY` `NEW_RELIC_LOG_FORWARDING_ENABLED` | não | New Relic (APM, traces, logs). Fora do `render.yaml`: definidas à mão no painel do Render. Sem `NEW_RELIC_ENABLED=true` o agente fica desligado. A licença é segredo e nunca vai ao repositório |
 
 **Web (Vercel)**
 

@@ -9,6 +9,7 @@ import (
 
 	"github.com/go-chi/chi/v5"
 	"github.com/go-chi/chi/v5/middleware"
+	"github.com/newrelic/go-agent/v3/newrelic"
 
 	"github.com/jardelkuhnen/odontoluna/api/internal/appointments"
 	"github.com/jardelkuhnen/odontoluna/api/internal/assistantsettings"
@@ -26,6 +27,7 @@ import (
 	"github.com/jardelkuhnen/odontoluna/api/internal/platform/config"
 	"github.com/jardelkuhnen/odontoluna/api/internal/platform/httpx"
 	"github.com/jardelkuhnen/odontoluna/api/internal/platform/logging"
+	"github.com/jardelkuhnen/odontoluna/api/internal/platform/observability"
 	"github.com/jardelkuhnen/odontoluna/api/internal/procedures"
 	"github.com/jardelkuhnen/odontoluna/api/internal/quotes"
 	"github.com/jardelkuhnen/odontoluna/api/internal/receivables"
@@ -43,6 +45,9 @@ import (
 const (
 	requestTimeout = 30 * time.Second
 	healthTimeout  = 2 * time.Second
+
+	// healthPath é o healthcheck do Render; não entra no APM (ruído).
+	healthPath = "/healthz"
 )
 
 var errUnavailable = &httpx.Error{Status: http.StatusServiceUnavailable, Code: "unavailable", Message: "Serviço indisponível"}
@@ -77,10 +82,13 @@ type deps struct {
 	inventory    *inventory.Handler
 }
 
-func routes(cfg config.Config, logger *slog.Logger, d deps) http.Handler {
+func routes(cfg config.Config, logger *slog.Logger, app *newrelic.Application, d deps) http.Handler {
 	r := chi.NewRouter()
 	r.Use(
 		logging.RequestIDMiddleware,
+		// Antes do AccessLog, para o log de acesso já sair com trace.id, e
+		// por fora do Recover, que reporta o pânico na transação.
+		observability.Middleware(app, healthPath),
 		logging.AccessLog(logger),
 		httpx.ClientMiddleware(),
 		logging.Recover(logger), // dentro do AccessLog, que assim registra o 500
@@ -90,7 +98,7 @@ func routes(cfg config.Config, logger *slog.Logger, d deps) http.Handler {
 	r.NotFound(func(w http.ResponseWriter, _ *http.Request) { httpx.WriteError(w, httpx.ErrNotFound) })
 	r.MethodNotAllowed(func(w http.ResponseWriter, _ *http.Request) { httpx.WriteError(w, httpx.ErrMethodNotAllowed) })
 
-	r.Get("/healthz", healthz(d.ping))
+	r.Get(healthPath, healthz(d.ping))
 
 	r.Route("/api/v1", func(r chi.Router) {
 		// /auth reúne sessão (authhttp) e cadastro (signup); o chi não monta

@@ -2,12 +2,15 @@ package logging
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
 	"strings"
 	"testing"
 
+	"github.com/newrelic/go-agent/v3/newrelic"
+	"github.com/newrelic/go-agent/v3/newrelic/integrationsupport"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -152,4 +155,34 @@ func TestRecoverRepanicsAbortHandler(t *testing.T) {
 		h.ServeHTTP(httptest.NewRecorder(), httptest.NewRequest("GET", "/", nil))
 	})
 	assert.Empty(t, buf.String())
+}
+
+func TestRecoverReportsPanicToTransaction(t *testing.T) {
+	t.Parallel()
+	app := integrationsupport.NewBasicTestApp()
+	txn := app.StartTransaction("req")
+	h := Recover(New(&bytes.Buffer{}))(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {
+		panic("boom")
+	}))
+	req := httptest.NewRequest("GET", "/", nil).WithContext(newrelic.NewContext(context.Background(), txn))
+
+	h.ServeHTTP(httptest.NewRecorder(), req)
+	txn.End()
+
+	app.ExpectErrors(t, []integrationsupport.WantError{{Msg: "panic: boom", Klass: "panic"}})
+}
+
+func TestRecoverPassThroughReportsNothing(t *testing.T) {
+	t.Parallel()
+	app := integrationsupport.NewBasicTestApp()
+	txn := app.StartTransaction("req")
+	h := Recover(New(&bytes.Buffer{}))(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(http.StatusAccepted)
+	}))
+	req := httptest.NewRequest("GET", "/", nil).WithContext(newrelic.NewContext(context.Background(), txn))
+
+	h.ServeHTTP(httptest.NewRecorder(), req)
+	txn.End()
+
+	app.ExpectErrors(t, []integrationsupport.WantError{})
 }

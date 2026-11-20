@@ -73,14 +73,14 @@ func (h *Handler) Export(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "text/csv; charset=utf-8")
 	w.Header().Set("Content-Disposition", `attachment; filename="contas-a-pagar-`+Today(time.Now()).Format(dateLayout)+`.csv"`)
 	if _, err := w.Write([]byte("\xEF\xBB\xBF")); err != nil {
-		slog.Error("write csv", "err", err)
+		slog.ErrorContext(r.Context(), "write csv", "err", err)
 		return
 	}
 	cw := csv.NewWriter(w)
 	cw.Comma = ';'
 	cw.UseCRLF = true
 	if err := cw.WriteAll(csvRecords(ps)); err != nil {
-		slog.Error("write csv", "err", err)
+		slog.ErrorContext(r.Context(), "write csv", "err", err)
 	}
 }
 
