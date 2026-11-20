@@ -7,14 +7,15 @@ Funcionalidade: Acesso por papel
   Esquema do Cenário: Menu lateral por papel
     Dado que entrei como "<email>"
     Então o menu mostra "Início", "Agenda", "Pacientes" e "Catálogo"
+    E o menu mostra os grupos <grupos>
     E o menu <configuracoes> "Configurações"
     E o rodapé do menu mostra o papel "<rotulo>"
 
     Exemplos:
-      | email                         | configuracoes | rotulo        |
-      | admin@demo.odontoluna.dev     | mostra        | Administrador |
-      | dentista@demo.odontoluna.dev  | não mostra    | Dentista      |
-      | recepcao@demo.odontoluna.dev  | não mostra    | Recepção      |
+      | email                         | grupos                                  | configuracoes | rotulo        |
+      | admin@demo.odontoluna.dev     | "Atendimento", "Financeiro" e "Clínica" | mostra        | Administrador |
+      | dentista@demo.odontoluna.dev  | "Atendimento" e "Clínica"               | não mostra    | Dentista      |
+      | recepcao@demo.odontoluna.dev  | "Atendimento", "Financeiro" e "Clínica" | não mostra    | Recepção      |
 
   @smoke
   Esquema do Cenário: Telas de configuração só para admin

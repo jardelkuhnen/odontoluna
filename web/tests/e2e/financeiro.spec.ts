@@ -159,9 +159,9 @@ test.describe('Financeiro: A receber', () => {
     expect(lines.length - 1).toBe(footerBefore.count - 1)
   })
 
-  test('dentista não acessa o Financeiro', async ({ page }) => {
+  test('dentista não acessa o Financeiro (nem vê Contas no menu)', async ({ page }) => {
     await login(page, EMAIL.dentist)
-    await expect(page.getByRole('link', { name: 'Financeiro' })).toHaveCount(0)
+    await expect(page.getByRole('link', { name: 'Contas', exact: true })).toHaveCount(0)
     await page.goto('/finance/receivables')
     await page.waitForLoadState('networkidle')
     await expect(page).toHaveURL(/\/$/)
