@@ -232,3 +232,145 @@ func TestHandlerIsolation(t *testing.T) {
 	assert.Empty(t, env.Data.Rooms)
 	assert.Contains(t, w.Body.String(), `"rooms":[]`)
 }
+
+func findCell(hm occupancy.Heatmap, wd time.Weekday, hour int) (occupancy.HeatCell, bool) {
+	for _, c := range hm.Cells {
+		if c.Weekday == wd && c.Hour == hour {
+			return c, true
+		}
+	}
+	return occupancy.HeatCell{}, false
+}
+
+func TestServiceHeatmap(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	e := newEnv(t)
+	a := e.A
+	e.openClinic(t, a)
+	patient := e.create(t, a.Admin.Token, "/api/v1/patients", `{"full_name":"Paciente"}`)
+	room1 := e.create(t, a.Admin.Token, "/api/v1/rooms", `{"name":"Sala 1","color":"#3366ff"}`)
+	room2 := e.create(t, a.Admin.Token, "/api/v1/rooms", `{"name":"Sala 2","color":"#33aa66"}`)
+
+	// now é quinta 19/11: com 2 semanas a janela vai de 02/11 a 15/11 (a semana de 16/11 fica de fora).
+	e.book(t, a, patient, room1, "2026-11-09 09:15", "2026-11-09 10:15", "completed")
+	e.book(t, a, patient, room1, "2026-11-02 09:00", "2026-11-02 09:30", "no_show")   // falta conta
+	e.book(t, a, patient, room2, "2026-11-09 11:00", "2026-11-09 12:00", "cancelled") // cancelada: fora
+	e.book(t, a, patient, room1, "2026-11-16 09:00", "2026-11-16 10:00", "")          // semana atual: fora
+	e.book(t, a, patient, room1, "2026-10-26 09:00", "2026-10-26 10:00", "")          // antes da janela: fora
+
+	got, err := e.service().Heatmap(ctx, a.Clinic.ID, now, 2)
+	require.NoError(t, err)
+
+	assert.Equal(t, time.Date(2026, 11, 2, 0, 0, 0, 0, time.UTC), got.From)
+	assert.Equal(t, time.Date(2026, 11, 15, 0, 0, 0, 0, time.UTC), got.To)
+	nine, ok := findCell(got, time.Monday, 9)
+	require.True(t, ok)
+	assert.Equal(t, occupancy.HeatCell{Weekday: time.Monday, Hour: 9, CapacityMinutes: 2 * 2 * 60, BookedMinutes: 45 + 30}, nine)
+	ten, _ := findCell(got, time.Monday, 10)
+	assert.Equal(t, 15, ten.BookedMinutes)
+	eleven, _ := findCell(got, time.Monday, 11)
+	assert.Zero(t, eleven.BookedMinutes, "a consulta cancelada não conta")
+	_, lunch := findCell(got, time.Monday, 12)
+	assert.False(t, lunch)
+	_, sunday := findCell(got, time.Sunday, 10)
+	assert.False(t, sunday)
+
+	// Sala arquivada sai da capacidade.
+	w := e.do(a.Admin.Token, "DELETE", "/api/v1/rooms/"+room2.String(), "")
+	require.Equal(t, http.StatusNoContent, w.Code, w.Body.String())
+	got, err = e.service().Heatmap(ctx, a.Clinic.ID, now, 2)
+	require.NoError(t, err)
+	nine, _ = findCell(got, time.Monday, 9)
+	assert.Equal(t, 2*60, nine.CapacityMinutes)
+}
+
+func TestServiceHeatmapValidatesWeeks(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t)
+	for _, weeks := range []int{0, 13, -1} {
+		_, err := e.service().Heatmap(context.Background(), e.A.Clinic.ID, now, weeks)
+		assert.Error(t, err, "weeks=%d", weeks)
+	}
+}
+
+// Isolamento (AGENTS.md §6): a clínica B não vê horário, salas nem consultas da A.
+func TestServiceHeatmapIsolation(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	e := newEnv(t)
+	e.openClinic(t, e.A)
+	patient := e.create(t, e.A.Admin.Token, "/api/v1/patients", `{"full_name":"Paciente"}`)
+	room := e.create(t, e.A.Admin.Token, "/api/v1/rooms", `{"name":"Sala 1","color":"#3366ff"}`)
+	e.book(t, e.A, patient, room, "2026-11-09 09:00", "2026-11-09 10:00", "")
+
+	got, err := e.service().Heatmap(ctx, e.B.Clinic.ID, now, 2)
+	require.NoError(t, err)
+	assert.Empty(t, got.Cells)
+
+	mine, err := e.service().Heatmap(ctx, e.A.Clinic.ID, now, 2)
+	require.NoError(t, err)
+	cell, ok := findCell(mine, time.Monday, 9)
+	require.True(t, ok)
+	assert.Equal(t, 60, cell.BookedMinutes)
+}
+
+type apiHeatmap struct {
+	From  string `json:"from"`
+	To    string `json:"to"`
+	Weeks int    `json:"weeks"`
+	Cells []struct {
+		Weekday         int `json:"weekday"`
+		Hour            int `json:"hour"`
+		CapacityMinutes int `json:"capacity_minutes"`
+		BookedMinutes   int `json:"booked_minutes"`
+	} `json:"cells"`
+}
+
+func TestHandlerHeatmapRolesAndShape(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t)
+	e.openClinic(t, e.A)
+	e.create(t, e.A.Admin.Token, "/api/v1/rooms", `{"name":"Sala 1","color":"#3366ff"}`)
+
+	// A ocupação é de todos os papéis; só quem não entrou fica de fora.
+	for _, token := range []string{e.A.Admin.Token, e.A.Dentist.Token, e.A.Reception.Token} {
+		w := e.do(token, "GET", "/api/v1/occupancy/heatmap", "")
+		require.Equal(t, http.StatusOK, w.Code, w.Body.String())
+		var env struct{ Data apiHeatmap }
+		require.NoError(t, json.Unmarshal(w.Body.Bytes(), &env))
+		assert.Equal(t, 4, env.Data.Weeks, "padrão de 4 semanas")
+		assert.NotEmpty(t, env.Data.Cells)
+		// Seg 08h: 4 semanas × 60 min × 1 sala.
+		assert.Equal(t, 1, env.Data.Cells[0].Weekday)
+		assert.Equal(t, 8, env.Data.Cells[0].Hour)
+		assert.Equal(t, 4*60, env.Data.Cells[0].CapacityMinutes)
+	}
+	assert.Equal(t, http.StatusUnauthorized, e.do("", "GET", "/api/v1/occupancy/heatmap", "").Code)
+
+	w := e.do(e.A.Admin.Token, "GET", "/api/v1/occupancy/heatmap?weeks=2", "")
+	var env struct{ Data apiHeatmap }
+	require.NoError(t, json.Unmarshal(w.Body.Bytes(), &env))
+	assert.Equal(t, 2, env.Data.Weeks)
+	assert.Equal(t, 2*60, env.Data.Cells[0].CapacityMinutes)
+}
+
+func TestHandlerHeatmapValidation(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t)
+	for _, q := range []string{"?weeks=0", "?weeks=13", "?weeks=abc", "?weeks=-2"} {
+		w := e.do(e.A.Admin.Token, "GET", "/api/v1/occupancy/heatmap"+q, "")
+		assert.Equal(t, http.StatusUnprocessableEntity, w.Code, q+" "+w.Body.String())
+	}
+}
+
+func TestHandlerHeatmapIsolation(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t)
+	e.openClinic(t, e.A)
+	e.create(t, e.A.Admin.Token, "/api/v1/rooms", `{"name":"Sala da A","color":"#3366ff"}`)
+
+	w := e.do(e.B.Admin.Token, "GET", "/api/v1/occupancy/heatmap", "")
+	require.Equal(t, http.StatusOK, w.Code, w.Body.String())
+	assert.Contains(t, w.Body.String(), `"cells":[]`)
+}

@@ -18,7 +18,7 @@ func NewHandler(svc *Service) *Handler {
 
 // Get atende GET /occupancy?weeks=8.
 func (h *Handler) Get(w http.ResponseWriter, r *http.Request) {
-	weeks, err := parseWeeks(r.URL.Query())
+	weeks, err := parseWeeks(r.URL.Query(), defaultWeeks)
 	if err != nil {
 		httpx.WriteError(w, err)
 		return
@@ -29,4 +29,19 @@ func (h *Handler) Get(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	httpx.WriteJSON(w, http.StatusOK, toResponse(occ))
+}
+
+// Heatmap atende GET /occupancy/heatmap?weeks=4.
+func (h *Handler) Heatmap(w http.ResponseWriter, r *http.Request) {
+	weeks, err := parseWeeks(r.URL.Query(), defaultHeatmapWeeks)
+	if err != nil {
+		httpx.WriteError(w, err)
+		return
+	}
+	hm, err := h.svc.Heatmap(r.Context(), auth.ClinicID(r.Context()), time.Now(), weeks)
+	if err != nil {
+		httpx.WriteError(w, err)
+		return
+	}
+	httpx.WriteJSON(w, http.StatusOK, toHeatmapResponse(hm))
 }
