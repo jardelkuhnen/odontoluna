@@ -7,7 +7,7 @@ on:
 
 jobs:
   guardrails:
-    runs-on: ubuntu-latest
+    runs-on: ${{ vars.CI_RUNNER || 'ubuntu-latest' }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -20,7 +20,7 @@ jobs:
         run: scripts/check-migrations.sh
 
   api:
-    runs-on: ubuntu-latest
+    runs-on: ${{ vars.CI_RUNNER || 'ubuntu-latest' }}
     steps:
       - uses: actions/checkout@v4
       - id: detect
@@ -57,7 +57,7 @@ jobs:
   # develop só publica os números. Regressão é aviso, nunca falha: runner
   # compartilhado é ruidoso.
   bench:
-    runs-on: ubuntu-latest
+    runs-on: ${{ vars.CI_RUNNER || 'ubuntu-latest' }}
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
@@ -83,6 +83,10 @@ jobs:
         run: |
           # Checkout da base com o código de benchmark do PR por cima: a base
           # pode nem ter os benchmarks (primeiro PR) ou ter outra versão.
+          # Runner self-hosted é persistente: o diretório some entre execuções,
+          # mas o registro do worktree fica no .git e faz o "add" falhar.
+          rm -rf "$RUNNER_TEMP/base"
+          git worktree prune
           git worktree add "$RUNNER_TEMP/base" "$BASE_SHA"
           rm -rf "$RUNNER_TEMP/base/api/internal/bench" "$RUNNER_TEMP/base/api/internal/platform/testutil"
           cp -R api/internal/bench "$RUNNER_TEMP/base/api/internal/bench"
@@ -115,7 +119,7 @@ jobs:
           path: ${{ runner.temp }}/*.txt
 
   web:
-    runs-on: ubuntu-latest
+    runs-on: ${{ vars.CI_RUNNER || 'ubuntu-latest' }}
     steps:
       - uses: actions/checkout@v4
       - id: detect

@@ -1,32 +1,5 @@
 <script setup lang="ts">
-import type { Role } from '~/types/api'
-
-interface NavItem {
-  label: string
-  icon: string
-  to: string
-  /** Papéis que veem o item; sem `roles`, todos veem. */
-  roles?: Role[]
-}
-
-// Cada tarefa de tela adiciona uma entrada (docs/plan/mvp-tasks.md).
-const allNavItems: NavItem[] = [
-  { label: 'Início', icon: 'i-lucide-house', to: '/' },
-  { label: 'Agenda', icon: 'i-lucide-calendar-days', to: '/agenda' },
-  { label: 'Pacientes', icon: 'i-lucide-users', to: '/patients' },
-  { label: 'Planos', icon: 'i-lucide-clipboard-check', to: '/plans' },
-  { label: 'Estoque', icon: 'i-lucide-package', to: '/inventory' },
-  { label: 'Orçamentos', icon: 'i-lucide-file-text', to: '/quotes' },
-  { label: 'Catálogo', icon: 'i-lucide-clipboard-list', to: '/settings/procedures' },
-  { label: 'Financeiro', icon: 'i-lucide-landmark', to: '/finance', roles: ['admin', 'reception'] },
-  { label: 'Recebimentos', icon: 'i-lucide-wallet', to: '/reports/received', roles: ['admin'] },
-  { label: 'Configurações', icon: 'i-lucide-settings', to: '/settings', roles: ['admin'] }
-]
-
 const auth = useAuth()
-const navItems = computed(() =>
-  allNavItems.filter(item => !item.roles || auth.hasRole(...item.roles))
-)
 
 const { init: initDensity } = useDensity()
 const route = useRoute()
@@ -64,22 +37,6 @@ function toggleSidebar() {
     // preferência só não é lembrada
   }
 }
-
-// Item ativo: rota exata ou subrota, salvo se outro item mais específico casar.
-function isActive(to: string): boolean {
-  if (to === '/') return route.path === '/'
-  if (route.path === to) return true
-  if (!route.path.startsWith(to + '/')) return false
-  return !navItems.value.some(item =>
-    item.to.length > to.length && route.path.startsWith(item.to)
-  )
-}
-
-function navClass(to: string): string {
-  return isActive(to)
-    ? 'bg-[var(--color-primary-soft)] text-[var(--color-primary-soft-text)]'
-    : 'text-muted hover:bg-surface hover:text-default'
-}
 </script>
 
 <template>
@@ -111,27 +68,12 @@ function navClass(to: string): string {
         </NuxtLink>
       </div>
 
-      <nav class="flex-1 px-2 py-2 space-y-1 overflow-y-auto">
-        <NuxtLink
-          v-for="item in navItems"
-          :key="item.to"
-          :to="item.to"
-          :title="isSidebarCollapsed ? item.label : undefined"
-          class="group flex items-center gap-3 px-3 py-2 rounded-token-md text-ui transition-colors"
-          :class="navClass(item.to)"
-        >
-          <UIcon
-            :name="item.icon"
-            class="w-[18px] h-[18px] shrink-0"
-          />
-          <span
-            v-if="!isSidebarCollapsed"
-            class="truncate"
-          >
-            {{ item.label }}
-          </span>
-        </NuxtLink>
-      </nav>
+      <NavMenu
+        class="flex-1 overflow-y-auto"
+        :role="auth.user.value?.role"
+        :path="route.path"
+        :collapsed="isSidebarCollapsed"
+      />
 
       <div
         v-if="auth.user.value"
@@ -157,31 +99,21 @@ function navClass(to: string): string {
       </div>
     </aside>
 
-    <!-- Gaveta de navegação no celular -->
+    <!-- Gaveta de navegação no celular: folha que sobe da barra inferior -->
     <USlideover
       v-model:open="mobileNavOpen"
-      side="left"
+      side="bottom"
       title="Menu"
-      :ui="{ content: 'w-72 max-w-[80vw] bg-surface-muted' }"
+      description="Navegação por seções"
+      :ui="{ content: 'max-h-[90vh] rounded-t-xl bg-surface-muted', title: 'sr-only', description: 'sr-only' }"
     >
       <template #content>
-        <div class="flex flex-col h-full">
-          <div class="flex items-center justify-between h-14 px-4">
-            <NuxtLink
-              to="/"
-              class="flex items-center gap-2 overflow-hidden"
-              aria-label="OdontoLuna"
-              @click="mobileNavOpen = false"
-            >
-              <img
-                src="/brand/logo.png"
-                alt=""
-                width="32"
-                height="32"
-                class="shrink-0"
-              >
-              <span class="text-h2 text-default truncate">OdontoLuna</span>
-            </NuxtLink>
+        <div class="flex flex-col min-h-0">
+          <div class="mx-auto mt-2 h-1 w-9 rounded-full bg-[var(--color-border-strong)]" />
+          <div class="flex items-center justify-between pl-4 pr-2">
+            <p class="text-h3 text-default">
+              Menu
+            </p>
             <UButton
               variant="ghost"
               color="neutral"
@@ -192,21 +124,12 @@ function navClass(to: string): string {
             />
           </div>
 
-          <nav class="flex-1 px-2 py-2 space-y-1 overflow-y-auto">
-            <NuxtLink
-              v-for="item in navItems"
-              :key="item.to"
-              :to="item.to"
-              class="group flex items-center gap-3 px-3 py-3 rounded-token-md text-ui transition-colors"
-              :class="navClass(item.to)"
-            >
-              <UIcon
-                :name="item.icon"
-                class="w-5 h-5 shrink-0"
-              />
-              <span class="truncate">{{ item.label }}</span>
-            </NuxtLink>
-          </nav>
+          <NavMenu
+            class="flex-1 overflow-y-auto"
+            :role="auth.user.value?.role"
+            :path="route.path"
+            touch
+          />
 
           <div
             v-if="auth.user.value"
@@ -236,15 +159,18 @@ function navClass(to: string): string {
       :class="isSidebarCollapsed ? 'md:ml-16' : 'md:ml-60'"
     >
       <header class="sticky top-0 z-40 flex items-center h-14 px-3 sm:px-4 bg-surface border-b border-subtle">
-        <UButton
-          class="md:hidden"
-          variant="ghost"
-          color="neutral"
-          size="sm"
-          icon="i-lucide-menu"
-          aria-label="Abrir menu"
-          @click="mobileNavOpen = true"
-        />
+        <NuxtLink
+          to="/"
+          class="md:hidden shrink-0"
+          aria-label="OdontoLuna"
+        >
+          <img
+            src="/brand/logo.png"
+            alt=""
+            width="28"
+            height="28"
+          >
+        </NuxtLink>
 
         <UButton
           class="hidden md:inline-flex"
@@ -258,7 +184,7 @@ function navClass(to: string): string {
 
         <div
           v-if="auth.clinic.value"
-          class="ml-3 sm:ml-4 flex items-center gap-2 min-w-0"
+          class="ml-3 flex items-center gap-2 min-w-0"
         >
           <UIcon
             name="i-lucide-building-2"
@@ -288,11 +214,20 @@ function navClass(to: string): string {
         </div>
       </header>
 
-      <main class="flex-1 p-3 sm:p-4 md:p-6 min-w-0 overflow-x-clip">
+      <main class="flex-1 p-3 pb-[calc(4rem+1.5rem+env(safe-area-inset-bottom))] sm:p-4 sm:pb-[calc(4rem+1.5rem+env(safe-area-inset-bottom))] md:p-6 min-w-0 overflow-x-clip">
         <slot />
       </main>
 
       <LowStockAlert />
     </div>
+
+    <NavBottomBar
+      :role="auth.user.value?.role"
+      :path="route.path"
+      :menu-open="mobileNavOpen"
+      @open-menu="mobileNavOpen = true"
+    />
+
+    <GlobalSearch />
   </div>
 </template>

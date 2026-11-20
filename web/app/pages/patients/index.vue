@@ -48,12 +48,16 @@ const statusValue = computed(() => filters.value.archived ? 'archived' : 'active
 
 const isCreateOpen = ref(false)
 
-onMounted(() => {
-  if (route.query.new === '1') {
-    isCreateOpen.value = true
-    router.replace({ query: { ...route.query, new: undefined } })
-  }
-})
+// `?new=1` (busca global, atalhos) abre o cadastro; no mount e também com a
+// página já aberta, quando só o parâmetro muda.
+function openCreateFromQuery() {
+  if (route.query.new !== '1') return
+  isCreateOpen.value = true
+  router.replace({ query: { ...route.query, new: undefined } })
+}
+
+onMounted(openCreateFromQuery)
+watch(() => route.query.new, openCreateFromQuery)
 
 async function onCreated(p: Patient) {
   await router.push(`/patients/${p.id}`)

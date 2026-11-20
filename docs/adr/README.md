@@ -15,8 +15,9 @@ Registro em `docs/adr/`. O número é sequencial.
 | [0009](0009-provedor-por-clinica.md) | Provedor e modelo de IA por clínica no orquestrador |
 | [0010](0010-chamada-ia-fora-da-transacao.md) | Chamada à IA fora da transação: reserva curta com token e prazo |
 | [0011](0011-odontograma-3d.md) | Vista 3D do odontograma: WebGL direto, anatomia por código, GPU fora da mutação, só permanentes |
-| [0012](0012-mutacao-so-em-release.md) | Teste de mutação só em branch `release/*`, com release a partir da `develop` (substitui em parte o 0002) |
+| [0012](0012-mutacao-so-em-release.md) | Teste de mutação só em branch `release/*`, com release a partir da `develop` (substitui em parte o 0002; **substituído pelo 0014**) |
 | [0013](0013-financeiro-receber-e-pagar.md) | Financeiro: `receivables` (leitura, com as parcelas do orçamento) e `payables`; valor pago por parcela calculado do livro |
+| [0014](0014-mutacao-so-local.md) | Teste de mutação só local, nunca no pipeline (substitui o 0012) |
 
 O [0007](0007-sdks-claude-gemini.md) registra as dependências de IA já
 na `main`. A orquestração da conversa foi a JBK-104. O ciclo de vida

@@ -11,5 +11,6 @@ func Routes(h *Handler) chi.Router {
 	r := chi.NewRouter()
 	r.Use(auth.RequireRole(auth.Admin))
 	r.Get("/received", h.Received)
+	r.Get("/revenue-by-month", h.RevenueByMonth)
 	return r
 }

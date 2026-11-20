@@ -25,6 +25,16 @@ export function formatCPF(value: Text): string {
   return mask(value, /^(\d{3})(\d{3})(\d{3})(\d{2})$/, '$1.$2.$3-$4')
 }
 
+/**
+ * `52998224725` → `***.982.247-**`: só o miolo aparece, para listas e buscas
+ * onde o documento inteiro seria exposição desnecessária. Diferente dos
+ * demais formatadores, valor fora do formato vira '' (nunca devolve o CPF cru).
+ */
+export function maskCPF(value: Text): string {
+  const m = /^\d{3}(\d{3})(\d{3})\d{2}$/.exec(value ?? '')
+  return m ? `***.${m[1]}.${m[2]}-**` : ''
+}
+
 /** `11222333000181` → `11.222.333/0001-81`; aceita o CNPJ alfanumérico. */
 export function formatCNPJ(value: Text): string {
   return mask(value, /^([0-9A-Z]{2})([0-9A-Z]{3})([0-9A-Z]{3})([0-9A-Z]{4})(\d{2})$/, '$1.$2.$3/$4-$5')

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
-  formatCEP, formatCNPJ, formatCPF, formatDate, formatDateTime, formatMoney, formatPhone
+  formatCEP, formatCNPJ, formatCPF, formatDate, formatDateTime, formatMoney, formatPhone, maskCPF
 } from '~/utils/format'
 
 // Intl usa espaço não separável entre "R$" e o valor.
@@ -31,6 +31,29 @@ describe('formatCPF', () => {
     [undefined, '']
   ])('%s → %s', (value, expected) => {
     expect(formatCPF(value)).toBe(expected)
+  })
+})
+
+describe('maskCPF', () => {
+  it.each([
+    ['12345678909', '***.456.789-**'],
+    ['52998224725', '***.982.247-**'],
+    ['00000000191', '***.000.001-**'],
+    ['5299822472', ''], // curto: nunca devolve o valor cru
+    ['529982247251', ''], // longo
+    ['529.982.247-25', ''], // já formatado: não é o formato da API
+    ['abcdefghijk', ''],
+    ['', ''],
+    [null, ''],
+    [undefined, '']
+  ])('%s → %s', (value, expected) => {
+    expect(maskCPF(value)).toBe(expected)
+  })
+
+  it('não expõe o início nem os dígitos verificadores', () => {
+    const masked = maskCPF('12345678909')
+    expect(masked).not.toContain('123')
+    expect(masked).not.toContain('09')
   })
 })
 

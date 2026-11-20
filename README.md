@@ -16,7 +16,7 @@ convenções e regras de trabalho em [`AGENTS.md`](AGENTS.md); produto em
 
 ```bash
 cp .env.example .env
-make -C api tools                 # instala sqlc, golangci-lint e gremlins (mesmas versões da CI)
+make -C api tools                 # instala sqlc e golangci-lint (mesmas versões da CI) e gremlins (só local)
 docker compose up -d db mailpit   # Postgres em :5432, Mailpit em :8025
 make -C api run                   # API em http://localhost:8080 (GET /healthz)
 ```

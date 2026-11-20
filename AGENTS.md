@@ -159,8 +159,11 @@ internal/patients/
   `clinics ← users ← patients ← appointments`,
   `procedures ← quotes → patients`, `payments → quotes`,
   `procedures ← inventory ← appointments`,
-  `receivables → payments → quotes` (docs/adr/0013), e `payables` só com
-  `platform`: não importa nem é importado por nenhum domínio. `receivables`
+  `receivables → payments → quotes` (docs/adr/0013), e `payables` e
+  `occupancy` só com `platform`: não importam nem são importados por nenhum
+  domínio. `occupancy` (ocupação da agenda) lê horário de funcionamento, salas
+  e consultas com queries próprias, sem importar `clinichours`, `rooms` nem
+  `appointments`. `receivables`
   não tem tabela de conta a receber: lê pacientes e cobranças de visita
   com queries próprias (joins), sem importar esses domínios.
 - `platform` não importa nenhum domínio.
@@ -243,7 +246,8 @@ o pior bug possível no produto.
 | Estoque (materiais, entrada, ajuste) | ✅ | leitura | ✅ |
 | Ficha técnica do procedimento | ✅ | leitura | leitura |
 | Reabrir consulta concluída | ✅ | ✅ | — |
-| Relatórios | ✅ | — | — |
+| Relatórios (inclui receita por mês) | ✅ | — | — |
+| Ocupação da agenda (gráficos) | ✅ | ✅ | ✅ |
 
 ---
 
@@ -369,7 +373,7 @@ ou espaçamentos soltos.
 | O quê | Como | Obrigatório |
 |-------|------|-------------|
 | Unidade | Teste de tabela, sem banco, rede nem relógio real | Toda função com lógica nova ou alterada (ver abaixo) |
-| Mutação | `gremlins` (Go) e Stryker (frontend) sobre o código alterado | Todo PR que muda lógica (ver abaixo) |
+| Mutação | `gremlins` (Go) e Stryker (frontend) sobre o código alterado, só local | Todo PR que muda lógica (ver abaixo) |
 | Service | Integração com Postgres real (`testutil.NewDB(t)`) | Todo caso de uso e regra de estado |
 | Handler | `httptest` + banco real: status, envelope, papel, validação | Todo endpoint |
 | Isolamento | `testutil.TwoClinics(t)` | Todo endpoint (§6) |
@@ -399,33 +403,24 @@ Testes não dependem de ordem nem de dados de outro teste.
   mutação.
 - Bug corrigido começa com um teste que falha.
 
-### Testes de mutação (sempre)
+### Testes de mutação (sempre, só local)
 
 - Todo PR que muda lógica roda teste de mutação **no código alterado** em
   relação à branch-base do PR (`develop`; `main` em hotfix, §14),
-  localmente; a CI mede o Go só no release (abaixo).
-  Ferramentas e motivo em `docs/adr/0002-testes-de-mutacao.md`.
+  **localmente**. O pipeline nunca roda teste de mutação
+  (`docs/adr/0014-mutacao-so-local.md`). Ferramentas e motivo em
+  `docs/adr/0002-testes-de-mutacao.md`.
 - Go: `gremlins unleash --diff <branch-base> --threshold-efficacy 80`, sobre
-  a suíte de unidade (sem a tag `integration`).
+  a suíte de unidade (sem a tag `integration`). Em worktree sem `develop`
+  local, use `make -C api mutation MUTATION_BASE=origin/develop`.
 - Frontend: Stryker com `@stryker-mutator/vitest-runner`, modo
   `--incremental`, `thresholds.break: 80`.
 - Critério: **eficácia ≥ 80%** (mutantes mortos ÷ mutantes cobertos) no
   código alterado. Mutante sobrevivente vira teste novo, não exceção.
 - Mutante equivalente (não muda comportamento) pode ser ignorado com
   comentário explicando o motivo no PR.
-- **Quando a CI roda** (`docs/adr/0012-mutacao-so-em-release.md`):
-  - **Go:** só em branch `release/*` (push ou `workflow_dispatch`), pelo
-    workflow `mutation-release.yml`, sobre o diff desde a tag anterior e
-    com o mesmo limite. O resultado aparece no PR da release para a `main`
-    (veja "Branches", §14). **Não roda no PR de feature** (o `gremlins`
-    muta o módulo inteiro, ~22 min, quando o diff não tem Go). Rodar
-    `make -C api mutation` localmente antes do PR continua sendo do autor.
-    Mutante vivo achado no release vira issue para quem o causou e PR só de
-    testes antes de publicar a tag (ADR 0012). Sem proteção de branch, o
-    workflow vermelho é um sinal, não um bloqueio.
-  - **Frontend:** o Stryker **não roda na CI**. Rodar
-    `npm run test:mutation` localmente continua obrigatório em PR que
-    muda lógica do `web`; a verificação por máquina é a JBK-127.
+- Nada no pipeline confere isso: o autor registra o resultado (eficácia por
+  ferramenta) na descrição do PR, para o revisor ver.
 
 ---
 
@@ -500,6 +495,15 @@ Playwright: `http://localhost:$WEB_PORT`) e nunca suba o compose sem
 Sem `.env` valem as portas padrão (5432, 1025, 8025, 8080, 3000), como no
 checkout principal.
 
+### CI no runner do Mac (cota do GitHub esgotada)
+
+Todo job do CI usa `runs-on: ${{ vars.CI_RUNNER || 'ubuntu-latest' }}`. Com a
+variável de repositório `CI_RUNNER=odontoluna-mac` o CI roda no runner
+self-hosted `mac01-odontoluna`; **apagar a variável volta ao
+`ubuntu-latest`**. Scripts em `scripts/` precisam funcionar em Linux e
+macOS (bash 3.2, utilitários BSD). Requisitos, limites e comandos em
+`docs/runbooks/ci-runner-mac.md`.
+
 ---
 
 ## 13. Pronto quando (toda tarefa)
@@ -511,8 +515,8 @@ checkout principal.
 - [ ] Testes novos passando; `make -C api test lint` e `npm run lint test`
       verdes.
 - [ ] Teste de mutação no código alterado com eficácia ≥ 80%
-      (`make -C api mutation`, `npm run test:mutation`), rodado localmente.
-      A CI mede só o Go e só em `release/*`; o Stryker não roda nela (§11).
+      (`make -C api mutation`, `npm run test:mutation`), rodado localmente e
+      com o resultado na descrição do PR. O pipeline não roda mutação (§11).
 - [ ] Migração com `Down` funcional; `make sqlc` rodado.
 - [ ] Tela nova usa o design system e foi comparada (captura Playwright) com
       a tela equivalente do DentalPin.
@@ -570,8 +574,7 @@ checkout principal.
 
 1. Criar `release/AAAA-MM-DD` (data da release, ex.: `release/2026-11-15`) a
    partir de `origin/develop`.
-2. Abrir o PR da release para a `main`. O push em `release/*` dispara o
-   teste de mutação do Go (§11), e o resultado aparece nesse PR.
+2. Abrir o PR da release para a `main`.
 3. Com a CI verde, mesclar na `main`.
 4. Abrir o PR de **backport** da `main` para a `develop` e mesclar.
 5. Gerar a tag a partir da `main`.
@@ -671,6 +674,7 @@ Skill da Cloudflare (MIT) em `.claude/skills/security-audit/`, origem em
 | Vencimento | `due_date` |
 | Situação da conta (vencida, vence hoje, a vencer, quitada) | `status` (`overdue`, `due_today`, `upcoming`, `paid`) |
 | Pagar / desfazer pagamento (conta a pagar) | `pay` / `unpay` |
+| Ocupação da agenda | `occupancy` (minutos ocupados ÷ minutos de funcionamento das salas) |
 | Arquivar | `archive` |
 
 ---
