@@ -7,7 +7,8 @@ SQLC_VERSION          := v1.29.0
 GOLANGCI_LINT_VERSION := v2.14.0
 GREMLINS_VERSION      := v0.6.0
 
-# Base do teste de mutação; a CI passa origin/<base do PR>.
+# Base do teste de mutação local (diff contra a branch-base do PR). Sem `develop`
+# local, use MUTATION_BASE=origin/develop. A CI nunca roda mutação (ADR 0014).
 MUTATION_BASE ?= develop
 
 # Benchmarks (docs/benchmarks.md): tempo por rodada e repetições. Poucas

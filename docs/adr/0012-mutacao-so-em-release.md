@@ -1,7 +1,9 @@
 # ADR 0012 — Teste de mutação só em branch `release/*`
 
-- **Status:** aceito (atualizado em 2026-11-15: fluxo de release com
-  `develop`, veja "Atualização")
+- **Status:** **substituído pelo [0014](0014-mutacao-so-local.md)**
+  (2026-11-18: a mutação deixa de rodar também em `release/*`; o workflow
+  `mutation-release.yml` foi removido). Era: aceito (atualizado em
+  2026-11-15: fluxo de release com `develop`, veja "Atualização")
 - **Data:** 2026-11-14
 - **Issue:** JBK-130
 - **Substitui em parte:** [0002](0002-testes-de-mutacao.md), item 4 da
