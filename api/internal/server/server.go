@@ -7,6 +7,7 @@ import (
 	"net/http"
 
 	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/newrelic/go-agent/v3/newrelic"
 
 	"github.com/jardelkuhnen/odontoluna/api/internal/appointments"
 	"github.com/jardelkuhnen/odontoluna/api/internal/assistantsettings"
@@ -39,10 +40,26 @@ import (
 	"github.com/jardelkuhnen/odontoluna/api/internal/visitnotes"
 )
 
+// Option ajusta a montagem do servidor sem mudar a assinatura de New, que
+// os testes de todos os domínios chamam.
+type Option func(*options)
+
+type options struct{ app *newrelic.Application }
+
+// WithNewRelic instrumenta as rotas com o agente. Sem a opção (ou com app
+// nil), o servidor roda sem observabilidade.
+func WithNewRelic(app *newrelic.Application) Option {
+	return func(o *options) { o.app = app }
+}
+
 // New devolve o handler HTTP da API. Cada domínio cria aqui seu repository,
 // service e handler e os coloca em deps. sender entrega os e-mails (SMTP em
 // execução, mail.FakeSender nos testes).
-func New(cfg config.Config, logger *slog.Logger, pool *pgxpool.Pool, sender mail.Sender) http.Handler {
+func New(cfg config.Config, logger *slog.Logger, pool *pgxpool.Pool, sender mail.Sender, opts ...Option) http.Handler {
+	var o options
+	for _, opt := range opts {
+		opt(&o)
+	}
 	q := db.New(pool)
 	jwt := auth.NewJWT([]byte(cfg.JWTSecret))
 
@@ -88,7 +105,7 @@ func New(cfg config.Config, logger *slog.Logger, pool *pgxpool.Pool, sender mail
 	occupancySvc := occupancy.NewService(occupancy.NewRepository(q))
 	signupSvc := signup.NewService(pool, signup.NewRepository(q), usersSvc, proceduresSvc, sender, cfg.AppURL)
 
-	return routes(cfg, logger, deps{
+	return routes(cfg, logger, o.app, deps{
 		ping:         pool.Ping,
 		jwt:          jwt,
 		auth:         authhttp.NewHandler(authSvc),
