@@ -53,6 +53,7 @@ Pendência de licença (BSL 1.1) antes do lançamento comercial: ver
 | Validação | `go-playground/validator/v10` |
 | Config | variáveis de ambiente (`caarlos0/env`) |
 | Logs | `log/slog` em JSON |
+| Observabilidade | New Relic Go SDK v3 (`newrelic`, `nrpgx5`, `nrslog`), opt-in, no-op por padrão |
 | Storage | Object storage S3-compatível (`aws-sdk-go-v2`): Supabase Storage no teste, MinIO local |
 | Testes backend | `testing` + `testify` + `testcontainers-go` (Postgres real) |
 | Lint backend | `golangci-lint` |
@@ -80,6 +81,7 @@ api/                          # backend Go (módulo github.com/jardelkuhnen/odon
       httpx/                  # envelopes, erros, paginação, bind/validate
       auth/                   # JWT, hash de senha, middlewares
       mail/                   # envio de e-mail
+      observability/          # New Relic: agente, middleware chi, logs, cliente HTTP
       br/                     # CPF, CNPJ, CEP, dinheiro, fuso
       testutil/               # banco de teste, fábricas, helpers de isolamento
     <feature>/                # uma pasta por domínio (ver §5)
@@ -192,6 +194,38 @@ quando o caso de uso grava em mais de uma tabela. Repositories recebem o
   `httpx` (`httpx.ErrNotFound`, `httpx.ErrConflict`, `httpx.ValidationError`).
 - Handler converte com `httpx.WriteError(w, err)`; erro desconhecido vira 500
   e é logado. Nunca expor mensagem interna ao cliente.
+
+### Observabilidade (New Relic)
+
+APM, traces, segmentos de banco e Logs in Context pelo agente do New Relic,
+em `platform/observability`. É **opt-in**: com `NEW_RELIC_ENABLED` falso ou
+ausente (local, CI, testes, mutação) o agente é `nil` e nenhuma conexão
+externa abre; `*newrelic.Application` e `*newrelic.Transaction` são nil-safe,
+então o código nunca testa nil. A `NEW_RELIC_LICENSE_KEY` existe só no
+ambiente do Render e no `.env` local: nunca em código, commit, PR, doc ou log.
+
+Convenções obrigatórias na `api/`:
+
+- **Propague o `ctx` da requisição** até o sqlc, o pool e os clientes HTTP.
+  Sem `context.Background()` no meio do fluxo: sem o `ctx` da requisição a
+  query ou a chamada externa fica fora da transação.
+- **Chamada HTTP externa:** `http.NewRequestWithContext(ctx, ...)` e cliente
+  de `observability.HTTPClient(base)` (já aplicado em `ai.New`). Gera o
+  segmento externo e propaga o `traceparent`.
+- **Log:** `slog.InfoContext(ctx, ...)` (e `Warn`/`Error`) sempre que houver
+  `ctx`; é o `ctx` que põe `trace.id` e `span.id` no log.
+- **Goroutine dentro de uma requisição:** `txn := newrelic.FromContext(ctx)`
+  e `go func() { defer ...; ctx := newrelic.NewContext(ctx, txn.NewGoroutine()) ... }()`.
+  Job fora do ciclo HTTP (lembrete, alerta): `app.StartTransaction("job/<nome>")`.
+- **Bloco de negócio crítico:** `defer observability.StartSegment(ctx, "Service.Operation")()`.
+- **Erros:** só 5xx e pânico são reportados (`httpx.WriteError` e
+  `logging.Recover` chamam `NoticeError`); 4xx esperado não. Para devolver um
+  5xx, passe o erro real a `httpx.WriteError`, não escreva o status à mão.
+- **LGPD:** nenhum CPF, telefone, nome de paciente nem dado clínico em log,
+  atributo de transação, nome de segmento ou mensagem de erro; use ids. Os
+  parâmetros de SQL nunca são enviados (`database.New` e `observability.Options`
+  os desligam; o padrão do SDK os envia). A região da conta New Relic (US/EU)
+  é escolhida na criação e é transferência internacional de dados (JBK-45).
 
 ---
 
@@ -509,6 +543,8 @@ macOS (bash 3.2, utilitários BSD). Requisitos, limites e comandos em
 ## 13. Pronto quando (toda tarefa)
 
 - [ ] Segue as camadas e dependências da §5.
+- [ ] `ctx` propagado, `slog.*Context` e sem dado pessoal em log ou segmento
+      (§5, Observabilidade).
 - [ ] Toda query de negócio filtra por `clinic_id`; teste de isolamento
       incluído.
 - [ ] Testes de unidade para toda lógica nova ou alterada (§11).

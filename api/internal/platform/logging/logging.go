@@ -6,6 +6,7 @@ import (
 	"context"
 	"crypto/rand"
 	"encoding/hex"
+	"fmt"
 	"io"
 	"log/slog"
 	"net/http"
@@ -13,6 +14,8 @@ import (
 	"time"
 
 	"github.com/go-chi/chi/v5/middleware"
+	"github.com/newrelic/go-agent/v3/newrelic"
+
 	"github.com/jardelkuhnen/odontoluna/api/internal/platform/httpx"
 )
 
@@ -95,6 +98,11 @@ func Recover(logger *slog.Logger) func(http.Handler) http.Handler {
 				if rec == http.ErrAbortHandler {
 					panic(rec)
 				}
+				newrelic.FromContext(r.Context()).NoticeError(newrelic.Error{
+					Message: fmt.Sprint("panic: ", rec),
+					Class:   "panic",
+					Stack:   newrelic.NewStackTrace(),
+				})
 				logger.ErrorContext(r.Context(), "panic",
 					slog.String("request_id", RequestID(r.Context())),
 					slog.Any("panic", rec),

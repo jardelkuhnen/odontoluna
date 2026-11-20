@@ -66,6 +66,11 @@ services:
       STORAGE_BUCKET: documents
       STORAGE_ACCESS_KEY_ID: odontoluna
       STORAGE_SECRET_ACCESS_KEY: odontoluna-secret
+      # New Relic desligado: sem conexão externa. A licença vem do ambiente do
+      # host/.env (vazia por padrão) e nunca é escrita aqui.
+      NEW_RELIC_ENABLED: ${NEW_RELIC_ENABLED:-false}
+      NEW_RELIC_APP_NAME: ${NEW_RELIC_APP_NAME:-odontoluna-api-local}
+      NEW_RELIC_LICENSE_KEY: ${NEW_RELIC_LICENSE_KEY:-}
     ports: ["${API_PORT:-8080}:8080"]
     volumes:
       - ./api:/app

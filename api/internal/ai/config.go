@@ -7,6 +7,8 @@ import (
 	"log/slog"
 	"net/http"
 	"time"
+
+	"github.com/jardelkuhnen/odontoluna/api/internal/platform/observability"
 )
 
 // Nomes de provedor aceitos em Config.Provider.
@@ -151,6 +153,9 @@ func New(cfg Config) (Provider, error) {
 	if err := cfg.validate(); err != nil {
 		return nil, err
 	}
+	// As chamadas aos provedores viram segmentos externos e propagam o
+	// traceparent quando o ctx traz uma transação do New Relic.
+	cfg.HTTPClient = observability.HTTPClient(cfg.HTTPClient)
 	switch cfg.Provider {
 	case ProviderClaude:
 		return newClaude(cfg), nil

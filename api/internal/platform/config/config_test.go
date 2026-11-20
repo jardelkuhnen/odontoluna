@@ -7,6 +7,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/jardelkuhnen/odontoluna/api/internal/platform/observability"
 	"github.com/jardelkuhnen/odontoluna/api/internal/platform/storage"
 )
 
@@ -39,6 +40,10 @@ func TestLoadDefaults(t *testing.T) {
 	t.Setenv("SMTP_HOST", "")
 	t.Setenv("SMTP_PORT", "")
 	t.Setenv("MAIL_FROM", "")
+	t.Setenv("NEW_RELIC_ENABLED", "")
+	t.Setenv("NEW_RELIC_APP_NAME", "")
+	t.Setenv("NEW_RELIC_LICENSE_KEY", "")
+	t.Setenv("NEW_RELIC_LOG_FORWARDING_ENABLED", "")
 
 	cfg, err := Load()
 
@@ -54,8 +59,13 @@ func TestLoadDefaults(t *testing.T) {
 
 		StorageEndpoint: "http://localhost:9000", StorageRegion: "us-east-1", StorageBucket: "documents",
 		StorageAccessKeyID: "key", StorageSecretAccessKey: "sec",
+
+		// Observabilidade desligada por padrão; o log segue ligado para quando
+		// o agente for ligado.
+		NewRelicAppName: "odontoluna-api-local", NewRelicLogForwarding: true,
 	}, cfg)
 	assert.Equal(t, wantStorage, cfg.Storage())
+	assert.False(t, cfg.Observability().Enabled, "sem NEW_RELIC_ENABLED o agente não liga")
 }
 
 func TestLoadFromEnv(t *testing.T) {
@@ -70,6 +80,10 @@ func TestLoadFromEnv(t *testing.T) {
 	t.Setenv("SMTP_USERNAME", "user")
 	t.Setenv("SMTP_PASSWORD", "pass")
 	t.Setenv("MAIL_FROM", "Clínica <x@example.com>")
+	t.Setenv("NEW_RELIC_ENABLED", "true")
+	t.Setenv("NEW_RELIC_APP_NAME", "odontoluna-api-prod")
+	t.Setenv("NEW_RELIC_LICENSE_KEY", "licenca-de-teste")
+	t.Setenv("NEW_RELIC_LOG_FORWARDING_ENABLED", "false")
 
 	cfg, err := Load()
 
@@ -89,7 +103,13 @@ func TestLoadFromEnv(t *testing.T) {
 
 		StorageEndpoint: "http://localhost:9000", StorageRegion: "us-east-1", StorageBucket: "documents",
 		StorageAccessKeyID: "key", StorageSecretAccessKey: "sec",
+
+		NewRelicEnabled: true, NewRelicAppName: "odontoluna-api-prod",
+		NewRelicLicenseKey: "licenca-de-teste", NewRelicLogForwarding: false,
 	}, cfg)
+	assert.Equal(t, observability.Config{
+		Enabled: true, AppName: "odontoluna-api-prod", LicenseKey: "licenca-de-teste", LogForwarding: false,
+	}, cfg.Observability())
 }
 
 func TestLoadRequired(t *testing.T) {

@@ -21,7 +21,7 @@ import (
 const appURL = "http://localhost:3000"
 
 func newHandler(ping func(context.Context) error) http.Handler {
-	return routes(config.Config{AppURL: appURL}, logging.New(io.Discard), deps{ping: ping})
+	return routes(config.Config{AppURL: appURL}, logging.New(io.Discard), nil, deps{ping: ping})
 }
 
 func serve(h http.Handler, req *http.Request) *httptest.ResponseRecorder {
@@ -169,7 +169,7 @@ func TestCORSOtherOrigin(t *testing.T) {
 func TestCORSExtraOrigin(t *testing.T) {
 	t.Parallel()
 	const vercel = "https://odontoluna-teste.vercel.app"
-	h := routes(config.Config{AppURL: appURL, CORSOrigins: []string{vercel}}, logging.New(io.Discard), deps{ping: pingOK})
+	h := routes(config.Config{AppURL: appURL, CORSOrigins: []string{vercel}}, logging.New(io.Discard), nil, deps{ping: pingOK})
 	req := httptest.NewRequest("GET", "/healthz", nil)
 	req.Header.Set("Origin", vercel)
 
@@ -196,7 +196,7 @@ func TestCORSWithoutOrigin(t *testing.T) {
 // /api/v1/me está no grupo autenticado: sem token, 401 antes do handler.
 func TestAuthenticatedGroup(t *testing.T) {
 	t.Parallel()
-	h := routes(config.Config{AppURL: appURL}, logging.New(io.Discard), deps{
+	h := routes(config.Config{AppURL: appURL}, logging.New(io.Discard), nil, deps{
 		ping: pingOK,
 		jwt:  auth.NewJWT([]byte("0123456789abcdef0123456789abcdef")),
 	})

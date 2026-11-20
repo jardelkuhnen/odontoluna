@@ -6,6 +6,7 @@ import (
 
 	"github.com/caarlos0/env/v11"
 
+	"github.com/jardelkuhnen/odontoluna/api/internal/platform/observability"
 	"github.com/jardelkuhnen/odontoluna/api/internal/platform/storage"
 )
 
@@ -48,6 +49,23 @@ type Config struct {
 	// ao log.
 	AIClaudeAPIKey string `env:"AI_CLAUDE_API_KEY"`
 	AIGeminiAPIKey string `env:"AI_GEMINI_API_KEY"`
+
+	// New Relic (APM, traces e logs). Desligado por padrão: sem
+	// NEW_RELIC_ENABLED=true nenhuma conexão externa é aberta. A licença só
+	// existe no ambiente do Render e do .env local; nunca no repositório
+	// nem em log.
+	NewRelicEnabled       bool   `env:"NEW_RELIC_ENABLED"`
+	NewRelicAppName       string `env:"NEW_RELIC_APP_NAME" envDefault:"odontoluna-api-local"`
+	NewRelicLicenseKey    string `env:"NEW_RELIC_LICENSE_KEY"`
+	NewRelicLogForwarding bool   `env:"NEW_RELIC_LOG_FORWARDING_ENABLED" envDefault:"true"`
+}
+
+// Observability devolve a configuração do New Relic.
+func (c Config) Observability() observability.Config {
+	return observability.Config{
+		Enabled: c.NewRelicEnabled, AppName: c.NewRelicAppName,
+		LicenseKey: c.NewRelicLicenseKey, LogForwarding: c.NewRelicLogForwarding,
+	}
 }
 
 // Storage devolve a configuração do bucket.

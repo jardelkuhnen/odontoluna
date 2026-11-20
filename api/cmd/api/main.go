@@ -15,10 +15,16 @@ import (
 	"github.com/jardelkuhnen/odontoluna/api/internal/platform/database"
 	"github.com/jardelkuhnen/odontoluna/api/internal/platform/logging"
 	"github.com/jardelkuhnen/odontoluna/api/internal/platform/mail"
+	"github.com/jardelkuhnen/odontoluna/api/internal/platform/observability"
 	"github.com/jardelkuhnen/odontoluna/api/internal/server"
 )
 
-const shutdownTimeout = 15 * time.Second
+const (
+	shutdownTimeout = 15 * time.Second
+	// nrFlushTimeout é o tempo para o agente do New Relic enviar o que ainda
+	// está em buffer ao encerrar.
+	nrFlushTimeout = 5 * time.Second
+)
 
 func main() {
 	logger := logging.New(os.Stdout)
@@ -35,6 +41,16 @@ func run(logger *slog.Logger) error {
 	if err != nil {
 		return err
 	}
+
+	// Falha de observabilidade não derruba a API: segue sem o agente (app nil).
+	nrApp, err := observability.New(cfg.Observability())
+	if err != nil {
+		logger.Error("new relic disabled", "err", err)
+	}
+	// Roda depois do srv.Shutdown: as últimas requisições entram no envio final.
+	defer nrApp.Shutdown(nrFlushTimeout)
+	logger = observability.WrapLogger(nrApp, logger)
+	slog.SetDefault(logger)
 
 	sender, err := mail.NewSMTP(mail.SMTPConfig{
 		Host:     cfg.SMTPHost,
@@ -58,7 +74,7 @@ func run(logger *slog.Logger) error {
 
 	srv := &http.Server{
 		Addr:              cfg.HTTPAddr,
-		Handler:           server.New(cfg, logger, pool, sender),
+		Handler:           server.New(cfg, logger, pool, sender, server.WithNewRelic(nrApp)),
 		ReadHeaderTimeout: 5 * time.Second,
 		ReadTimeout:       15 * time.Second,
 		WriteTimeout:      35 * time.Second, // acima do timeout de 30 s por requisição
