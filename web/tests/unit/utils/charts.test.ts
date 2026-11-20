@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { Occupancy, RevenueByMonth } from '~/types/api'
 import {
+  errorMessageOf, chartState, occupancyHeadline, occupancySparkLabel, revenueSparkLabel,
   axisScale, compactMoney, dayMonth, deltaPercent, formatMinutes, formatPct, formatSignedPercent, hasCapacity, hasRevenue,
   monthDelta, monthLong, occupancyPct, refundCents, revenueTable, roomsTable, toChartMonths, toChartWeeks, weekdayName, weeksTable
 } from '~/utils/charts'
@@ -313,5 +314,102 @@ describe('tabelas alternativas', () => {
       { room: 'Sala 1', booked: '46 h', capacity: '49 h', pct: '94%' },
       { room: 'Sala 2', booked: '0 min', capacity: '49 h', pct: '0%' }
     ])
+  })
+})
+
+describe('occupancyHeadline', () => {
+  const weeks = toChartWeeks(occupancy)
+  it('resume a semana atual e a variação em pontos percentuais sobre a anterior', () => {
+    const h = occupancyHeadline(weeks)!
+    expect(h.current.key).toBe('2026-11-16')
+    expect(h.pct).toBeCloseTo(73.148, 2)
+    expect(h.deltaPp).toBeCloseTo(73.148 - 84.354, 2)
+  })
+  it('sem semana anterior não há variação', () => {
+    expect(occupancyHeadline(weeks.slice(-1))!.deltaPp).toBeNull()
+  })
+  it('semana anterior sem funcionamento não serve de base', () => {
+    const none = toChartWeeks({ ...occupancy, weeks: [{ ...occupancy.weeks[0]!, capacity_minutes: 0, booked_minutes: 0 }, occupancy.weeks[1]!] })
+    expect(occupancyHeadline(none)!.deltaPp).toBeNull()
+  })
+  it('lista vazia não tem resumo', () => {
+    expect(occupancyHeadline([])).toBeNull()
+  })
+})
+
+describe('textos das sparklines para leitor de tela', () => {
+  it('receita: primeiro, último e pico', () => {
+    expect(revenueSparkLabel(toChartMonths(revenue))).toBe(
+      `Receita líquida dos últimos 3 meses: de ${nbsp('R$ 52.400,00')} em setembro/2026 a ${nbsp('R$ 43.800,00')} em novembro/2026 (até 20/11), com pico de ${nbsp('R$ 61.200,00')} em outubro/2026.`
+    )
+  })
+  it('receita: quando o último é o pico, diz que é o maior', () => {
+    const rising = { ...revenue, months: [revenue.months[0]!, { ...revenue.months[2]!, received_cents: 9_000_000, net_cents: 9_000_000 - 90_000 }] }
+    expect(revenueSparkLabel(toChartMonths(rising))).toContain('o maior do período')
+  })
+  it('receita sem meses não tem texto', () => {
+    expect(revenueSparkLabel([])).toBe('')
+  })
+  it('ocupação: primeira, última e pico', () => {
+    expect(occupancySparkLabel(toChartWeeks(occupancy))).toBe(
+      'Ocupação das últimas 2 semanas: de 84% na semana de 09/11 a 73% na semana de 16/11 (até quinta), com pico de 84% na semana de 09/11.'
+    )
+  })
+  it('ocupação: quando a última é o pico, diz que é a maior', () => {
+    const rising = toChartWeeks({ ...occupancy, weeks: [occupancy.weeks[1]!, { ...occupancy.weeks[0]!, booked_minutes: 8820 }] })
+    expect(occupancySparkLabel(rising)).toContain('a maior do período')
+  })
+  it('ocupação sem semanas não tem texto', () => {
+    expect(occupancySparkLabel([])).toBe('')
+  })
+})
+
+describe('chartState', () => {
+  const base = { loading: false, failed: false, present: true, hasData: true }
+  it.each([
+    ['carregando vence tudo', { loading: true, failed: true, present: false, hasData: false }, 'loading'],
+    ['falhou', { failed: true }, 'error'],
+    ['não veio nada', { present: false }, 'error'],
+    ['sem dados', { hasData: false }, 'empty'],
+    ['com dados', {}, 'data'],
+    ['falhou mesmo com dados antigos', { failed: true, hasData: true }, 'error']
+  ])('%s', (_name, patch, want) => {
+    expect(chartState({ ...base, ...patch })).toBe(want)
+  })
+})
+
+describe('errorMessageOf', () => {
+  it('usa a mensagem do erro', () => {
+    expect(errorMessageOf(new Error('Sem permissão'))).toBe('Sem permissão')
+    expect(errorMessageOf({ message: 'Fora do ar' })).toBe('Fora do ar')
+  })
+  it.each([[new Error('')], [{}], [null], [undefined], ['texto']])('sem mensagem (%s) usa o texto padrão', (e) => {
+    expect(errorMessageOf(e)).toBe('Tente de novo em instantes.')
+  })
+})
+
+describe('textos das sparklines: pico e último', () => {
+  const month = (m: string, net: number, partial = false) => ({ month: m, ...totals(net, 0), partial })
+  it('receita: empate no pico fica com o mês mais antigo', () => {
+    const tied = { ...revenue, months: [month('2026-08', 100), month('2026-09', 500), month('2026-10', 500), month('2026-11', 50, true)] }
+    expect(revenueSparkLabel(toChartMonths(tied))).toContain('pico de ' + nbsp('R$ 5,00') + ' em setembro/2026')
+  })
+  it('receita: com mais de dois meses o último é mesmo o último', () => {
+    const three = { ...revenue, months: [month('2026-08', 100), month('2026-09', 200), month('2026-10', 300)] }
+    const text = revenueSparkLabel(toChartMonths(three))
+    expect(text).toContain('a ' + nbsp('R$ 3,00') + ' em outubro/2026')
+    expect(text).toContain('o maior do período')
+  })
+  it('ocupação: empate no pico fica com a semana mais antiga', () => {
+    const w = (start: string, booked: number) => ({ start, capacity_minutes: 1000, booked_minutes: booked, partial: false })
+    const tied = toChartWeeks({ ...occupancy, weeks: [w('2026-11-02', 300), w('2026-11-09', 900), w('2026-11-16', 900), w('2026-11-23', 100)] })
+    expect(occupancySparkLabel(tied)).toContain('pico de 90% na semana de 09/11')
+  })
+  it('ocupação: com mais de duas semanas a última é mesmo a última', () => {
+    const w = (start: string, booked: number) => ({ start, capacity_minutes: 1000, booked_minutes: booked, partial: false })
+    const rising = toChartWeeks({ ...occupancy, weeks: [w('2026-11-02', 100), w('2026-11-09', 200), w('2026-11-16', 700)] })
+    const text = occupancySparkLabel(rising)
+    expect(text).toContain('a 70% na semana de 16/11')
+    expect(text).toContain('a maior do período')
   })
 })

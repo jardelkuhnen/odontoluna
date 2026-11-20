@@ -1,67 +1,26 @@
 <script setup lang="ts">
 /** /reports — gráficos de receita por mês e ocupação da agenda (JBK-136). Só admin (AGENTS.md §7). */
-import type { Occupancy, RevenueByMonth } from '~/types/api'
-import type { ChartStateName } from '~/utils/charts'
-import { hasCapacity, hasRevenue, revenueTable, roomsTable, toChartMonths, toChartWeeks, weeksTable } from '~/utils/charts'
+import { CHART_WEEKS, useChartData } from '~/composables/useChartData'
+import { revenueTable, roomsTable, weeksTable } from '~/utils/charts'
 
 definePageMeta({ roles: ['admin'] })
 
 useSeoMeta({ title: 'Relatórios · OdontoLuna' })
 
-/** Meses lidos da API; o seletor de 6 meses só recorta. */
-const MONTHS = 12
-const WEEKS = 8
-
-const reports = useReports()
-const occupancyApi = useOccupancy()
-
-const revenue = ref<RevenueByMonth | null>(null)
-const occupancy = ref<Occupancy | null>(null)
-const loading = ref(true)
-const revenueError = ref<string | null>(null)
-const occupancyError = ref<string | null>(null)
-
 const period = ref('12')
 const occView = ref('week')
 const showTable = ref(false)
 
-function messageOf(e: unknown): string {
-  return (e as { message?: string }).message || 'Tente de novo em instantes.'
-}
-
-async function load() {
-  loading.value = true
-  revenueError.value = occupancyError.value = null
-  const [rev, occ] = await Promise.allSettled([reports.revenueByMonth(MONTHS), occupancyApi.get(WEEKS)])
-  if (rev.status === 'fulfilled') revenue.value = rev.value
-  else revenueError.value = messageOf(rev.reason)
-  if (occ.status === 'fulfilled') occupancy.value = occ.value
-  else occupancyError.value = messageOf(occ.reason)
-  loading.value = false
-}
+const count = computed(() => Number(period.value))
+const { revenue, occupancy, months, weeks, revenueState, occupancyState, revenueError, occupancyError, load }
+  = useChartData({ revenue: true, months: count })
 
 onMounted(load)
-
-const count = computed(() => Number(period.value))
-const months = computed(() => revenue.value ? toChartMonths(revenue.value) : [])
-const weeks = computed(() => occupancy.value ? toChartWeeks(occupancy.value) : [])
-
-const revenueState = computed<ChartStateName>(() => {
-  if (loading.value) return 'loading'
-  if (revenueError.value || !revenue.value) return 'error'
-  return hasRevenue(months.value.slice(-count.value)) ? 'data' : 'empty'
-})
-
-const occupancyState = computed<ChartStateName>(() => {
-  if (loading.value) return 'loading'
-  if (occupancyError.value || !occupancy.value) return 'error'
-  return hasCapacity(weeks.value) ? 'data' : 'empty'
-})
 
 const revenueTableData = computed(() => revenue.value ? revenueTable(months.value, revenue.value, count.value) : null)
 const occupancyTableData = computed(() => {
   if (!occupancy.value) return null
-  return occView.value === 'room' ? roomsTable(occupancy.value.rooms, WEEKS) : weeksTable(weeks.value)
+  return occView.value === 'room' ? roomsTable(occupancy.value.rooms, CHART_WEEKS) : weeksTable(weeks.value)
 })
 
 const tableAvailable = computed(() => revenueState.value === 'data' || occupancyState.value === 'data')
@@ -161,7 +120,7 @@ const tableAvailable = computed(() => revenueState.value === 'data' || occupancy
               />
               <div v-else>
                 <p class="mb-4 text-caption text-muted">
-                  Soma das últimas {{ WEEKS }} semanas.
+                  Soma das últimas {{ CHART_WEEKS }} semanas.
                 </p>
                 <RoomMeters :rooms="occupancy.rooms" />
               </div>

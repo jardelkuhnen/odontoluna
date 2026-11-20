@@ -6,6 +6,18 @@ import { formatMoney } from '~/utils/format'
 /** Estado de um gráfico na tela. */
 export type ChartStateName = 'data' | 'loading' | 'empty' | 'error'
 
+/** Estado de um gráfico: carregando; erro (falhou ou não veio nada); vazio; ou com dados. */
+export function chartState(input: { loading: boolean, failed: boolean, present: boolean, hasData: boolean }): ChartStateName {
+  if (input.loading) return 'loading'
+  if (input.failed || !input.present) return 'error'
+  return input.hasData ? 'data' : 'empty'
+}
+
+/** Mensagem do erro da API para mostrar no gráfico; texto padrão quando vem vazia. */
+export function errorMessageOf(error: unknown): string {
+  return (error as { message?: string } | null | undefined)?.message || 'Tente de novo em instantes.'
+}
+
 const MONTHS_SHORT = ['Jan', 'Fev', 'Mar', 'Abr', 'Mai', 'Jun', 'Jul', 'Ago', 'Set', 'Out', 'Nov', 'Dez']
 const MONTHS_LONG = [
   'janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho',
@@ -188,6 +200,53 @@ export function toChartWeeks(occupancy: Occupancy): ChartWeek[] {
 /** Sem horário de funcionamento ou sem salas não há o que medir. */
 export function hasCapacity(weeks: ChartWeek[]): boolean {
   return weeks.some(w => w.capacityMinutes > 0)
+}
+
+export interface OccupancyHeadline {
+  /** A semana mais recente (a em andamento, se houver). */
+  current: ChartWeek
+  /** Ocupação dela, em %. */
+  pct: number
+  /** Pontos percentuais sobre a semana anterior inteira; null sem base. */
+  deltaPp: number | null
+}
+
+/**
+ * Número de destaque da ocupação. A ocupação é uma razão, então a semana em
+ * andamento se compara com a anterior inteira em pontos percentuais.
+ */
+export function occupancyHeadline(weeks: ChartWeek[]): OccupancyHeadline | null {
+  const current = weeks.at(-1)
+  if (!current) return null
+  const pct = occupancyPct(current.bookedMinutes, current.capacityMinutes)
+  const prev = weeks.at(-2)
+  const deltaPp = prev && prev.capacityMinutes > 0 ? pct - occupancyPct(prev.bookedMinutes, prev.capacityMinutes) : null
+  return { current, pct, deltaPp }
+}
+
+// --- textos das sparklines (leitor de tela) -----------------------------------
+
+/** Resumo da sparkline de receita: o gráfico em si fica escondido do leitor de tela. */
+export function revenueSparkLabel(months: ChartMonth[]): string {
+  const first = months[0]
+  const last = months.at(-1)
+  if (!first || !last) return ''
+  const peak = months.reduce((best, m) => (m.netCents > best.netCents ? m : best), first)
+  const end = peak === last ? 'o maior do período' : `pico de ${formatMoney(peak.netCents)} em ${peak.label}`
+  return `Receita líquida dos últimos ${months.length} meses: de ${formatMoney(first.netCents)} em ${first.label} `
+    + `a ${formatMoney(last.netCents)} em ${last.label}, com ${end}.`
+}
+
+/** Resumo da sparkline de ocupação. */
+export function occupancySparkLabel(weeks: ChartWeek[]): string {
+  const first = weeks[0]
+  const last = weeks.at(-1)
+  if (!first || !last) return ''
+  const rate = (w: ChartWeek) => occupancyPct(w.bookedMinutes, w.capacityMinutes)
+  const peak = weeks.reduce((best, w) => (rate(w) > rate(best) ? w : best), first)
+  const end = peak === last ? 'a maior do período' : `pico de ${formatPct(rate(peak))} na ${peak.label}`
+  return `Ocupação das últimas ${weeks.length} semanas: de ${formatPct(rate(first))} na ${first.label} `
+    + `a ${formatPct(rate(last))} na ${last.label}, com ${end}.`
 }
 
 // --- tabelas alternativas -----------------------------------------------------
