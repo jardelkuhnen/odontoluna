@@ -159,8 +159,11 @@ internal/patients/
   `clinics ← users ← patients ← appointments`,
   `procedures ← quotes → patients`, `payments → quotes`,
   `procedures ← inventory ← appointments`,
-  `receivables → payments → quotes` (docs/adr/0013), e `payables` só com
-  `platform`: não importa nem é importado por nenhum domínio. `receivables`
+  `receivables → payments → quotes` (docs/adr/0013), e `payables` e
+  `occupancy` só com `platform`: não importam nem são importados por nenhum
+  domínio. `occupancy` (ocupação da agenda) lê horário de funcionamento, salas
+  e consultas com queries próprias, sem importar `clinichours`, `rooms` nem
+  `appointments`. `receivables`
   não tem tabela de conta a receber: lê pacientes e cobranças de visita
   com queries próprias (joins), sem importar esses domínios.
 - `platform` não importa nenhum domínio.
@@ -243,7 +246,8 @@ o pior bug possível no produto.
 | Estoque (materiais, entrada, ajuste) | ✅ | leitura | ✅ |
 | Ficha técnica do procedimento | ✅ | leitura | leitura |
 | Reabrir consulta concluída | ✅ | ✅ | — |
-| Relatórios | ✅ | — | — |
+| Relatórios (inclui receita por mês) | ✅ | — | — |
+| Ocupação da agenda (gráficos) | ✅ | ✅ | ✅ |
 
 ---
 
@@ -670,6 +674,7 @@ Skill da Cloudflare (MIT) em `.claude/skills/security-audit/`, origem em
 | Vencimento | `due_date` |
 | Situação da conta (vencida, vence hoje, a vencer, quitada) | `status` (`overdue`, `due_today`, `upcoming`, `paid`) |
 | Pagar / desfazer pagamento (conta a pagar) | `pay` / `unpay` |
+| Ocupação da agenda | `occupancy` (minutos ocupados ÷ minutos de funcionamento das salas) |
 | Arquivar | `archive` |
 
 ---

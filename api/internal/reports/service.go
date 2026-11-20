@@ -5,6 +5,8 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+
+	"github.com/jardelkuhnen/odontoluna/api/internal/platform/br"
 )
 
 type Service struct {
@@ -27,4 +29,20 @@ func (s *Service) Received(ctx context.Context, clinicID uuid.UUID, from, to tim
 		return Received{}, err
 	}
 	return aggregate(from, to, rows), nil
+}
+
+// Monthly devolve a receita líquida dos últimos months meses (do dia 1 do mais
+// antigo até hoje no fuso da clínica), com a base de comparação do mês atual.
+// Lê as mesmas linhas de Received, então os dois relatórios sempre batem.
+func (s *Service) Monthly(ctx context.Context, clinicID uuid.UUID, now time.Time, months int) (MonthlyRevenue, error) {
+	if err := checkMonths(months); err != nil {
+		return MonthlyRevenue{}, err
+	}
+	today := localDate(now, br.SaoPaulo)
+	from, to := monthlyWindow(today, months)
+	rows, err := s.repo.ReceivedRows(ctx, clinicID, from, to)
+	if err != nil {
+		return MonthlyRevenue{}, err
+	}
+	return aggregateMonthly(today, months, rows), nil
 }

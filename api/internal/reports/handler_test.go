@@ -182,3 +182,105 @@ func TestReceivedIsolation(t *testing.T) {
 	assert.Empty(t, env.Data.Days)
 	assert.Empty(t, env.Data.ByMethod)
 }
+
+type monthly struct {
+	Months []struct {
+		Month string `json:"month"`
+		totals
+		Partial bool `json:"partial"`
+	} `json:"months"`
+	Comparison struct {
+		Month      string `json:"month"`
+		ThroughDay int    `json:"through_day"`
+		NetCents   int64  `json:"net_cents"`
+	} `json:"comparison"`
+}
+
+func (c clinic) revenueByMonth(t *testing.T, token, query string, want int) *httptest.ResponseRecorder {
+	t.Helper()
+	w := c.do(token, "GET", "/api/v1/reports/revenue-by-month"+query, "")
+	require.Equal(t, want, w.Code, w.Body.String())
+	return w
+}
+
+func TestRevenueByMonthAggregatesAndMatchesReceived(t *testing.T) {
+	t.Parallel()
+	c, _ := newClinics(t)
+	quote := c.acceptedQuote(t)
+
+	now := time.Now().In(br.SaoPaulo)
+	today := now.Format("2006-01-02")
+	prevFirst := time.Date(now.Year(), now.Month()-1, 1, 0, 0, 0, 0, time.UTC)
+	c.pay(t, quote, "pix", prevFirst.Format("2006-01-02"), 20000)
+	paid := c.pay(t, quote, "pix", today, 30000)
+	c.admin(t, "POST", "/api/v1/payments/"+paid+"/refund", `{"amount_cents":5000,"reason":"duplicidade"}`, http.StatusCreated)
+
+	var env struct{ Data monthly }
+	require.NoError(t, json.Unmarshal(c.revenueByMonth(t, c.Admin.Token, "?months=6", http.StatusOK).Body.Bytes(), &env))
+	got := env.Data
+
+	require.Len(t, got.Months, 6)
+	last, prev := got.Months[5], got.Months[4]
+	assert.Equal(t, now.Format("2006-01"), last.Month)
+	assert.True(t, last.Partial)
+	assert.Equal(t, totals{30000, 5000, 25000}, last.totals)
+	assert.Equal(t, prevFirst.Format("2006-01"), prev.Month)
+	assert.False(t, prev.Partial)
+	assert.Equal(t, totals{20000, 0, 20000}, prev.totals)
+	assert.Equal(t, prev.Month, got.Comparison.Month)
+	assert.Equal(t, int64(20000), got.Comparison.NetCents, "o pagamento do dia 1 entra na base de comparação")
+
+	// O relatório de recebimentos do mesmo período dá o mesmo total.
+	from := time.Date(now.Year(), now.Month()-5, 1, 0, 0, 0, 0, time.UTC).Format("2006-01-02")
+	var rec struct{ Data report }
+	require.NoError(t, json.Unmarshal(c.received(t, c.Admin.Token, "?from="+from+"&to="+today, http.StatusOK).Body.Bytes(), &rec))
+	var sum int64
+	for _, m := range got.Months {
+		sum += m.NetCents
+	}
+	assert.Equal(t, rec.Data.NetCents, sum)
+}
+
+func TestRevenueByMonthDefaultsToTwelveAndFillsEmptyMonths(t *testing.T) {
+	t.Parallel()
+	c, _ := newClinics(t)
+	w := c.revenueByMonth(t, c.Admin.Token, "", http.StatusOK)
+	var env struct{ Data monthly }
+	require.NoError(t, json.Unmarshal(w.Body.Bytes(), &env))
+	require.Len(t, env.Data.Months, 12)
+	for _, m := range env.Data.Months {
+		assert.Equal(t, totals{}, m.totals)
+	}
+}
+
+func TestRevenueByMonthValidation(t *testing.T) {
+	t.Parallel()
+	c, _ := newClinics(t)
+	for _, q := range []string{"?months=1", "?months=13", "?months=0", "?months=abc"} {
+		c.revenueByMonth(t, c.Admin.Token, q, http.StatusUnprocessableEntity)
+	}
+}
+
+func TestRevenueByMonthRoles(t *testing.T) {
+	t.Parallel()
+	c, _ := newClinics(t)
+	c.revenueByMonth(t, c.Dentist.Token, "", http.StatusForbidden)
+	c.revenueByMonth(t, c.Reception.Token, "", http.StatusForbidden)
+	req := httptest.NewRequest("GET", "/api/v1/reports/revenue-by-month", nil)
+	w := httptest.NewRecorder()
+	c.h.ServeHTTP(w, req)
+	assert.Equal(t, http.StatusUnauthorized, w.Code)
+}
+
+func TestRevenueByMonthIsolation(t *testing.T) {
+	t.Parallel()
+	a, b := newClinics(t)
+	a.pay(t, a.acceptedQuote(t), "pix", time.Now().In(br.SaoPaulo).Format("2006-01-02"), 30000)
+
+	var env struct{ Data monthly }
+	require.NoError(t, json.Unmarshal(b.revenueByMonth(t, b.Admin.Token, "", http.StatusOK).Body.Bytes(), &env))
+	for _, m := range env.Data.Months {
+		assert.Equal(t, totals{}, m.totals)
+	}
+	assert.Equal(t, int64(0), env.Data.Comparison.NetCents)
+}
