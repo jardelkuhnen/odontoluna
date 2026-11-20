@@ -1,4 +1,4 @@
-import type { ApiResponse, ReceivedReport } from '~/types/api'
+import type { ApiResponse, ReceivedReport, RevenueByMonth } from '~/types/api'
 import { todayInSaoPaulo } from '~/composables/usePatients'
 
 /** Maior período aceito pela API (dias, inclusive). */
@@ -49,6 +49,10 @@ export function useReports() {
 
   return {
     received: async (range: DateRange) =>
-      (await get<ApiResponse<ReceivedReport>>(`/reports/received?from=${range.from}&to=${range.to}`)).data
+      (await get<ApiResponse<ReceivedReport>>(`/reports/received?from=${range.from}&to=${range.to}`)).data,
+
+    /** Receita líquida dos últimos `months` meses (2 a 12). */
+    revenueByMonth: async (months: number) =>
+      (await get<ApiResponse<RevenueByMonth>>(`/reports/revenue-by-month?months=${months}`)).data
   }
 }

@@ -813,6 +813,57 @@ export interface ReceivedReport extends ReportTotals {
   days: DayTotals[]
 }
 
+/** Receita líquida de um mês (`data.months[]` de GET /reports/revenue-by-month). */
+export interface RevenueMonth extends ReportTotals {
+  /** `YYYY-MM` */
+  month: string
+  /** Mês em andamento: só até hoje. */
+  partial: boolean
+}
+
+/** `data` de GET /reports/revenue-by-month?months= (admin): do mês mais antigo ao atual. */
+export interface RevenueByMonth {
+  /** Último dia contado (hoje), `YYYY-MM-DD` */
+  through: string
+  months: RevenueMonth[]
+  /** Mês anterior do dia 1 até o mesmo dia do mês atual: base da variação do mês em andamento. */
+  comparison: {
+    /** `YYYY-MM` */
+    month: string
+    through_day: number
+    net_cents: number
+  }
+}
+
+// occupancy
+
+export interface OccupancyWeek {
+  /** Segunda-feira, `YYYY-MM-DD` */
+  start: string
+  /** Minutos de funcionamento × salas */
+  capacity_minutes: number
+  /** Minutos com consulta não cancelada dentro do horário */
+  booked_minutes: number
+  /** Semana em andamento: só até hoje. */
+  partial: boolean
+}
+
+export interface OccupancyRoom {
+  id: string
+  name: string
+  capacity_minutes: number
+  booked_minutes: number
+}
+
+/** `data` de GET /occupancy?weeks= (todos os papéis): da semana mais antiga à atual. */
+export interface Occupancy {
+  /** Último dia contado (hoje), `YYYY-MM-DD` */
+  through: string
+  weeks: OccupancyWeek[]
+  /** Por sala, somando toda a janela. */
+  rooms: OccupancyRoom[]
+}
+
 // patient documents
 
 export type DocumentCategory = 'clinical' | 'administrative' | 'visit_term'
