@@ -104,6 +104,17 @@ function openCreate(date: string, start: number, end: number, dentistId = q.valu
   isModalOpen.value = true
 }
 
+// `?new=1` (busca global) abre "Nova consulta" no mesmo horário do botão; sem
+// sala cadastrada o botão fica desabilitado e o parâmetro só é descartado.
+function openCreateFromQuery() {
+  if (route.query.new !== '1') return
+  router.replace({ query: { ...route.query, new: undefined } })
+  if (rooms.value.length) openCreate(q.value.date, 9 * 60, 9 * 60 + DEFAULT_DURATION)
+}
+
+onMounted(openCreateFromQuery)
+watch(() => route.query.new, openCreateFromQuery)
+
 function onCreate(column: AgendaColumn, start: number, end: number) {
   openCreate(column.date, start, end, q.value.view === 'day' ? column.key : undefined)
 }

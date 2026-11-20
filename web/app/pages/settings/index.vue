@@ -63,5 +63,13 @@ const sections = [
         v-bind="s"
       />
     </div>
+
+    <p class="mt-6 flex items-center gap-2 text-caption text-muted">
+      <UIcon
+        name="i-lucide-keyboard"
+        class="w-4 h-4 shrink-0"
+      />
+      Atalhos de teclado: ⌘K (Mac) ou Ctrl+K (Windows) abre a busca global.
+    </p>
   </div>
 </template>
