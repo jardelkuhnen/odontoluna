@@ -11,11 +11,11 @@ import (
 
 const dateLayout = "2006-01-02"
 
-// parseWeeks lê ?weeks= (opcional, padrão 8).
-func parseWeeks(q url.Values) (int, error) {
+// parseWeeks lê ?weeks= (opcional, com o padrão `def` da consulta).
+func parseWeeks(q url.Values, def int) (int, error) {
 	v := q.Get("weeks")
 	if v == "" {
-		return defaultWeeks, nil
+		return def, nil
 	}
 	n, err := strconv.Atoi(v)
 	if err != nil {
@@ -55,6 +55,28 @@ func toResponse(o Occupancy) occupancyResponse {
 	}
 	for i, r := range o.Rooms {
 		out.Rooms[i] = roomResponse(r)
+	}
+	return out
+}
+
+type heatCellResponse struct {
+	Weekday         int `json:"weekday"` // 0 = domingo, como em /clinic/hours
+	Hour            int `json:"hour"`    // 0–23, hora cheia local
+	CapacityMinutes int `json:"capacity_minutes"`
+	BookedMinutes   int `json:"booked_minutes"`
+}
+
+type heatmapResponse struct {
+	From  string             `json:"from"` // primeiro dia contado, YYYY-MM-DD
+	To    string             `json:"to"`   // último dia contado, YYYY-MM-DD
+	Weeks int                `json:"weeks"`
+	Cells []heatCellResponse `json:"cells"`
+}
+
+func toHeatmapResponse(h Heatmap) heatmapResponse {
+	out := heatmapResponse{From: h.From.Format(dateLayout), To: h.To.Format(dateLayout), Weeks: h.Weeks, Cells: make([]heatCellResponse, len(h.Cells))}
+	for i, c := range h.Cells {
+		out.Cells[i] = heatCellResponse{Weekday: int(c.Weekday), Hour: c.Hour, CapacityMinutes: c.CapacityMinutes, BookedMinutes: c.BookedMinutes}
 	}
 	return out
 }

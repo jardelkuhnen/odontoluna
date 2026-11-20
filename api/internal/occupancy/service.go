@@ -42,3 +42,28 @@ func (s *Service) Get(ctx context.Context, clinicID uuid.UUID, now time.Time, we
 	}
 	return compute(today, weeks, loc, hours, rooms, appts), nil
 }
+
+// Heatmap devolve a ocupação por dia da semana e hora nas últimas weeks
+// semanas inteiras (a semana em andamento não entra), no fuso da clínica.
+func (s *Service) Heatmap(ctx context.Context, clinicID uuid.UUID, now time.Time, weeks int) (Heatmap, error) {
+	if err := checkWeeks(weeks); err != nil {
+		return Heatmap{}, err
+	}
+	loc := br.SaoPaulo
+	today := localDay(now, loc)
+	windowFrom := windowStart(today, 1).AddDate(0, 0, -7*weeks)
+	windowTo := windowStart(today, 1)
+	hours, err := s.repo.Hours(ctx, clinicID)
+	if err != nil {
+		return Heatmap{}, err
+	}
+	rooms, err := s.repo.Rooms(ctx, clinicID)
+	if err != nil {
+		return Heatmap{}, err
+	}
+	appts, err := s.repo.Appointments(ctx, clinicID, at(windowFrom, 0, loc), at(windowTo, 0, loc))
+	if err != nil {
+		return Heatmap{}, err
+	}
+	return computeHeatmap(today, weeks, loc, hours, rooms, appts), nil
+}

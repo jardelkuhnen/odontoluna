@@ -11,6 +11,9 @@ Funcionalidade: Relatórios (gráficos de receita e ocupação)
   # Receita = pagamentos menos estornos, por data de recebimento (mesma regra de "Recebimentos").
   # Ocupação = minutos de consulta não cancelada dentro do horário de funcionamento ÷ minutos
   # de funcionamento das salas. O mês e a semana em andamento levam "*" no eixo.
+  # "Por horário" é a média das últimas 4 semanas inteiras (a semana em andamento não entra),
+  # somando todas as salas; no seed as consultas só existem na semana do seed, então as células
+  # costumam aparecer em 0% ou perto disso. Domingo só aparece como coluna se a clínica abrir.
 
   @smoke @admin
   Cenário: Admin abre os gráficos pelo menu
@@ -47,6 +50,52 @@ Funcionalidade: Relatórios (gráficos de receita e ocupação)
     E o detalhe da semana em andamento diz "(até" o dia da semana de hoje
     Quando clico em "Por sala"
     Então vejo "Consultório 1" e "Consultório 2" com a porcentagem e "h" ocupadas
+
+  @admin
+  Cenário: Ocupação por horário (heatmap)
+    Dado que entrei como "admin@demo.odontoluna.dev"
+    E que estou na página "/reports"
+    Quando clico em "Por horário"
+    Então vejo o quadro de horários com os dias "Seg", "Ter", "Qua", "Qui", "Sex" e "Sáb" e as horas de "08h" a "17h"
+    E o horário de almoço "12h" aparece como "—" (fechado) em todos os dias
+    E a tarde de sábado aparece como "—" (fechado)
+    E cada célula aberta mostra a porcentagem ocupada como número e a legenda "% ocupado" mostra as cinco faixas e "fechado"
+    E vejo a "Leitura rápida" com "Mais vazios", "Mais cheios" e "Dia mais e menos cheio"
+
+  @admin
+  Cenário: Detalhe de uma célula do heatmap
+    Dado que entrei como "admin@demo.odontoluna.dev"
+    E que estou na página "/reports"
+    E que clico em "Por horário"
+    Quando passo o mouse, ou toco, na célula de "terça 10h"
+    Então o detalhe começa com "Terça, 10h" e mostra a porcentagem e as horas ocupadas "nas últimas 4 semanas, somando as salas"
+    Quando clico na célula de "segunda 12h"
+    Então o detalhe diz "fora do horário de funcionamento"
+
+  @admin
+  Cenário: Heatmap pelo teclado
+    Dado que entrei como "admin@demo.odontoluna.dev"
+    E que estou na página "/reports"
+    E que clico em "Por horário"
+    Quando percorro o quadro com a tecla Tab
+    Então cada célula recebe foco visível e o detalhe muda para a célula focada
+
+  @admin
+  Cenário: Heatmap como tabela
+    Dado que entrei como "admin@demo.odontoluna.dev"
+    E que estou na página "/reports"
+    E que clico em "Por horário"
+    Quando clico em "Ver como tabela"
+    Então o quadro some e vejo a tabela "Ocupação por dia da semana e hora" com a coluna "Hora" e uma coluna por dia
+    E o horário fechado aparece como "fechado"
+
+  @admin
+  Cenário: Falha só no heatmap
+    Dado que entrei como "admin@demo.odontoluna.dev"
+    E que a API de "/occupancy/heatmap" falha
+    Quando acesso "/reports" e clico em "Por horário"
+    Então o cartão mostra "Não foi possível carregar" e o botão "Tentar de novo"
+    E as abas "Por semana" e "Por sala" e o gráfico de receita continuam funcionando
 
   @admin
   Cenário: Ver como tabela

@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
-import type { Occupancy, RevenueByMonth } from '~/types/api'
+import type { Occupancy, OccupancyHeatmap, RevenueByMonth } from '~/types/api'
 import {
+  busiestSlots, dayRanking, emptiestSlots, hasHeatmap, heatBin, heatmapTable, slotLabel, toHeatGrid,
   errorMessageOf, chartState, occupancyHeadline, occupancySparkLabel, revenueSparkLabel,
   axisScale, compactMoney, dayMonth, deltaPercent, formatMinutes, formatPct, formatSignedPercent, hasCapacity, hasRevenue,
   monthDelta, monthLong, occupancyPct, refundCents, revenueTable, roomsTable, toChartMonths, toChartWeeks, weekdayName, weeksTable
@@ -411,5 +412,151 @@ describe('textos das sparklines: pico e último', () => {
     const text = occupancySparkLabel(rising)
     expect(text).toContain('a 70% na semana de 16/11')
     expect(text).toContain('a maior do período')
+  })
+})
+
+// --- heatmap por horário ----------------------------------------------------------
+
+const cell = (weekday: number, hour: number, capacity: number, booked: number) =>
+  ({ weekday, hour, capacity_minutes: capacity, booked_minutes: booked })
+
+/** Seg e ter, 08h e 09h; ter 09h fechado; sábado só 08h. */
+const heatmap: OccupancyHeatmap = {
+  from: '2026-10-19',
+  to: '2026-11-15',
+  weeks: 4,
+  cells: [
+    cell(1, 8, 240, 120), // seg 08h: 50%
+    cell(1, 9, 240, 240), // seg 09h: 100%
+    cell(2, 8, 240, 60), // ter 08h: 25%
+    cell(6, 8, 240, 24) // sáb 08h: 10%
+  ]
+}
+
+describe('heatBin', () => {
+  it.each([
+    [0, 0], [24.9, 0], [25, 1], [49.9, 1], [50, 2], [74.9, 2], [75, 3], [89.9, 3], [90, 4], [100, 4]
+  ])('%f%% cai na faixa %i', (pct, bin) => {
+    expect(heatBin(pct)).toBe(bin)
+  })
+})
+
+describe('toHeatGrid', () => {
+  const grid = toHeatGrid(heatmap)!
+  it('colunas: só os dias com funcionamento, de segunda a domingo', () => {
+    expect(grid.days.map(d => d.short)).toEqual(['Seg', 'Ter', 'Sáb'])
+    expect(grid.days.map(d => d.long)).toEqual(['segunda', 'terça', 'sábado'])
+  })
+  it('domingo vem por último quando abre', () => {
+    const withSunday = toHeatGrid({ ...heatmap, cells: [...heatmap.cells, cell(0, 8, 240, 0)] })!
+    expect(withSunday.days.map(d => d.short)).toEqual(['Seg', 'Ter', 'Sáb', 'Dom'])
+  })
+  it('linhas: da primeira à última hora com funcionamento', () => {
+    expect(grid.rows.map(r => r.label)).toEqual(['08h', '09h'])
+    const gap = toHeatGrid({ ...heatmap, cells: [cell(1, 8, 60, 0), cell(1, 13, 60, 0)] })!
+    expect(gap.rows.map(r => r.label)).toEqual(['08h', '09h', '10h', '11h', '12h', '13h'])
+    expect(gap.rows[2]!.cells).toEqual([null])
+  })
+  it('hora de um dígito leva zero à esquerda; hora de dois não', () => {
+    expect(toHeatGrid({ ...heatmap, cells: [cell(1, 7, 60, 0), cell(1, 10, 60, 0)] })!.rows.map(r => r.label)).toEqual(['07h', '08h', '09h', '10h'])
+  })
+  it('célula: porcentagem e minutos; fechado é null', () => {
+    expect(grid.rows[0]!.cells[0]).toMatchObject({ pct: 50, bookedMinutes: 120, capacityMinutes: 240, weekday: 1, hour: 8 })
+    expect(grid.rows[1]!.cells[1]).toBeNull()
+    expect(grid.rows[1]!.cells[2]).toBeNull()
+  })
+  it('média do dia pesa pelos minutos, não pela média das células', () => {
+    // seg: (120 + 240) / (240 + 240) = 75%; ter: 25%; sáb: 10%
+    expect(grid.days.map(d => d.avgPct)).toEqual([75, 25, 10])
+    const weighted = toHeatGrid({ ...heatmap, cells: [cell(1, 8, 60, 60), cell(1, 9, 540, 0)] })!
+    expect(weighted.days[0]!.avgPct).toBeCloseTo(10)
+  })
+  it('sem células não há quadro', () => {
+    expect(toHeatGrid({ ...heatmap, cells: [] })).toBeNull()
+  })
+})
+
+describe('hasHeatmap', () => {
+  it('é verdadeiro com alguma célula', () => {
+    expect(hasHeatmap(heatmap)).toBe(true)
+  })
+  it('é falso sem células', () => {
+    expect(hasHeatmap({ ...heatmap, cells: [] })).toBe(false)
+  })
+})
+
+describe('mais vazios, mais cheios e dia a dia', () => {
+  const grid = toHeatGrid(heatmap)!
+  it('mais vazios: do menor para o maior, empate pelo mais cedo na semana', () => {
+    const slots = emptiestSlots(grid, 3)
+    expect(slots.map(s => [s.weekday, s.hour, Math.round(s.pct)])).toEqual([[6, 8, 10], [2, 8, 25], [1, 8, 50]])
+    const tied = toHeatGrid({ ...heatmap, cells: [cell(2, 8, 100, 50), cell(1, 9, 100, 50), cell(1, 8, 100, 50)] })!
+    expect(emptiestSlots(tied, 3).map(s => [s.weekday, s.hour])).toEqual([[1, 8], [1, 9], [2, 8]])
+  })
+  it('mais cheios: do maior para o menor, empate pelo mais cedo na semana', () => {
+    expect(busiestSlots(grid, 2).map(s => [s.weekday, s.hour, Math.round(s.pct)])).toEqual([[1, 9, 100], [1, 8, 50]])
+    const tied = toHeatGrid({ ...heatmap, cells: [cell(2, 8, 100, 50), cell(1, 9, 100, 50), cell(1, 8, 100, 50)] })!
+    expect(busiestSlots(tied, 3).map(s => [s.weekday, s.hour])).toEqual([[1, 8], [1, 9], [2, 8]])
+  })
+  it('pede mais do que existe: devolve todos', () => {
+    expect(emptiestSlots(grid, 10)).toHaveLength(4)
+    expect(busiestSlots(grid, 10)).toHaveLength(4)
+  })
+  it('não altera o quadro ao ordenar', () => {
+    emptiestSlots(grid, 2)
+    busiestSlots(grid, 2)
+    expect(grid.rows[0]!.cells[0]).toMatchObject({ weekday: 1, hour: 8 })
+  })
+  it('dia mais e menos cheio', () => {
+    expect(dayRanking(grid)).toEqual({ busiest: { name: 'segunda', pct: 75 }, emptiest: { name: 'sábado', pct: 10 } })
+  })
+  it('dia mais e menos cheio não depende da ordem dos dias na semana', () => {
+    // seg 10%, ter 90%, qua 50%: o mais cheio é o do meio da lista, o menos cheio é o primeiro.
+    const shuffled = toHeatGrid({ ...heatmap, cells: [cell(1, 8, 100, 10), cell(2, 8, 100, 90), cell(3, 8, 100, 50)] })!
+    expect(dayRanking(shuffled)).toEqual({ busiest: { name: 'terça', pct: 90 }, emptiest: { name: 'segunda', pct: 10 } })
+    // dois dias empatados: o resultado continua sendo um dos empatados.
+    const reversed = toHeatGrid({ ...heatmap, cells: [cell(1, 8, 100, 90), cell(2, 8, 100, 50), cell(3, 8, 100, 10)] })!
+    expect(dayRanking(reversed)).toEqual({ busiest: { name: 'segunda', pct: 90 }, emptiest: { name: 'quarta', pct: 10 } })
+  })
+  it('empate entre dias segue a ordem da semana: segunda primeiro, domingo por último', () => {
+    const tied = toHeatGrid({ ...heatmap, cells: [cell(0, 8, 100, 50), cell(6, 8, 100, 50), cell(1, 8, 100, 50)] })!
+    expect(emptiestSlots(tied, 3).map(s => s.weekday)).toEqual([1, 6, 0])
+    expect(busiestSlots(tied, 3).map(s => s.weekday)).toEqual([1, 6, 0])
+  })
+  it('empate no mesmo dia segue a hora, da manhã para a noite', () => {
+    const tied = toHeatGrid({ ...heatmap, cells: [cell(1, 15, 100, 50), cell(1, 9, 100, 50), cell(1, 11, 100, 50)] })!
+    expect(emptiestSlots(tied, 3).map(s => s.hour)).toEqual([9, 11, 15])
+    expect(busiestSlots(tied, 3).map(s => s.hour)).toEqual([9, 11, 15])
+  })
+  it('a porcentagem vence o dia e a hora', () => {
+    const mixed = toHeatGrid({ ...heatmap, cells: [cell(1, 8, 100, 80), cell(6, 17, 100, 20), cell(3, 12, 100, 50)] })!
+    expect(emptiestSlots(mixed, 3).map(s => s.pct)).toEqual([20, 50, 80])
+    expect(busiestSlots(mixed, 3).map(s => s.pct)).toEqual([80, 50, 20])
+  })
+  it('com um dia só, é o mais e o menos cheio', () => {
+    const one = toHeatGrid({ ...heatmap, cells: [cell(1, 8, 100, 50)] })!
+    expect(dayRanking(one)).toEqual({ busiest: { name: 'segunda', pct: 50 }, emptiest: { name: 'segunda', pct: 50 } })
+  })
+  it('slotLabel', () => {
+    expect(slotLabel('sexta', '17h')).toBe('Sexta, 17h')
+  })
+})
+
+describe('heatmapTable', () => {
+  const t = heatmapTable(toHeatGrid(heatmap)!, 4)
+  it('legenda e colunas', () => {
+    expect(t.caption).toBe('Ocupação por dia da semana e hora, média das últimas 4 semanas inteiras. "fechado" = fora do horário de funcionamento.')
+    expect(t.columns).toEqual([
+      { key: 'hour', label: 'Hora' },
+      { key: 'd0', label: 'Seg', numeric: true },
+      { key: 'd1', label: 'Ter', numeric: true },
+      { key: 'd2', label: 'Sáb', numeric: true }
+    ])
+  })
+  it('linhas com porcentagem ou "fechado"', () => {
+    expect(t.rows).toEqual([
+      { hour: '08h', d0: '50%', d1: '25%', d2: '10%' },
+      { hour: '09h', d0: '100%', d1: 'fechado', d2: 'fechado' }
+    ])
   })
 })

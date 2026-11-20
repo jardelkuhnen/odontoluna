@@ -864,6 +864,25 @@ export interface Occupancy {
   rooms: OccupancyRoom[]
 }
 
+/** Ocupação de um dia da semana e hora, somando as semanas da janela e todas as salas. */
+export interface HeatmapCell {
+  /** 0 = domingo, como em /clinic/hours */
+  weekday: number
+  /** Hora cheia local, 0–23 */
+  hour: number
+  capacity_minutes: number
+  booked_minutes: number
+}
+
+/** `data` de GET /occupancy/heatmap?weeks= (todos os papéis): só as células com funcionamento. */
+export interface OccupancyHeatmap {
+  /** Primeiro e último dia contados, `YYYY-MM-DD` (semanas inteiras anteriores à atual). */
+  from: string
+  to: string
+  weeks: number
+  cells: HeatmapCell[]
+}
+
 // patient documents
 
 export type DocumentCategory = 'clinical' | 'administrative' | 'visit_term'

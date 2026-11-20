@@ -14,6 +14,8 @@ const (
 	minWeeks     = 1
 	maxWeeks     = 12
 	defaultWeeks = 8
+	// defaultHeatmapWeeks: o quadro por horário é uma média, e 4 semanas inteiras já dão amostra de cada dia.
+	defaultHeatmapWeeks = 4
 )
 
 // checkWeeks limita a janela a 1–12 semanas.
