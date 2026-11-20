@@ -1,6 +1,6 @@
 // Dados e textos dos gráficos de receita e ocupação (JBK-136). Funções puras:
 // a API manda centavos, minutos e datas ISO; aqui viram o que a tela mostra.
-import type { Occupancy, OccupancyRoom, OccupancyWeek, RevenueByMonth, RevenueMonth } from '~/types/api'
+import type { Occupancy, OccupancyHeatmap, OccupancyRoom, OccupancyWeek, RevenueByMonth, RevenueMonth } from '~/types/api'
 import { formatMoney } from '~/utils/format'
 
 /** Estado de um gráfico na tela. */
@@ -249,6 +249,119 @@ export function occupancySparkLabel(weeks: ChartWeek[]): string {
     + `a ${formatPct(rate(last))} na ${last.label}, com ${end}.`
 }
 
+// --- heatmap por horário ------------------------------------------------------
+
+const WEEKDAYS_SHORT = ['Dom', 'Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb']
+/** Segunda a domingo (o domingo é 0 na API). */
+const WEEK_ORDER = [1, 2, 3, 4, 5, 6, 0]
+
+/** Faixa de cor do heatmap: <25, 25–49, 50–74, 75–89, ≥90 (% ocupado). */
+export function heatBin(pct: number): 0 | 1 | 2 | 3 | 4 {
+  if (pct >= 90) return 4
+  if (pct >= 75) return 3
+  if (pct >= 50) return 2
+  if (pct >= 25) return 1
+  return 0
+}
+
+export interface HeatSlot {
+  weekday: number
+  hour: number
+  /** % ocupado */
+  pct: number
+  bookedMinutes: number
+  capacityMinutes: number
+}
+
+export interface HeatDay {
+  weekday: number
+  short: string
+  long: string
+  /** % ocupado do dia, pesando pelos minutos de cada hora. */
+  avgPct: number
+}
+
+export interface HeatRow {
+  hour: number
+  /** `08h` */
+  label: string
+  /** Uma célula por dia de `days`; null = fechado nessa hora. */
+  cells: (HeatSlot | null)[]
+}
+
+export interface HeatGrid {
+  days: HeatDay[]
+  rows: HeatRow[]
+}
+
+const hourLabel = (hour: number) => `${String(hour).padStart(2, '0')}h`
+
+/** Monta o quadro: só os dias com funcionamento, da primeira à última hora aberta (horas fechadas no meio ficam como linha vazia). */
+export function toHeatGrid(heatmap: OccupancyHeatmap): HeatGrid | null {
+  if (heatmap.cells.length === 0) return null
+  const weekdays = WEEK_ORDER.filter(wd => heatmap.cells.some(c => c.weekday === wd))
+  const minHour = Math.min(...heatmap.cells.map(c => c.hour))
+  const maxHour = Math.max(...heatmap.cells.map(c => c.hour))
+  const slot = new Map(heatmap.cells.map(c => [`${c.weekday}:${c.hour}`, c]))
+
+  const days = weekdays.map((weekday): HeatDay => {
+    const mine = heatmap.cells.filter(c => c.weekday === weekday)
+    const booked = mine.reduce((sum, c) => sum + c.booked_minutes, 0)
+    const capacity = mine.reduce((sum, c) => sum + c.capacity_minutes, 0)
+    return { weekday, short: WEEKDAYS_SHORT[weekday]!, long: WEEKDAYS[weekday]!, avgPct: occupancyPct(booked, capacity) }
+  })
+  const rows: HeatRow[] = []
+  for (let hour = minHour; hour <= maxHour; hour++) {
+    rows.push({
+      hour,
+      label: hourLabel(hour),
+      cells: weekdays.map((weekday) => {
+        const c = slot.get(`${weekday}:${hour}`)
+        return c ? { weekday, hour, pct: occupancyPct(c.booked_minutes, c.capacity_minutes), bookedMinutes: c.booked_minutes, capacityMinutes: c.capacity_minutes } : null
+      })
+    })
+  }
+  return { days, rows }
+}
+
+/** Há algum horário com funcionamento para mostrar? */
+export function hasHeatmap(heatmap: OccupancyHeatmap): boolean {
+  return heatmap.cells.length > 0
+}
+
+function openSlots(grid: HeatGrid): HeatSlot[] {
+  return grid.rows.flatMap(r => r.cells.filter((c): c is HeatSlot => c !== null))
+}
+
+/** Posição do dia na semana (segunda primeiro), para desempatar. */
+const dayRank = (weekday: number) => WEEK_ORDER.indexOf(weekday)
+
+// As células saem do quadro em ordem de hora e o sort é estável, então no empate
+// do dia a hora mais cedo já vem primeiro.
+
+/** Os `n` horários mais vazios; empate: o mais cedo na semana. */
+export function emptiestSlots(grid: HeatGrid, n: number): HeatSlot[] {
+  return openSlots(grid).sort((a, b) => a.pct - b.pct || dayRank(a.weekday) - dayRank(b.weekday)).slice(0, n)
+}
+
+/** Os `n` horários mais cheios; empate: o mais cedo na semana. */
+export function busiestSlots(grid: HeatGrid, n: number): HeatSlot[] {
+  return openSlots(grid).sort((a, b) => b.pct - a.pct || dayRank(a.weekday) - dayRank(b.weekday)).slice(0, n)
+}
+
+/** O dia mais e o menos cheio (pela média do dia). */
+export function dayRanking(grid: HeatGrid): { busiest: { name: string, pct: number }, emptiest: { name: string, pct: number } } {
+  const sorted = [...grid.days].sort((a, b) => b.avgPct - a.avgPct)
+  const top = sorted[0]!
+  const bottom = sorted.at(-1)!
+  return { busiest: { name: top.long, pct: top.avgPct }, emptiest: { name: bottom.long, pct: bottom.avgPct } }
+}
+
+/** `Sexta, 17h` */
+export function slotLabel(dayLong: string, hour: string): string {
+  return `${dayLong.charAt(0).toUpperCase()}${dayLong.slice(1)}, ${hour}`
+}
+
 // --- tabelas alternativas -----------------------------------------------------
 
 export interface TableColumn {
@@ -322,6 +435,20 @@ export function roomsTable(rooms: OccupancyRoom[], weekCount: number): ChartTabl
       booked: formatMinutes(r.booked_minutes),
       capacity: formatMinutes(r.capacity_minutes),
       pct: formatPct(occupancyPct(r.booked_minutes, r.capacity_minutes))
+    }))
+  }
+}
+
+export function heatmapTable(grid: HeatGrid, weeks: number): ChartTable {
+  return {
+    caption: `Ocupação por dia da semana e hora, média das últimas ${weeks} semanas inteiras. "fechado" = fora do horário de funcionamento.`,
+    columns: [
+      { key: 'hour', label: 'Hora' },
+      ...grid.days.map((d, i) => ({ key: `d${i}`, label: d.short, numeric: true }))
+    ],
+    rows: grid.rows.map(r => ({
+      hour: r.label,
+      ...Object.fromEntries(r.cells.map((c, i) => [`d${i}`, c === null ? 'fechado' : formatPct(c.pct)]))
     }))
   }
 }

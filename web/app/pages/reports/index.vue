@@ -1,7 +1,7 @@
 <script setup lang="ts">
 /** /reports — gráficos de receita por mês e ocupação da agenda (JBK-136). Só admin (AGENTS.md §7). */
 import { CHART_WEEKS, useChartData } from '~/composables/useChartData'
-import { revenueTable, roomsTable, weeksTable } from '~/utils/charts'
+import { heatmapTable, revenueTable, roomsTable, toHeatGrid, weeksTable } from '~/utils/charts'
 
 definePageMeta({ roles: ['admin'] })
 
@@ -12,8 +12,10 @@ const occView = ref('week')
 const showTable = ref(false)
 
 const count = computed(() => Number(period.value))
-const { revenue, occupancy, months, weeks, revenueState, occupancyState, revenueError, occupancyError, load }
-  = useChartData({ revenue: true, months: count })
+const {
+  revenue, occupancy, heatmap, months, weeks,
+  revenueState, occupancyState, heatmapState, revenueError, occupancyError, heatmapError, load
+} = useChartData({ revenue: true, heatmap: true, months: count })
 
 onMounted(load)
 
@@ -23,7 +25,16 @@ const occupancyTableData = computed(() => {
   return occView.value === 'room' ? roomsTable(occupancy.value.rooms, CHART_WEEKS) : weeksTable(weeks.value)
 })
 
-const tableAvailable = computed(() => revenueState.value === 'data' || occupancyState.value === 'data')
+const heatmapTableData = computed(() => {
+  const grid = heatmap.value && toHeatGrid(heatmap.value)
+  return grid && heatmap.value ? heatmapTable(grid, heatmap.value.weeks) : null
+})
+
+/** Estado e erro da aba de ocupação escolhida: "por horário" lê outra rota. */
+const occState = computed(() => occView.value === 'hour' ? heatmapState.value : occupancyState.value)
+const occError = computed(() => occView.value === 'hour' ? heatmapError.value : occupancyError.value)
+
+const tableAvailable = computed(() => revenueState.value === 'data' || occState.value === 'data')
 </script>
 
 <template>
@@ -98,17 +109,33 @@ const tableAvailable = computed(() => revenueState.value === 'data' || occupancy
         <SegmentedControl
           v-model="occView"
           class="mb-5"
-          :options="[{ value: 'week', label: 'Por semana' }, { value: 'room', label: 'Por sala' }]"
+          :options="[
+            { value: 'week', label: 'Por semana' },
+            { value: 'room', label: 'Por sala' },
+            { value: 'hour', label: 'Por horário', icon: 'i-lucide-grid-3x3' }
+          ]"
         />
         <ChartState
-          :state="occupancyState"
-          :height="160"
+          :state="occState"
+          :height="occView === 'hour' ? 300 : 160"
           empty-title="Agenda sem horários"
           empty-description="Cadastre o horário de funcionamento e as salas para medir a ocupação."
-          :error-message="occupancyError ?? undefined"
+          :error-message="occError ?? undefined"
           @retry="load"
         >
-          <template v-if="occupancy && occupancyTableData">
+          <template v-if="occView === 'hour'">
+            <template v-if="heatmap && heatmapTableData">
+              <ChartDataTable
+                :table="heatmapTableData"
+                :visible="showTable"
+              />
+              <OccupancyHeatmap
+                v-if="!showTable"
+                :heatmap="heatmap"
+              />
+            </template>
+          </template>
+          <template v-else-if="occupancy && occupancyTableData">
             <ChartDataTable
               :table="occupancyTableData"
               :visible="showTable"

@@ -2,8 +2,8 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { mockNuxtImport, mountSuspended } from '@nuxt/test-utils/runtime'
 import { flushPromises } from '@vue/test-utils'
 import { defineComponent, ref } from 'vue'
-import { CHART_MONTHS, CHART_WEEKS, useChartData } from '~/composables/useChartData'
-import type { Occupancy, RevenueByMonth } from '~/types/api'
+import { CHART_HEATMAP_WEEKS, CHART_MONTHS, CHART_WEEKS, useChartData } from '~/composables/useChartData'
+import type { Occupancy, OccupancyHeatmap, RevenueByMonth } from '~/types/api'
 
 const { fetchMock } = vi.hoisted(() => ({ fetchMock: vi.fn<(url: string) => Promise<unknown>>() }))
 mockNuxtImport('$fetch', () => fetchMock)
@@ -35,13 +35,23 @@ class Failure {
   constructor(public status: number, public message: string) {}
 }
 
-function answer(routes: { revenue?: unknown, occupancy?: unknown }) {
+function heatmap(cells = 1): OccupancyHeatmap {
+  return {
+    from: '2026-10-19',
+    to: '2026-11-15',
+    weeks: 4,
+    cells: Array.from({ length: cells }, (_, i) => ({ weekday: 1, hour: 8 + i, capacity_minutes: 240, booked_minutes: 120 }))
+  }
+}
+
+function answer(routes: { revenue?: unknown, occupancy?: unknown, heatmap?: unknown }) {
   const reply = (value: unknown) => {
     if (value instanceof Failure) throw { status: value.status, data: { error: { code: 'failed', message: value.message } } }
     return { data: value }
   }
   fetchMock.mockImplementation(async (url: string) => {
     if (url.startsWith('/reports/revenue-by-month')) return reply(routes.revenue)
+    if (url.startsWith('/occupancy/heatmap')) return reply(routes.heatmap)
     if (url.startsWith('/occupancy')) return reply(routes.occupancy)
     throw new Error(`rota inesperada ${url}`)
   })
@@ -151,5 +161,55 @@ describe('useChartData', () => {
     count.value = 6
     await flushPromises()
     expect(d.revenueState.value).toBe('empty')
+  })
+
+  it('com heatmap: lê a média por horário e fica com dados', async () => {
+    answer({ revenue: revenue(), occupancy: occupancy(), heatmap: heatmap() })
+    const d = await use({ revenue: true, heatmap: true })
+    await d.load()
+
+    expect(fetchMock.mock.calls.map(c => c[0])).toContain(`/occupancy/heatmap?weeks=${CHART_HEATMAP_WEEKS}`)
+    expect(d.heatmapState.value).toBe('data')
+    expect(d.heatmap.value!.cells).toHaveLength(1)
+  })
+
+  it('sem pedir heatmap, não lê a rota', async () => {
+    answer({ revenue: revenue(), occupancy: occupancy() })
+    const d = await use({ revenue: true })
+    await d.load()
+
+    expect(fetchMock.mock.calls.map(c => c[0]).some(u => u.startsWith('/occupancy/heatmap'))).toBe(false)
+    expect(d.heatmap.value).toBeNull()
+  })
+
+  it('o heatmap falha sozinho e guarda a mensagem', async () => {
+    answer({ revenue: revenue(), occupancy: occupancy(), heatmap: new Failure(500, 'Fora do ar') })
+    const d = await use({ revenue: true, heatmap: true })
+    await d.load()
+
+    expect(d.heatmapState.value).toBe('error')
+    expect(d.heatmapError.value).toBe('Fora do ar')
+    expect(d.occupancyState.value).toBe('data')
+    expect(d.revenueState.value).toBe('data')
+  })
+
+  it('heatmap sem horário de funcionamento: estado vazio', async () => {
+    answer({ revenue: revenue(), occupancy: occupancy(), heatmap: heatmap(0) })
+    const d = await use({ revenue: true, heatmap: true })
+    await d.load()
+
+    expect(d.heatmapState.value).toBe('empty')
+  })
+
+  it('erro de outro gráfico não derruba o heatmap, e tentar de novo limpa o erro do heatmap', async () => {
+    answer({ revenue: revenue(), occupancy: new Failure(500, 'x'), heatmap: new Failure(500, 'y') })
+    const d = await use({ revenue: true, heatmap: true })
+    await d.load()
+    expect(d.heatmapError.value).toBe('y')
+
+    answer({ revenue: revenue(), occupancy: occupancy(), heatmap: heatmap() })
+    await d.load()
+    expect(d.heatmapError.value).toBeNull()
+    expect(d.heatmapState.value).toBe('data')
   })
 })
