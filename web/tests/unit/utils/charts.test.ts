@@ -162,6 +162,19 @@ describe('toChartMonths', () => {
 })
 
 describe('hasRevenue', () => {
+  const mixed = (patch: Partial<ReturnType<typeof totals>>) => toChartMonths({
+    ...revenue,
+    months: [
+      { month: '2026-10', ...totals(0, 0), partial: false },
+      { month: '2026-11', ...totals(0, 0), ...patch, partial: true }
+    ]
+  })
+  it('basta um mês com recebimento entre meses zerados', () => {
+    expect(hasRevenue(mixed({ received_cents: 700, net_cents: 700 }))).toBe(true)
+  })
+  it('basta um mês só com estorno entre meses zerados', () => {
+    expect(hasRevenue(mixed({ refunded_cents: 300, net_cents: -300 }))).toBe(true)
+  })
   const empty = toChartMonths({ ...revenue, months: revenue.months.map(m => ({ ...m, ...totals(0, 0) })) })
   it('é falso sem recebimentos nem estornos', () => {
     expect(hasRevenue(empty)).toBe(false)
@@ -241,8 +254,14 @@ describe('hasCapacity', () => {
 describe('tabelas alternativas', () => {
   it('receita: uma linha por mês, com variação ou traço', () => {
     const t = revenueTable(toChartMonths(revenue), revenue)
-    expect(t.caption).toContain('últimos 3 meses')
-    expect(t.columns.map(c => c.key)).toEqual(['month', 'received', 'refunded', 'net', 'delta'])
+    expect(t.caption).toBe('Receita por mês, últimos 3 meses. Valores em reais, líquidos de estorno, por data de recebimento.')
+    expect(t.columns).toEqual([
+      { key: 'month', label: 'Mês' },
+      { key: 'received', label: 'Recebido', numeric: true },
+      { key: 'refunded', label: 'Estornos', numeric: true },
+      { key: 'net', label: 'Receita líquida', numeric: true },
+      { key: 'delta', label: 'Variação', numeric: true }
+    ])
     expect(t.rows).toHaveLength(3)
     expect(t.rows[0]).toEqual({
       month: 'setembro/2026',
@@ -270,12 +289,26 @@ describe('tabelas alternativas', () => {
   })
   it('ocupação por semana: ocupadas, livres, capacidade e %', () => {
     const t = weeksTable(toChartWeeks(occupancy))
+    expect(t.caption).toBe('Ocupação da agenda por semana: horas com consulta não cancelada sobre as horas de funcionamento de todas as salas.')
+    expect(t.columns).toEqual([
+      { key: 'week', label: 'Semana' },
+      { key: 'booked', label: 'Horas ocupadas', numeric: true },
+      { key: 'free', label: 'Horas livres', numeric: true },
+      { key: 'capacity', label: 'Capacidade', numeric: true },
+      { key: 'pct', label: 'Ocupação', numeric: true }
+    ])
     expect(t.rows[0]).toEqual({ week: 'semana de 09/11', booked: '124 h', free: '23 h', capacity: '147 h', pct: '84%' })
     expect(t.rows[1]).toEqual({ week: 'semana de 16/11 (até quinta)', booked: '79 h', free: '29 h', capacity: '108 h', pct: '73%' })
   })
   it('ocupação por sala, inclusive sala sem consulta', () => {
     const t = roomsTable(occupancy.rooms, 8)
-    expect(t.caption).toContain('últimas 8 semanas')
+    expect(t.caption).toBe('Ocupação por sala nas últimas 8 semanas.')
+    expect(t.columns).toEqual([
+      { key: 'room', label: 'Sala' },
+      { key: 'booked', label: 'Horas ocupadas', numeric: true },
+      { key: 'capacity', label: 'Capacidade', numeric: true },
+      { key: 'pct', label: 'Ocupação', numeric: true }
+    ])
     expect(t.rows).toEqual([
       { room: 'Sala 1', booked: '46 h', capacity: '49 h', pct: '94%' },
       { room: 'Sala 2', booked: '0 min', capacity: '49 h', pct: '0%' }
