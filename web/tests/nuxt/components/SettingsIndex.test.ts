@@ -23,4 +23,9 @@ describe('Configurações (hub)', () => {
     const titles = w.findAll('h2').map(h => h.text())
     expect(titles.indexOf('Estoque')).toBe(titles.indexOf('Catálogo') + 1)
   })
+
+  it('mostra o texto fixo com os atalhos de teclado da busca global', async () => {
+    const w = await mountSuspended(SettingsIndex)
+    expect(w.text()).toContain('Atalhos de teclado: ⌘K (Mac) ou Ctrl+K (Windows) abre a busca global.')
+  })
 })

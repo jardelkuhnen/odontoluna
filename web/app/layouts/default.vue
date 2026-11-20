@@ -1,32 +1,8 @@
 <script setup lang="ts">
-import type { Role } from '~/types/api'
-
-interface NavItem {
-  label: string
-  icon: string
-  to: string
-  /** Papéis que veem o item; sem `roles`, todos veem. */
-  roles?: Role[]
-}
-
-// Cada tarefa de tela adiciona uma entrada (docs/plan/mvp-tasks.md).
-const allNavItems: NavItem[] = [
-  { label: 'Início', icon: 'i-lucide-house', to: '/' },
-  { label: 'Agenda', icon: 'i-lucide-calendar-days', to: '/agenda' },
-  { label: 'Pacientes', icon: 'i-lucide-users', to: '/patients' },
-  { label: 'Planos', icon: 'i-lucide-clipboard-check', to: '/plans' },
-  { label: 'Estoque', icon: 'i-lucide-package', to: '/inventory' },
-  { label: 'Orçamentos', icon: 'i-lucide-file-text', to: '/quotes' },
-  { label: 'Catálogo', icon: 'i-lucide-clipboard-list', to: '/settings/procedures' },
-  { label: 'Financeiro', icon: 'i-lucide-landmark', to: '/finance', roles: ['admin', 'reception'] },
-  { label: 'Recebimentos', icon: 'i-lucide-wallet', to: '/reports/received', roles: ['admin'] },
-  { label: 'Configurações', icon: 'i-lucide-settings', to: '/settings', roles: ['admin'] }
-]
+import { NAV_ITEMS, visibleTo } from '~/utils/navigation'
 
 const auth = useAuth()
-const navItems = computed(() =>
-  allNavItems.filter(item => !item.roles || auth.hasRole(...item.roles))
-)
+const navItems = computed(() => visibleTo(NAV_ITEMS, auth.user.value?.role))
 
 const { init: initDensity } = useDensity()
 const route = useRoute()
@@ -294,5 +270,7 @@ function navClass(to: string): string {
 
       <LowStockAlert />
     </div>
+
+    <GlobalSearch />
   </div>
 </template>
