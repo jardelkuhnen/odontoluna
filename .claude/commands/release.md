@@ -1,7 +1,7 @@
 ---
 description: Prepara a release do OdontoLuna (branch release/AAAA-MM-DD a partir da develop + PR para a main). Merge, backport, tag e deploy ficam com a pessoa.
 argument-hint: "[AAAA-MM-DD] (padrão: hoje)"
-allowed-tools: Bash(git fetch:*), Bash(git log:*), Bash(git ls-remote:*), Bash(git describe:*), Bash(git diff:*), Bash(git switch:*), Bash(git push:*), Bash(gh run list:*), Bash(gh pr create:*), Bash(gh pr view:*), Bash(date:*)
+allowed-tools: Bash(git fetch:*), Bash(git log:*), Bash(git ls-remote:*), Bash(git describe:*), Bash(git diff:*), Bash(git rev-parse:*), Bash(git switch:*), Bash(git push -u origin release/*), Bash(gh run list:*), Bash(gh pr create:*), Bash(gh pr view:*), Bash(date:*)
 ---
 
 Prepare a release seguindo o `AGENTS.md` §14 ("Release, passo a passo").
@@ -20,8 +20,13 @@ Data da release: `$ARGUMENTS`. Se vier vazia, use a data de hoje
   repositório.
 - O que entra: `git log --oneline --no-merges origin/main..origin/develop`.
   Se a lista estiver vazia, **pare**: não há nada para lançar.
-- CI da ponta da develop: `gh run list --branch develop --limit 1`. Se não
-  estiver verde (`success`), **pare** e mostre o run.
+- CI da ponta da develop (workflow `ci.yml`, de `.github/workflows/ci.yml`):
+  `git rev-parse origin/develop` e
+  `gh run list --workflow ci.yml --branch develop --limit 1 --json databaseId,headSha,status,conclusion,url`.
+  Siga só se o run for do commit da ponta (`headSha` igual ao
+  `origin/develop`), com `status` `completed` e `conclusion` `success`.
+  Em andamento, na fila, de outro commit, sem run ou com falha: **pare** e
+  mostre o run.
 
 ## 2. Criar a branch
 
