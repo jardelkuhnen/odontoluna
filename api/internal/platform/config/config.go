@@ -3,9 +3,12 @@ package config
 
 import (
 	"errors"
+	"fmt"
+	"net/netip"
 
 	"github.com/caarlos0/env/v11"
 
+	"github.com/jardelkuhnen/odontoluna/api/internal/platform/httpx"
 	"github.com/jardelkuhnen/odontoluna/api/internal/platform/observability"
 	"github.com/jardelkuhnen/odontoluna/api/internal/platform/storage"
 )
@@ -25,6 +28,13 @@ type Config struct {
 	// (ex.: domínios de preview da Vercel).
 	CORSOrigins []string `env:"CORS_ORIGINS" envSeparator:","`
 	JWTSecret   string   `env:"JWT_SECRET,required,notEmpty"`
+
+	// TrustedProxiesRaw são os proxies reversos confiáveis (CIDRs ou IPs,
+	// separados por vírgula). Só de uma conexão vinda deles a API lê o IP
+	// do cliente em CF-Connecting-IP, True-Client-IP ou X-Forwarded-For;
+	// vazio (padrão), vale o IP do socket. Load o converte em TrustedProxies.
+	TrustedProxiesRaw []string `env:"TRUSTED_PROXIES" envSeparator:","`
+	TrustedProxies    []netip.Prefix
 
 	// SMTP de saída dos e-mails; o padrão é o mailpit local. Sem usuário,
 	// envia sem autenticação.
@@ -84,6 +94,9 @@ func Load() (Config, error) {
 	}
 	if len(cfg.JWTSecret) < MinJWTSecretLen {
 		return Config{}, errors.New("config: JWT_SECRET precisa de pelo menos 32 bytes (gere com: openssl rand -base64 48)")
+	}
+	if cfg.TrustedProxies, err = httpx.ParseTrustedProxies(cfg.TrustedProxiesRaw); err != nil {
+		return Config{}, fmt.Errorf("config: %w", err)
 	}
 	cfg.HTTPAddr = listenAddr(cfg.HTTPAddr, cfg.Port)
 	return cfg, nil

@@ -10,11 +10,17 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"net/netip"
 	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+
+	"github.com/jardelkuhnen/odontoluna/api/internal/platform/logging"
+	"github.com/jardelkuhnen/odontoluna/api/internal/platform/mail"
+	"github.com/jardelkuhnen/odontoluna/api/internal/platform/testutil"
+	"github.com/jardelkuhnen/odontoluna/api/internal/server"
 )
 
 type auditBody struct {
@@ -100,19 +106,38 @@ func TestSignatureAuditRecordsOriginAndPDFHash(t *testing.T) {
 	assert.Equal(t, hex.EncodeToString(sum[:]), got.PDFSHA256, "hash do PDF final guardado no banco")
 }
 
-func TestSignatureAuditClientIPFromCloudflare(t *testing.T) {
+func TestSignatureAuditClientIPFromTrustedProxy(t *testing.T) {
 	t.Parallel()
 	a, _ := newClinics(t)
+	cfg := testutil.ConfigWithStorage(t)
+	cfg.TrustedProxies = []netip.Prefix{netip.MustParsePrefix("192.0.2.0/24")} // RemoteAddr do httptest
+	a.h = server.New(cfg, logging.New(io.Discard), a.pool, &mail.FakeSender{})
 	appt := a.inTreatment()
 
 	a.complete(a.tenant.Admin.Token, appt, map[string]string{
-		"X-Forwarded-For": "6.6.6.6, 7.7.7.7", // forjado: nunca é lido
-		"True-Client-IP":  "198.51.100.9",
+		"X-Forwarded-For":  "6.6.6.6, 7.7.7.7",
+		"True-Client-IP":   "203.0.113.9", // nunca vence o CF-Connecting-IP
+		"CF-Connecting-IP": "198.51.100.9",
 	})
 
 	got := a.audit(a.documents(a.tenant.Admin.Token, "")[0].ID)
 	assert.Equal(t, "198.51.100.9", got.ClientIP)
 	assert.Nil(t, got.ClientPort, "atrás do proxy a porta de origem fica vazia")
+}
+
+func TestSignatureAuditIgnoresProxyHeadersWithoutTrustedProxies(t *testing.T) {
+	t.Parallel()
+	a, _ := newClinics(t) // sem TRUSTED_PROXIES (padrão)
+	appt := a.inTreatment()
+
+	a.complete(a.tenant.Admin.Token, appt, map[string]string{
+		"True-Client-IP":   "203.0.113.9",
+		"CF-Connecting-IP": "203.0.113.9",
+	})
+
+	got := a.audit(a.documents(a.tenant.Admin.Token, "")[0].ID)
+	assert.Equal(t, "192.0.2.1", got.ClientIP, "vale o socket")
+	assert.NotNil(t, got.ClientPort, "do socket vem a porta")
 }
 
 func TestSignatureAuditIgnoresForgedForwardedFor(t *testing.T) {

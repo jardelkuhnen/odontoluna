@@ -1,6 +1,7 @@
 package config
 
 import (
+	"net/netip"
 	"strings"
 	"testing"
 
@@ -44,6 +45,7 @@ func TestLoadDefaults(t *testing.T) {
 	t.Setenv("NEW_RELIC_APP_NAME", "")
 	t.Setenv("NEW_RELIC_LICENSE_KEY", "")
 	t.Setenv("NEW_RELIC_LOG_FORWARDING_ENABLED", "")
+	t.Setenv("TRUSTED_PROXIES", "")
 
 	cfg, err := Load()
 
@@ -84,6 +86,7 @@ func TestLoadFromEnv(t *testing.T) {
 	t.Setenv("NEW_RELIC_APP_NAME", "odontoluna-api-prod")
 	t.Setenv("NEW_RELIC_LICENSE_KEY", "licenca-de-teste")
 	t.Setenv("NEW_RELIC_LOG_FORWARDING_ENABLED", "false")
+	t.Setenv("TRUSTED_PROXIES", "10.0.0.0/8, 127.0.0.1")
 
 	cfg, err := Load()
 
@@ -106,6 +109,9 @@ func TestLoadFromEnv(t *testing.T) {
 
 		NewRelicEnabled: true, NewRelicAppName: "odontoluna-api-prod",
 		NewRelicLicenseKey: "licenca-de-teste", NewRelicLogForwarding: false,
+
+		TrustedProxiesRaw: []string{"10.0.0.0/8", " 127.0.0.1"},
+		TrustedProxies:    []netip.Prefix{netip.MustParsePrefix("10.0.0.0/8"), netip.MustParsePrefix("127.0.0.1/32")},
 	}, cfg)
 	assert.Equal(t, observability.Config{
 		Enabled: true, AppName: "odontoluna-api-prod", LicenseKey: "licenca-de-teste", LogForwarding: false,
@@ -135,6 +141,15 @@ func TestLoadJWTSecretLength(t *testing.T) {
 	_, err := Load()
 
 	assert.ErrorContains(t, err, "JWT_SECRET precisa de pelo menos 32 bytes")
+}
+
+func TestLoadTrustedProxiesInvalid(t *testing.T) {
+	setRequired(t)
+	t.Setenv("TRUSTED_PROXIES", "10.0.0.0/8,10.0.0.0/33")
+
+	_, err := Load()
+
+	assert.ErrorContains(t, err, `config: TRUSTED_PROXIES: "10.0.0.0/33" não é um CIDR válido`)
 }
 
 func TestListenAddr(t *testing.T) {

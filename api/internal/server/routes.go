@@ -90,7 +90,7 @@ func routes(cfg config.Config, logger *slog.Logger, app *newrelic.Application, d
 		// por fora do Recover, que reporta o pânico na transação.
 		observability.Middleware(app, healthPath),
 		logging.AccessLog(logger),
-		httpx.ClientMiddleware(),
+		httpx.ClientMiddleware(cfg.TrustedProxies),
 		logging.Recover(logger), // dentro do AccessLog, que assim registra o 500
 		cors(allowedOrigins(cfg.AppURL, cfg.CORSOrigins)),
 		middleware.Timeout(requestTimeout),
