@@ -8,7 +8,11 @@
 import type { Appointment, AppointmentStatus } from '~/types/api'
 import { ApiError } from '~/composables/useApi'
 
-const props = defineProps<{ appointment: Appointment }>()
+const props = defineProps<{
+  appointment: Appointment
+  /** Chamado antes de abrir a conclusão (o AppointmentModal grava nota e procedimentos); false não abre. */
+  beforeComplete?: () => Promise<boolean>
+}>()
 
 const emit = defineEmits<{ changed: [appointment: Appointment] }>()
 
@@ -49,7 +53,12 @@ async function reopen() {
 
 async function advance(status: AppointmentStatus) {
   if (status === 'completed') {
-    isCompleteOpen.value = true
+    pending.value = status
+    try {
+      if (!props.beforeComplete || await props.beforeComplete()) isCompleteOpen.value = true
+    } finally {
+      pending.value = null
+    }
     return
   }
   pending.value = status

@@ -37,6 +37,8 @@ const listRef = ref<HTMLElement | null>(null)
 
 const eligible = computed(() => ['checked_in', 'in_treatment', 'completed'].includes(props.appointment.status))
 const editable = computed(() => props.appointment.status !== 'completed')
+/** Lista na tela diferente da gravada (só conta enquanto ainda pode ser salva). */
+const isDirty = computed(() => dirty.value && eligible.value && editable.value)
 
 async function load() {
   isLoading.value = true
@@ -126,7 +128,8 @@ function remove(index: number) {
   dirty.value = true
 }
 
-async function save() {
+/** Grava as linhas manuais; false quando a validação ou a API recusam (o erro fica no painel). */
+async function save(): Promise<boolean> {
   const errors: Record<number, string> = {}
   manual.value.forEach((r, i) => {
     const q = parseQuantity(r.quantity, 2)
@@ -134,7 +137,7 @@ async function save() {
   })
   rowErrors.value = errors
   error.value = null
-  if (Object.keys(errors).length) return
+  if (Object.keys(errors).length) return false
   isSaving.value = true
   try {
     await appointments.savePerformed(props.appointment.id, manual.value.map(r => ({
@@ -142,13 +145,22 @@ async function save() {
     })))
     toast.add({ title: 'Procedimentos salvos', color: 'success' })
     await load()
+    return true
   } catch (err) {
     if (!(err instanceof ApiError)) throw err
     error.value = err.message
+    return false
   } finally {
     isSaving.value = false
   }
 }
+
+/** Usado pelo AppointmentModal no "Salvar" e no "Concluir": sem pendência, não chama a API. */
+async function saveIfDirty(): Promise<boolean> {
+  return isDirty.value ? await save() : true
+}
+
+defineExpose({ isDirty, saveIfDirty })
 
 watch(() => [props.appointment.id, props.appointment.status] as const, () => {
   if (eligible.value) load()
