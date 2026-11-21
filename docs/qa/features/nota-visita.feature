@@ -52,3 +52,42 @@ Funcionalidade: Nota da visita
     Então não vejo o painel "Nota da visita"
     Quando clico em "Abrir ficha"
     Então não vejo o cartão "Notas"
+
+  # JBK-155: o "Salvar" do rodapé e o "Concluir" gravam o que ficou pendente
+  # nos painéis; fechar com pendência pede confirmação.
+  @escreve
+  Cenário: Salvar do rodapé grava a nota e os procedimentos não salvos
+    Dado que marquei uma consulta "Rodapé <rodada>" na próxima semana para "Ana Beatriz Martins"
+    Quando abro a consulta
+    E clico em "Paciente chegou"
+    E clico em "Iniciar atendimento"
+    E preencho "Nota da visita" com "Nota rodapé <rodada>" sem clicar em "Salvar nota"
+    E adiciono "Limpeza" em "Procedimentos realizados" sem clicar em "Salvar procedimentos"
+    E clico em "Salvar" no rodapé
+    Então vejo os avisos "Nota salva", "Procedimentos salvos" e "Consulta atualizada"
+    E o modal fecha
+    Quando abro a consulta de novo
+    Então o painel "Nota da visita" mostra "Nota rodapé <rodada>"
+    E "Procedimentos realizados" lista "Limpeza"
+
+  @escreve
+  Cenário: Concluir grava os procedimentos não salvos antes da baixa de estoque
+    Dado que tenho uma consulta "Em atendimento" na próxima semana
+    Quando abro a consulta
+    E adiciono "Limpeza" em "Procedimentos realizados" sem clicar em "Salvar procedimentos"
+    E clico em "Concluir"
+    Então vejo o aviso "Procedimentos salvos"
+    E o modal "Concluir consulta" lista os materiais da ficha técnica de "Limpeza"
+
+  Cenário: Fechar com nota não salva pede confirmação
+    Dado que tenho uma consulta "Em atendimento" na próxima semana
+    Quando abro a consulta
+    E preencho "Nota da visita" com "Rascunho <rodada>"
+    E clico em "Fechar"
+    Então vejo o aviso "Alterações não salvas"
+    E o modal continua aberto
+    Quando clico em "Continuar editando"
+    Então o painel "Nota da visita" ainda mostra "Rascunho <rodada>"
+    Quando clico em "Fechar"
+    E clico em "Descartar e fechar"
+    Então o modal fecha sem gravar a nota
