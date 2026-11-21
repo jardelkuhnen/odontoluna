@@ -17,7 +17,8 @@ const error = ref<string | null>(null)
 const isLoading = ref(true)
 const isSaving = ref(false)
 
-const isDirty = computed(() => body.value !== (note.value?.body ?? ''))
+/** Texto novo ainda não gravado; em branco não conta (a API recusa nota vazia). */
+const isDirty = computed(() => body.value !== (note.value?.body ?? '') && body.value.trim().length > 0)
 
 async function load() {
   isLoading.value = true
@@ -31,21 +32,31 @@ async function load() {
   }
 }
 
-async function save() {
+/** Grava a nota; false quando a validação ou a API recusam (o erro fica no campo). */
+async function save(): Promise<boolean> {
   error.value = visitNoteError(body.value)
-  if (error.value) return
+  if (error.value) return false
   isSaving.value = true
   try {
     note.value = await notes.save(props.appointmentId, body.value)
     body.value = note.value.body
     toast.add({ title: 'Nota salva', color: 'success' })
+    return true
   } catch (err) {
     if (!(err instanceof ApiError)) throw err
     error.value = err.fields.body ?? err.message
+    return false
   } finally {
     isSaving.value = false
   }
 }
+
+/** Usado pelo AppointmentModal no "Salvar" e no "Concluir": sem pendência, não chama a API. */
+async function saveIfDirty(): Promise<boolean> {
+  return isDirty.value ? await save() : true
+}
+
+defineExpose({ isDirty, saveIfDirty })
 
 watch(() => props.appointmentId, load, { immediate: true })
 </script>

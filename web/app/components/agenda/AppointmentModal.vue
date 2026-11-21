@@ -49,6 +49,13 @@ const isSubmitting = ref(false)
 const isCancelling = ref(false)
 const isQuickPatient = ref(false)
 const cancelReason = ref('')
+const isConfirmingClose = ref(false)
+
+/** Painéis que gravam por conta própria; o modal grava o que ficou pendente neles. */
+interface PendingPanel { isDirty: boolean, saveIfDirty: () => Promise<boolean> }
+const visitNoteRef = ref<PendingPanel | null>(null)
+const performedRef = ref<PendingPanel | null>(null)
+const hasUnsaved = computed(() => !!(visitNoteRef.value?.isDirty || performedRef.value?.isDirty))
 
 const isEdit = computed(() => !!props.appointment)
 const isFinal = computed(() => !!props.appointment && isFinalStatus(props.appointment.status))
@@ -78,6 +85,7 @@ watch(() => props.open, (isOpen) => {
   isCancelling.value = false
   isQuickPatient.value = false
   cancelReason.value = ''
+  isConfirmingClose.value = false
 }, { immediate: true })
 
 watch(patient, (p) => {
@@ -90,7 +98,43 @@ function onPatientCreated(created: Patient) {
 }
 
 function close() {
+  isConfirmingClose.value = false
   emit('update:open', false)
+}
+
+/** Fechar (X, "Fechar", Esc, fora do modal): com nota ou procedimentos não salvos, pede confirmação. */
+function requestClose() {
+  if (hasUnsaved.value) {
+    isCancelling.value = false
+    isConfirmingClose.value = true
+    return
+  }
+  close()
+}
+
+function onModalOpen(value: boolean) {
+  if (value) emit('update:open', true)
+  else requestClose()
+}
+
+/**
+ * Grava nota e procedimentos pendentes, em paralelo. false quando um deles
+ * falha: o erro aparece no painel e o modal não fecha nem avança.
+ */
+async function savePanels(): Promise<boolean> {
+  const results = await Promise.all([
+    visitNoteRef.value?.saveIfDirty() ?? true,
+    performedRef.value?.saveIfDirty() ?? true
+  ])
+  if (results.every(Boolean)) return true
+  formError.value = 'Não foi possível salvar a nota da visita ou os procedimentos. Confira o erro no painel.'
+  return false
+}
+
+async function beforeComplete(): Promise<boolean> {
+  formError.value = null
+  conflict.value = null
+  return await savePanels()
 }
 
 function showError(err: unknown, fallback: string) {
@@ -112,6 +156,7 @@ async function save() {
   if (Object.keys(fieldErrors.value).length) return
   isSubmitting.value = true
   try {
+    if (!await savePanels()) return
     const saved = props.appointment
       ? await appointments.update(props.appointment.id, formToSchedule(form))
       : await appointments.create(formToAppointmentInput(form))
@@ -120,6 +165,18 @@ async function save() {
     emit('saved', saved)
   } catch (err) {
     showError(err, 'Não foi possível salvar a consulta.')
+  } finally {
+    isSubmitting.value = false
+  }
+}
+
+/** "Salvar e fechar" da confirmação: consulta finalizada não regrava a agenda, só os painéis. */
+async function saveAndClose() {
+  if (!isFinal.value) return await save()
+  formError.value = null
+  isSubmitting.value = true
+  try {
+    if (await savePanels()) close()
   } finally {
     isSubmitting.value = false
   }
@@ -148,7 +205,7 @@ async function confirmCancel() {
   <UModal
     :open="open"
     :title="title"
-    @update:open="emit('update:open', $event)"
+    @update:open="onModalOpen"
   >
     <template #content>
       <UCard :ui="{ root: 'w-full max-w-2xl', body: 'overflow-visible' }">
@@ -176,6 +233,7 @@ async function confirmCancel() {
                 v-if="appointment"
                 class="mt-3"
                 :appointment="appointment"
+                :before-complete="beforeComplete"
                 @changed="emit('saved', $event)"
               />
             </div>
@@ -185,7 +243,7 @@ async function confirmCancel() {
               icon="i-lucide-x"
               size="sm"
               aria-label="Fechar"
-              @click="close"
+              @click="requestClose"
             />
           </div>
         </template>
@@ -403,6 +461,7 @@ async function confirmCancel() {
 
           <VisitNotePanel
             v-if="appointment && canWriteNote"
+            ref="visitNoteRef"
             :appointment-id="appointment.id"
           />
 
@@ -425,6 +484,7 @@ async function confirmCancel() {
 
           <PerformedProceduresPanel
             v-if="appointment"
+            ref="performedRef"
             :appointment="appointment"
           />
 
@@ -451,7 +511,50 @@ async function confirmCancel() {
         </form>
 
         <template #footer>
-          <div class="flex flex-col-reverse gap-3 sm:flex-row sm:items-center sm:justify-between">
+          <div
+            v-if="isConfirmingClose"
+            class="space-y-3"
+            data-testid="unsaved-confirm"
+          >
+            <UAlert
+              color="warning"
+              variant="soft"
+              icon="i-lucide-triangle-alert"
+              title="Alterações não salvas"
+              description="A nota da visita ou os procedimentos realizados têm alterações que ainda não foram salvas. Ao fechar, elas são perdidas."
+            />
+            <div class="flex flex-col-reverse gap-3 sm:flex-row sm:justify-end">
+              <UButton
+                variant="ghost"
+                color="neutral"
+                data-testid="unsaved-discard"
+                @click="close"
+              >
+                Descartar e fechar
+              </UButton>
+              <UButton
+                variant="outline"
+                color="neutral"
+                data-testid="unsaved-keep"
+                @click="isConfirmingClose = false"
+              >
+                Continuar editando
+              </UButton>
+              <UButton
+                color="primary"
+                icon="i-lucide-save"
+                :loading="isSubmitting"
+                data-testid="unsaved-save"
+                @click="saveAndClose"
+              >
+                Salvar e fechar
+              </UButton>
+            </div>
+          </div>
+          <div
+            v-else
+            class="flex flex-col-reverse gap-3 sm:flex-row sm:items-center sm:justify-between"
+          >
             <div>
               <template v-if="appointment && !isFinal">
                 <UButton
@@ -489,7 +592,7 @@ async function confirmCancel() {
               <UButton
                 variant="outline"
                 color="neutral"
-                @click="close"
+                @click="requestClose"
               >
                 Fechar
               </UButton>
