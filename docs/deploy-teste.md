@@ -181,6 +181,7 @@ então não há `Allow-Credentials`.
 | `CORS_ORIGINS` | não | Origens extras, separadas por vírgula |
 | `PORT` | automática | Injetada pelo Render |
 | `HTTP_ADDR` | não | Sobrepõe `PORT` (uso local) |
+| `TRUSTED_PROXIES` | não (recomendada) | Proxies confiáveis para ler o IP do cliente. Fora do `render.yaml`: definida à mão no painel. Valor em [IP do cliente](#ip-do-cliente-na-auditoria-da-assinatura-jbk-98-jbk-153) |
 | `STORAGE_ENDPOINT` `STORAGE_REGION` `STORAGE_BUCKET` `STORAGE_ACCESS_KEY_ID` `STORAGE_SECRET_ACCESS_KEY` | sim | Supabase Storage S3 (passo 1) |
 | `SMTP_HOST` `SMTP_PORT` `SMTP_USERNAME` `SMTP_PASSWORD` `MAIL_FROM` | não | SMTP de sandbox |
 | `NEW_RELIC_ENABLED` `NEW_RELIC_APP_NAME` `NEW_RELIC_LICENSE_KEY` `NEW_RELIC_LOG_FORWARDING_ENABLED` | não | New Relic (APM, traces, logs). Fora do `render.yaml`: definidas à mão no painel do Render. Sem `NEW_RELIC_ENABLED=true` o agente fica desligado. A licença é segredo e nunca vai ao repositório |
@@ -198,21 +199,42 @@ então não há `Allow-Credentials`.
 |----------|-------|
 | `REMOTE_DATABASE_URL` | URL do session pooler (passo 1) |
 
-## IP do cliente na auditoria da assinatura (JBK-98)
+## IP do cliente na auditoria da assinatura (JBK-98, JBK-153)
 
-A trilha de auditoria do termo de atendimento grava o IP de quem assinou. Não
-há variável para configurar: a API fica atrás do Cloudflare, que preenche
-`True-Client-IP` e `CF-Connecting-IP` com o IP real e sobrescreve o que o
-cliente enviar. A ordem é `True-Client-IP`, depois `CF-Connecting-IP`, depois o
-IP do socket (dev e local, sem proxy). Cada valor é validado com `net/netip`;
-inválido é ignorado. `X-Forwarded-For` nunca é lido, porque o cliente o forja.
+A trilha de auditoria do termo de atendimento grava o IP de quem assinou. Para
+esse IP não ser forjado, a API só lê cabeçalho de IP quando a conexão TCP vem
+de um proxy listado em `TRUSTED_PROXIES` (CIDRs ou IPs, separados por vírgula;
+um IP solto vale como `/32` ou `/128`). CIDR ou IP inválido impede a API de
+subir.
 
-Os cabeçalhos do Cloudflare não trazem a porta de origem. Atrás do proxy
+- **Sem `TRUSTED_PROXIES` (padrão, dev e local):** nenhum cabeçalho é lido;
+  vale o IP e a porta do socket.
+- **Conexão de um proxy confiável:** vale o primeiro IP válido, nesta ordem:
+  `CF-Connecting-IP` (a borda do Cloudflare sempre o sobrescreve),
+  `True-Client-IP` (só sobrescrito no plano Enterprise, por isso nunca vence o
+  anterior) e o último salto de `X-Forwarded-For` que não é proxy confiável
+  (os saltos à esquerda dele o cliente pode forjar). Sem nenhum, vale o socket.
+- **Conexão de fora dos proxies confiáveis:** os cabeçalhos são ignorados,
+  mesmo com `TRUSTED_PROXIES` preenchido.
+
+Cada valor é validado com `net/netip`; inválido é ignorado.
+
+**No Render**, o serviço não é alcançável direto pela internet: toda conexão
+chega pelo balanceador interno do Render, com endereço privado. Defina no
+painel (**Environment** do `odontoluna-api`):
+
+```
+TRUSTED_PROXIES=10.0.0.0/8,172.16.0.0/12,192.168.0.0/16,fc00::/7
+```
+
+Sem essa variável a API continua segura, mas grava o IP do balanceador do
+Render (um endereço privado) no lugar do IP de quem assinou. Depois do deploy,
+assine um termo de teste e confira o rodapé do PDF: o IP precisa ser o público
+de quem assinou, não um `10.x`, `172.16–31.x`, `192.168.x` ou `fc../fd..`.
+
+Os cabeçalhos de proxy não trazem a porta de origem. Atrás do proxy
 `client_port` fica nulo e o rodapé do PDF mostra só o IP; a porta só é gravada
 quando o IP vem do socket (dev e local).
-
-Premissa: o tráfego só chega à API pelo Cloudflare. Quem alcançar o serviço do
-Render direto, sem passar por ele, pode enviar esses cabeçalhos e forjar o IP.
 
 ## Custos esperados
 
