@@ -4,6 +4,9 @@ Quando a cota do GitHub Actions (plano Free) acaba, o CI pode rodar no Mac do
 Jardel sem mudar nenhum workflow: basta uma variável de repositório. Apagar a
 variável devolve tudo ao `ubuntu-latest`.
 
+**Estado atual:** desligado. A variável `CI_RUNNER` foi apagada em
+2026-11-20 e o CI voltou ao `ubuntu-latest`.
+
 ## Como funciona
 
 Todo job de `.github/workflows/ci.yml` usa:
