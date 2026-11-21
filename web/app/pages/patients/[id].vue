@@ -23,12 +23,12 @@ const TAB_OPTIONS = [
 const tab = computed(() =>
   TAB_OPTIONS.some(o => o.value === route.query.tab) ? String(route.query.tab) : 'summary'
 )
-const odontogramAppointment = computed(() =>
-  typeof route.query.appointment === 'string' ? route.query.appointment : null
-)
+// Consulta de origem (?appointment=): as alterações do odontograma ficam
+// registradas nela; trocar de aba não pode perdê-la.
+const odontogramAppointment = computed(() => appointmentIdFromQuery(route.query))
 
 function setTab(value: string) {
-  router.replace({ query: value === 'summary' ? {} : { ...route.query, tab: value } })
+  router.replace({ query: patientTabQuery(route.query, value) })
 }
 
 // 404 (inclusive de outra clínica) vira null: a página mostra "não encontrado".
@@ -80,8 +80,9 @@ async function setArchived(archived: boolean) {
   }
 }
 
+// Vindo da consulta, "Voltar" reabre a consulta na agenda.
 function goBack() {
-  router.push('/patients')
+  router.push(odontogramAppointment.value ? appointmentAgendaPath(odontogramAppointment.value) : '/patients')
 }
 </script>
 
@@ -118,6 +119,7 @@ function goBack() {
       <PatientStickyHeader
         :patient="patient"
         :age="age"
+        :back-label="odontogramAppointment ? 'Voltar para a consulta' : 'Voltar para pacientes'"
         @back="goBack"
         @edit="isEditOpen = true"
         @archive="isArchiveOpen = true"

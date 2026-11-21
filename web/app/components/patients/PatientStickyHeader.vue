@@ -8,9 +8,11 @@ import type { Patient } from '~/types/api'
 interface Props {
   patient: Patient
   age: number | null
+  /** Rótulo do botão de voltar (vindo da consulta: "Voltar para a consulta"). */
+  backLabel?: string
 }
 
-const props = defineProps<Props>()
+const props = withDefaults(defineProps<Props>(), { backLabel: 'Voltar para pacientes' })
 
 const emit = defineEmits<{
   back: []
@@ -40,7 +42,8 @@ const actionItems = computed(() => [
         color="neutral"
         size="sm"
         icon="i-lucide-arrow-left"
-        aria-label="Voltar para pacientes"
+        :aria-label="backLabel"
+        :title="backLabel"
         class="shrink-0"
         @click="emit('back')"
       />

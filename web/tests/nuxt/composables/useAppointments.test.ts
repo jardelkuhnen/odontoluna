@@ -51,6 +51,11 @@ describe('useAppointments', () => {
     expect(last().body).toEqual({ status: 'cancelled', reason: null })
   })
 
+  it('get busca a consulta pelo id', async () => {
+    expect(await useAppointments().get('a1')).toEqual({ id: 'a1' })
+    expect(last()).toMatchObject({ path: '/appointments/a1', method: 'GET' })
+  })
+
   it('professionals', async () => {
     const a = useAppointments()
     await a.professionals()

@@ -5,7 +5,8 @@ import {
   formToSchedule, fromWallClock, gridHours, isDateOnly, isFinalStatus, minutesToTime, movedStart,
   newAppointmentForm, overlapLayout, parseAgendaQuery, rescheduled, resizedEnd, scheduleConflict,
   shiftAgenda, snapToSlot, startOfWeek, timeToMinutes, toBlock, toWallClock, DEFAULT_DURATION,
-  DENTIST_COLORS, NEUTRAL_COLOR, nextSteps, STEP_LABEL, signatureState, dataUrlToBase64, type AppointmentForm
+  DENTIST_COLORS, NEUTRAL_COLOR, nextSteps, STEP_LABEL, signatureState, dataUrlToBase64, type AppointmentForm,
+  agendaQueryShowing, appointmentAgendaPath, appointmentIdFromQuery, patientTabQuery
 } from '~/composables/useAppointments'
 import { ApiError } from '~/composables/useApi'
 import type { Appointment, AppointmentStatus } from '~/types/api'
@@ -432,5 +433,80 @@ describe('dataUrlToBase64', () => {
   it('não mexe no que não tem o prefixo', () => {
     expect(dataUrlToBase64('iVBORw0KGgo=')).toBe('iVBORw0KGgo=')
     expect(dataUrlToBase64('data:image/jpeg;base64,abc')).toBe('data:image/jpeg;base64,abc')
+  })
+})
+
+describe('appointmentIdFromQuery', () => {
+  it.each<[Record<string, string | null | (string | null)[] | undefined>, string | null]>([
+    [{}, null],
+    [{ appointment: '' }, null],
+    [{ appointment: null }, null],
+    [{ appointment: 'a1' }, 'a1'],
+    [{ appointment: ['a2', 'a3'] }, 'a2'],
+    [{ tab: 'odontogram' }, null]
+  ])('%j → %s', (query, expected) => {
+    expect(appointmentIdFromQuery(query)).toBe(expected)
+  })
+})
+
+describe('appointmentAgendaPath', () => {
+  it('abre a consulta na agenda', () => {
+    expect(appointmentAgendaPath('a1')).toBe('/agenda?appointment=a1')
+  })
+
+  it('codifica o id', () => {
+    expect(appointmentAgendaPath('a b&c')).toBe('/agenda?appointment=a%20b%26c')
+  })
+})
+
+describe('patientTabQuery', () => {
+  it('Resumo tira só a aba e mantém a consulta de origem', () => {
+    expect(patientTabQuery({ tab: 'odontogram', appointment: 'a1' }, 'summary')).toEqual({ appointment: 'a1' })
+  })
+
+  it('outra aba mantém a consulta de origem', () => {
+    expect(patientTabQuery({ appointment: 'a1' }, 'odontogram')).toEqual({ appointment: 'a1', tab: 'odontogram' })
+    expect(patientTabQuery({ tab: 'odontogram', appointment: 'a1' }, 'documents'))
+      .toEqual({ appointment: 'a1', tab: 'documents' })
+  })
+
+  it('Resumo → Odontograma volta com a consulta', () => {
+    const summary = patientTabQuery({ tab: 'odontogram', appointment: 'a1' }, 'summary')
+    expect(patientTabQuery(summary, 'odontogram')).toEqual({ appointment: 'a1', tab: 'odontogram' })
+  })
+
+  it('sem consulta: Resumo deixa a query vazia', () => {
+    expect(patientTabQuery({ tab: 'documents' }, 'summary')).toEqual({})
+  })
+
+  it('não altera a query recebida', () => {
+    const query = { tab: 'odontogram', appointment: 'a1' }
+    patientTabQuery(query, 'summary')
+    expect(query).toEqual({ tab: 'odontogram', appointment: 'a1' })
+  })
+})
+
+describe('agendaQueryShowing', () => {
+  // 2026-10-17 é sábado; a semana vai de 12 a 18/10.
+  const week = { view: 'week' as const, date: '2026-10-14', roomId: 'r1', dentistId: 'd1' }
+
+  it('consulta na semana exibida: nada muda', () => {
+    expect(agendaQueryShowing(week, appt.starts_at)).toBe(week)
+  })
+
+  it('consulta fora da semana: vai para o dia dela e mantém visão e filtros', () => {
+    expect(agendaQueryShowing(week, '2026-10-21T13:00:00Z'))
+      .toEqual({ view: 'week', date: '2026-10-21', roomId: 'r1', dentistId: 'd1' })
+  })
+
+  it('visão diária: outro dia muda a data', () => {
+    const day = { ...week, view: 'day' as const, date: '2026-10-16' }
+    expect(agendaQueryShowing(day, appt.starts_at)).toEqual({ ...day, date: '2026-10-17' })
+    expect(agendaQueryShowing({ ...day, date: '2026-10-17' }, appt.starts_at)).toEqual({ ...day, date: '2026-10-17' })
+  })
+
+  it('usa o dia no fuso da clínica (22h em São Paulo é o dia seguinte em UTC)', () => {
+    const day = { ...week, view: 'day' as const, date: '2026-10-17' }
+    expect(agendaQueryShowing(day, '2026-10-18T01:00:00Z')).toBe(day)
   })
 })

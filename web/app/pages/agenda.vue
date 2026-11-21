@@ -125,6 +125,39 @@ function onOpen(a: Appointment) {
   isModalOpen.value = true
 }
 
+// `?appointment=<id>` (voltar da ficha, link direto) abre a consulta: busca
+// pelo id quando ela não está no período carregado e leva a agenda ao dia
+// dela. Fechar o modal tira o parâmetro da URL.
+async function openFromQuery() {
+  const id = appointmentIdFromQuery(route.query)
+  if (!id) return
+  let a = list.value.find(x => x.id === id)
+  if (!a) {
+    try {
+      a = await appointments.get(id)
+    } catch (err) {
+      if (!(err instanceof ApiError)) throw err
+      // 403, 5xx e falta de conexão já viram aviso no useApi.
+      if (err.status === 404) {
+        toast.add({ title: 'Consulta não encontrada', description: 'A consulta não existe ou não pertence a esta clínica.', color: 'warning' })
+      }
+      router.replace({ query: { ...route.query, appointment: undefined } })
+      return
+    }
+    // Outra consulta foi pedida enquanto esta carregava.
+    if (appointmentIdFromQuery(route.query) !== id) return
+  }
+  const shown = agendaQueryShowing(q.value, a.starts_at)
+  if (shown !== q.value) router.replace({ query: { ...agendaRouteQuery(shown, today), appointment: id } })
+  onOpen(a)
+}
+
+onMounted(openFromQuery)
+watch(() => route.query.appointment, openFromQuery)
+watch(isModalOpen, (open) => {
+  if (!open && appointmentIdFromQuery(route.query)) router.replace({ query: { ...route.query, appointment: undefined } })
+})
+
 // --- Mover e redimensionar -------------------------------------------------
 
 /** Consulta que causou o último 409, destacada na grade por alguns segundos. */

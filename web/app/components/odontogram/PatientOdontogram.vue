@@ -103,11 +103,24 @@ function remove(mark: OdontogramMark) {
     <OdontogramDefs />
 
     <div
-      v-if="appointmentId && canEdit"
-      class="alert-surface-info rounded-token-md px-3 py-2 text-body"
+      v-if="appointmentId"
+      class="alert-surface-info rounded-token-md px-3 py-2 flex flex-wrap items-center justify-between gap-3"
       role="status"
+      data-testid="origin-appointment"
     >
-      As alterações feitas aqui ficam registradas na consulta de origem.
+      <span class="text-body">
+        {{ canEdit ? 'As alterações feitas aqui ficam registradas na consulta de origem.' : 'Você veio de uma consulta.' }}
+      </span>
+      <UButton
+        variant="soft"
+        color="primary"
+        size="sm"
+        icon="i-lucide-arrow-left"
+        :to="appointmentAgendaPath(appointmentId)"
+        data-testid="back-to-appointment"
+      >
+        Voltar para a consulta
+      </UButton>
     </div>
 
     <SectionCard
