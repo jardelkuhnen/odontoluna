@@ -4,6 +4,10 @@
  * dentista editam dados e itens e salvam tudo de uma vez (PUT); nos demais
  * estados a página é leitura, com as ações de estado permitidas. Preços,
  * subtotal e total são da API; o total na tela é só prévia.
+ *
+ * Itens e dados só vão para a API ao salvar. Para não perder edições:
+ * "Imprimir" salva antes de abrir a impressão, sair da página com alterações
+ * pendentes pede confirmação e fechar a aba dispara o aviso do navegador.
  */
 import type { Quote, QuoteAction } from '~/types/api'
 import { ApiError } from '~/composables/useApi'
@@ -135,6 +139,8 @@ async function save(): Promise<boolean> {
   isSaving.value = true
   try {
     quote.value = await quotesApi.update(quote.value.id, formToQuoteInput(form))
+    // Já, sem esperar o watch(quote): a navegação logo após salvar não pede confirmação.
+    isDirty.value = false
     toast.add({ title: 'Orçamento salvo', color: 'success' })
     return true
   } catch (err) {
@@ -174,6 +180,53 @@ const ACTION_DONE: Record<QuoteAction, string> = {
   reject: 'Orçamento recusado',
   reopen: 'Orçamento reaberto como rascunho'
 }
+
+// --- Alterações pendentes -----------------------------------------------
+
+const hasUnsavedChanges = computed(() => isEditable.value && isDirty.value)
+
+/** Salva o que está pendente e abre a impressão; se salvar falhar, fica. */
+async function printQuote() {
+  if (!quote.value) return
+  if (hasUnsavedChanges.value && !(await save())) return
+  await navigateTo(`/quotes/${quote.value.id}/print`)
+}
+
+const isLeaveOpen = ref(false)
+let resolveLeave: ((leave: boolean) => void) | null = null
+
+onBeforeRouteLeave(() => {
+  if (!hasUnsavedChanges.value) return true
+  isLeaveOpen.value = true
+  return new Promise<boolean>((resolve) => {
+    resolveLeave = resolve
+  })
+})
+
+function finishLeave(leave: boolean) {
+  isLeaveOpen.value = false
+  const resolve = resolveLeave
+  resolveLeave = null
+  resolve?.(leave)
+}
+
+async function saveAndLeave() {
+  finishLeave(await save())
+}
+
+function onBeforeUnload(e: BeforeUnloadEvent) {
+  if (!hasUnsavedChanges.value) return
+  e.preventDefault()
+  // Navegadores antigos só mostram o aviso com returnValue preenchido.
+  e.returnValue = ''
+}
+
+onMounted(() => window.addEventListener('beforeunload', onBeforeUnload))
+onBeforeUnmount(() => {
+  window.removeEventListener('beforeunload', onBeforeUnload)
+  // Página desmontada com o modal aberto (ex.: logout): não deixa a navegação presa.
+  finishLeave(false)
+})
 
 const actionColor = (a: QuoteAction) => a === 'accept' ? 'success' : a === 'reject' ? 'error' : a === 'present' ? 'primary' : 'neutral'
 
@@ -228,19 +281,30 @@ function itemError(i: number, field: string): string | undefined {
           </NuxtLink>
         </template>
         <template #actions>
-          <div class="flex flex-wrap gap-2">
+          <div class="flex flex-wrap items-center gap-2">
+            <UBadge
+              v-if="hasUnsavedChanges"
+              color="warning"
+              variant="soft"
+              icon="i-lucide-circle-dot"
+              data-testid="unsaved-changes"
+            >
+              Alterações não salvas
+            </UBadge>
             <UButton
               color="neutral"
               variant="outline"
               icon="i-lucide-printer"
-              :to="`/quotes/${quote.id}/print`"
+              :loading="isSaving"
+              :disabled="!!isActing"
               data-testid="print-quote"
+              @click="printQuote"
             >
               Imprimir
             </UButton>
             <UButton
               v-if="isEditable"
-              color="neutral"
+              :color="isDirty ? 'primary' : 'neutral'"
               variant="outline"
               icon="i-lucide-save"
               :loading="isSaving"
@@ -539,6 +603,54 @@ function itemError(i: number, field: string): string | undefined {
         :error="rejectError"
         @confirm="(reason) => act('reject', reason)"
       />
+      <UModal
+        :open="isLeaveOpen"
+        title="Alterações não salvas"
+        @update:open="(open) => { if (!open) finishLeave(false) }"
+      >
+        <template #content>
+          <UCard data-testid="leave-confirm">
+            <template #header>
+              <h2 class="text-h1 text-default">
+                Alterações não salvas
+              </h2>
+            </template>
+            <p class="text-body text-default">
+              Há alterações não salvas no orçamento. Deseja salvar antes de sair, sair sem salvar ou continuar editando?
+            </p>
+            <template #footer>
+              <div class="flex flex-col-reverse sm:flex-row sm:justify-end gap-3">
+                <UButton
+                  variant="outline"
+                  color="neutral"
+                  data-testid="leave-stay"
+                  @click="finishLeave(false)"
+                >
+                  Continuar editando
+                </UButton>
+                <UButton
+                  variant="soft"
+                  color="error"
+                  :disabled="isSaving"
+                  data-testid="leave-discard"
+                  @click="finishLeave(true)"
+                >
+                  Sair sem salvar
+                </UButton>
+                <UButton
+                  color="primary"
+                  icon="i-lucide-save"
+                  :loading="isSaving"
+                  data-testid="leave-save"
+                  @click="saveAndLeave"
+                >
+                  Salvar e sair
+                </UButton>
+              </div>
+            </template>
+          </UCard>
+        </template>
+      </UModal>
     </template>
   </div>
 </template>
