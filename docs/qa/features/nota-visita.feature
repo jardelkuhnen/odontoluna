@@ -91,3 +91,22 @@ Funcionalidade: Nota da visita
     Quando clico em "Fechar"
     E clico em "Descartar e fechar"
     Então o modal fecha sem gravar a nota
+
+  # JBK-157: registrar ou desfazer a sessão do plano atualiza na hora
+  # "Procedimentos realizados", sem perder procedimento manual não salvo.
+  # Precisa de paciente com plano ativo (seed: "Carlos Eduardo Pereira").
+  @escreve
+  Cenário: Sessão do plano aparece e some em "Procedimentos realizados" sem fechar o modal
+    Dado que marquei uma consulta "Sessão <rodada>" na próxima semana para "Carlos Eduardo Pereira"
+    Quando abro a consulta
+    E clico em "Paciente chegou"
+    E clico em "Iniciar atendimento"
+    E adiciono "Consulta de retorno" em "Procedimentos realizados" sem clicar em "Salvar procedimentos"
+    E clico em "Registrar sessão" em um item de "Registrar sessão do plano"
+    Então vejo o aviso "Sessão registrada"
+    E "Procedimentos realizados" lista o item como "sessão do plano"
+    E "Procedimentos realizados" ainda lista "Consulta de retorno" com o botão "Salvar procedimentos"
+    Quando clico em "Desfazer" no mesmo item
+    Então vejo o aviso "Sessão desfeita"
+    E "Procedimentos realizados" não lista mais a linha "sessão do plano"
+    E "Procedimentos realizados" ainda lista "Consulta de retorno" com o botão "Salvar procedimentos"

@@ -9,6 +9,8 @@ import type { Appointment, PlanItem, PlanSession, TreatmentPlan } from '~/types/
 import { ApiError } from '~/composables/useApi'
 
 const props = defineProps<{ appointment: Pick<Appointment, 'id' | 'patient_id' | 'status'> }>()
+/** Sessão registrada ou desfeita: a API mudou os procedimentos realizados da consulta. */
+const emit = defineEmits<{ changed: [] }>()
 
 const plansApi = useTreatmentPlans()
 const toast = useToast()
@@ -51,6 +53,7 @@ async function run(key: string, fn: () => Promise<unknown>, done: string) {
   error.value = null
   try {
     await fn()
+    emit('changed')
     toast.add({ title: done, color: 'success' })
     await load()
   } catch (err) {

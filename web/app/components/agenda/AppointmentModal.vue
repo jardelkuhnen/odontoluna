@@ -54,7 +54,7 @@ const isConfirmingClose = ref(false)
 /** Painéis que gravam por conta própria; o modal grava o que ficou pendente neles. */
 interface PendingPanel { isDirty: boolean, saveIfDirty: () => Promise<boolean> }
 const visitNoteRef = ref<PendingPanel | null>(null)
-const performedRef = ref<PendingPanel | null>(null)
+const performedRef = ref<PendingPanel & { reload: () => Promise<void> } | null>(null)
 const hasUnsaved = computed(() => !!(visitNoteRef.value?.isDirty || performedRef.value?.isDirty))
 
 const isEdit = computed(() => !!props.appointment)
@@ -480,6 +480,7 @@ async function confirmCancel() {
           <PlanSessionPanel
             v-if="appointment && canRegisterSession"
             :appointment="appointment"
+            @changed="performedRef?.reload()"
           />
 
           <PerformedProceduresPanel
