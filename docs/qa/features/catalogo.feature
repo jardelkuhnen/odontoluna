@@ -47,6 +47,30 @@ Funcionalidade: Catálogo de procedimentos
     Então vejo erro no campo "Nome"
     E o procedimento não é cadastrado
 
+  Esquema do Cenário: Preço digitado com ponto ou vírgula é formatado ao sair do campo
+    Quando abro o formulário "Novo procedimento"
+    Então o campo "Preço (R$)" mostra o prefixo "R$"
+    Quando preencho "Preço (R$)" com "<digitado>"
+    E saio do campo
+    Então o campo "Preço (R$)" mostra "<formatado>"
+
+    Exemplos:
+      | digitado | formatado  |
+      | 150      | 150,00     |
+      | 150.5    | 150,50     |
+      | 80.50    | 80,50      |
+      | 1234.56  | 1.234,56   |
+      | 150.000  | 150.000,00 |
+      | abc      | abc        |
+
+  @escreve
+  Cenário: Preço com ponto decimal é salvo em reais
+    Quando abro o formulário "Novo procedimento"
+    E preencho "Nome" com "Ponto <rodada>"
+    E preencho "Preço (R$)" com "80.5"
+    E clico em "Salvar"
+    Então vejo "Ponto <rodada>" com "R$ 80,50"
+
   @escreve
   Cenário: Editar procedimento
     Dado que cadastrei o procedimento "Editar <rodada>" com preço "100,00"
