@@ -200,6 +200,38 @@ export function agendaRouteQuery(s: AgendaQuery, today: string): Record<string, 
   return out
 }
 
+// --- Consulta de origem (`?appointment=<id>`) ------------------------------
+
+/** Id da consulta em `?appointment=`; ausente ou vazio vira null. */
+export function appointmentIdFromQuery(query: Record<string, RouteQueryValue>): string | null {
+  return first(query.appointment) || null
+}
+
+/** Agenda com a consulta aberta: `/agenda?appointment=<id>`. */
+export function appointmentAgendaPath(id: string): string {
+  return `/agenda?appointment=${encodeURIComponent(id)}`
+}
+
+/**
+ * Query da ficha do paciente na aba `tab`. Mantém os demais parâmetros, em
+ * especial `appointment`, que liga as alterações do odontograma à consulta
+ * de origem; "Resumo" é a aba padrão e não vai na URL.
+ */
+export function patientTabQuery(query: Record<string, RouteQueryValue>, tab: string): Record<string, RouteQueryValue> {
+  const next = { ...query }
+  delete next.tab
+  return tab === 'summary' ? next : { ...next, tab }
+}
+
+/**
+ * Agenda que mostra a consulta que começa em `startsAt`: mantém visão e
+ * filtros e só muda o dia quando o da consulta está fora do período exibido.
+ */
+export function agendaQueryShowing(s: AgendaQuery, startsAt: string): AgendaQuery {
+  const { date } = toWallClock(startsAt)
+  return agendaDays(s).includes(date) ? s : { ...s, date }
+}
+
 /** Dias exibidos: a semana (segunda a domingo) ou o dia. */
 export function agendaDays(s: Pick<AgendaQuery, 'view' | 'date'>): string[] {
   if (s.view === 'day') return [s.date]
@@ -473,6 +505,8 @@ export function useAppointments() {
         },
         signal
       })).data,
+    get: async (id: string) =>
+      (await get<ApiResponse<Appointment>>(`/appointments/${id}`)).data,
     create: async (input: AppointmentInput) =>
       (await post<ApiResponse<Appointment>>('/appointments', input)).data,
     update: async (id: string, schedule: AppointmentSchedule) =>

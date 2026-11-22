@@ -162,3 +162,41 @@ Funcionalidade: Agenda
     Quando abro uma consulta da semana do seed
     E clico em "Abrir ficha"
     Então estou na ficha do paciente da consulta
+
+  Cenário: Abrir a consulta direto pela URL
+    Quando abro uma consulta da semana do seed
+    E guardo o id da consulta e fecho o modal
+    E vou para a semana seguinte
+    E acesso "/agenda?appointment=<id guardado>"
+    Então a agenda vai para a semana da consulta
+    E o modal da consulta abre com o paciente dela
+    Quando fecho o modal
+    Então a URL não tem mais o parâmetro "appointment"
+
+  Cenário: Consulta inexistente pela URL
+    Quando acesso "/agenda?appointment=00000000-0000-0000-0000-000000000000"
+    Então vejo o aviso "Consulta não encontrada"
+    E nenhum modal abre
+    E a URL não tem mais o parâmetro "appointment"
+
+  @dentist
+  Cenário: Odontograma da consulta mantém o vínculo e volta para a consulta
+    Dado que entrei como "dentista@demo.odontoluna.dev"
+    E que estou na página "/agenda"
+    Quando abro uma consulta da semana do seed que não está concluída
+    E clico em "Abrir odontograma"
+    Então estou na aba "Odontograma" da ficha com o parâmetro "appointment" da consulta
+    E vejo o aviso "As alterações feitas aqui ficam registradas na consulta de origem."
+    Quando clico na aba "Resumo"
+    E clico na aba "Odontograma"
+    Então a URL ainda tem o parâmetro "appointment" da consulta
+    Quando clico em "Voltar para a consulta"
+    Então estou na agenda com o modal da mesma consulta aberto
+
+  @dentist
+  Cenário: Voltar do cabeçalho da ficha aberta pela consulta
+    Dado que entrei como "dentista@demo.odontoluna.dev"
+    E que estou na ficha de um paciente com "?appointment=<id de uma consulta>"
+    Então o botão de voltar do cabeçalho se chama "Voltar para a consulta"
+    Quando clico nele
+    Então estou na agenda com o modal da consulta aberto
