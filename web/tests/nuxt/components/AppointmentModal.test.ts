@@ -661,3 +661,133 @@ describe('AppointmentModal — links da consulta com alterações não salvas', 
     expect($('[data-testid="unsaved-confirm"]')).toBeNull()
   })
 })
+
+// JBK-161: consulta existente mostra a agenda numa faixa resumida; os campos
+// só aparecem ao remarcar, para o prontuário ficar no topo do atendimento.
+describe('AppointmentModal — agenda resumida durante o atendimento', () => {
+  const rooms = [{ id: 'r1', name: 'Sala 1', color: '#ff0000' }, { id: 'r2', name: 'Sala 2', color: '#00ff00' }]
+
+  async function mountSchedule(status: AppointmentStatus, extra: Partial<Appointment> = {}, professionals = [{ id: 'd1', name: 'Dra. Ana', color: '#000' }]) {
+    const w = await mountSuspended(AppointmentModal, {
+      props: { open: true, appointment: { ...appointment, status, ...extra }, rooms, professionals } as never,
+      global: { stubs: { PlanSessionPanel: true, AppointmentSignature: true } }
+    })
+    mounted.push(w)
+    await flushPromises()
+    return w
+  }
+
+  const summary = () => $('[data-testid="schedule-summary"]')
+  const fields = () => $('[data-testid="schedule-fields"]')
+  const toggle = () => $<HTMLButtonElement>('[data-testid="toggle-schedule"]')
+
+  it.each(['checked_in', 'in_treatment'] as const)('%s: agenda recolhida na faixa e prontuário visível', async (status) => {
+    await mountSchedule(status)
+    expect(summary()!.textContent).toContain('01/11/2026 · 14:00 – 14:30')
+    expect(summary()!.textContent).toContain('Sala 1')
+    expect(summary()!.textContent).toContain('Dra. Ana')
+    expect(summary()!.querySelector<HTMLElement>('span[style]')!.style.backgroundColor).toBe('#ff0000')
+    expect(fields()).toBeNull()
+    expect(toggle()!.textContent).toContain('Remarcar / Editar dados')
+    expect(toggle()!.getAttribute('aria-expanded')).toBe('false')
+    expect($('textarea[aria-label="Nota da visita"]')).not.toBeNull()
+    expect($('[data-testid="open-odontogram"]')).not.toBeNull()
+    expect($('[data-testid="performed-search"]')).not.toBeNull()
+  })
+
+  it.each(['scheduled', 'confirmed'] as const)('%s: abre com os campos da agenda', async (status) => {
+    await mountSchedule(status)
+    expect(summary()).not.toBeNull()
+    expect(fields()).not.toBeNull()
+    expect(toggle()!.getAttribute('aria-expanded')).toBe('true')
+  })
+
+  it.each(['completed', 'cancelled', 'no_show'] as const)('%s: só a faixa, sem campos nem botão de remarcar', async (status) => {
+    await mountSchedule(status)
+    expect(summary()!.textContent).toContain('01/11/2026 · 14:00 – 14:30')
+    expect(fields()).toBeNull()
+    expect(toggle()).toBeNull()
+  })
+
+  it('"Remarcar / Editar dados" abre e recolhe os campos; a faixa mostra o que foi editado', async () => {
+    await mountSchedule('in_treatment')
+    await click(toggle())
+    expect(fields()).not.toBeNull()
+    expect(toggle()!.getAttribute('aria-expanded')).toBe('true')
+    const date = $<HTMLInputElement>('input[type="date"]')!
+    date.value = '2026-11-03'
+    date.dispatchEvent(new Event('input'))
+    await flushPromises()
+    await click(toggle())
+    expect(fields()).toBeNull()
+    expect(summary()!.textContent).toContain('03/11/2026 · 14:00 – 14:30')
+  })
+
+  it('remarcar e salvar grava a agenda nova e fecha', async () => {
+    const w = await mountSchedule('checked_in')
+    await click(toggle())
+    const date = $<HTMLInputElement>('input[type="date"]')!
+    date.value = '2026-11-03'
+    date.dispatchEvent(new Event('input'))
+    await flushPromises()
+    await submit()
+    const put = fetchMock.mock.calls.find(([path, opts]) => path === '/appointments/a1' && opts?.method === 'PUT')
+    expect(put![1]!.body).toMatchObject({ starts_at: '2026-11-03T17:00:00Z', ends_at: '2026-11-03T17:30:00Z', room_id: 'r1', dentist_id: 'd1' })
+    expect(w.emitted('update:open')).toEqual([[false]])
+  })
+
+  it('motivo aparece na faixa só quando existe', async () => {
+    await mountSchedule('in_treatment', { reason: 'Retorno da limpeza' })
+    expect(summary()!.textContent).toContain('Retorno da limpeza')
+    mounted.pop()!.unmount()
+    await mountSchedule('in_treatment', { reason: null })
+    expect(summary()!.querySelectorAll('dt').length).toBe(3)
+  })
+
+  it('sala fora da lista não aparece; dentista fora da lista usa o nome da consulta', async () => {
+    await mountSchedule('in_treatment', { room_id: 'rx', dentist_id: 'dx', dentist_name: 'Dr. Bruno' }, [])
+    expect(summary()!.textContent).not.toContain('Sala')
+    expect(summary()!.textContent).toContain('Dr. Bruno')
+  })
+
+  it('avançar o status com o modal aberto recolhe a agenda', async () => {
+    const w = await mountSchedule('confirmed')
+    expect(fields()).not.toBeNull()
+    await w.setProps({ appointment: { ...appointment, status: 'checked_in' } } as never)
+    await flushPromises()
+    expect(fields()).toBeNull()
+  })
+
+  it('reabrir o modal volta ao estado inicial do status', async () => {
+    const w = await mountSchedule('in_treatment')
+    await click(toggle())
+    await w.setProps({ open: false } as never)
+    await w.setProps({ open: true } as never)
+    await flushPromises()
+    expect(fields()).toBeNull()
+  })
+
+  it('erro de campo da API com a agenda recolhida abre os campos com a mensagem', async () => {
+    mockApi({ updateError: new ApiError(422, 'validation_error', 'Dados inválidos', { room_id: 'Sala inativa' }) })
+    await mountSchedule('in_treatment')
+    await submit()
+    expect(fields()).not.toBeNull()
+    expect(fields()!.textContent).toContain('Sala inativa')
+  })
+
+  it('conflito de horário com a agenda recolhida abre os campos', async () => {
+    const conflict = { ...appointment, id: 'a2', patient_name: 'João', room_name: 'Sala 1' }
+    mockApi({ updateError: new ApiError(409, 'schedule_conflict', 'Horário indisponível', {}, { conflict }) })
+    await mountSchedule('in_treatment')
+    await submit()
+    expect($('[data-testid="schedule-conflict"]')).not.toBeNull()
+    expect(fields()).not.toBeNull()
+  })
+
+  it('nova consulta: campos abertos, sem faixa nem botão de remarcar', async () => {
+    await mountNew()
+    expect(fields()).not.toBeNull()
+    expect(summary()).toBeNull()
+    expect(toggle()).toBeNull()
+  })
+})
