@@ -361,8 +361,8 @@ o pior bug possível no produto.
 
 Toda mudança que altera tela (`web/app/pages`, `components`, `layouts`,
 `middleware`, `assets/css`, `app.config.ts`) é verificada no navegador com a
-skill global `playwright-skill` (`~/workspace/skills/playwright-skill`,
-ligada em `~/.claude/skills` pelo bootstrap do workspace) antes do PR.
+skill `playwright-skill` do plugin `dev-harness@jardelkuhnen-marketplace`
+(declarado em `.claude/settings.json`) antes do PR.
 Testes de unidade não substituem esta verificação.
 
 1. Subir o ambiente (`docker compose up -d`, `make -C api migrate seed`) e
@@ -626,8 +626,8 @@ perder na próxima release.
 ### Fluxo de entrega (worktree do Orca vinculada ao Linear)
 
 Tarefa vinculada a uma issue do Linear segue este fluxo até o fim, sem pedir
-confirmação a cada passo. Comandos detalhados na skill global `orca-linear`
-(`~/workspace/skills/orca-linear`, via bootstrap do workspace).
+confirmação a cada passo. Comandos detalhados na skill `orca-linear`
+do plugin `dev-harness@jardelkuhnen-marketplace`.
 
 1. **Início:** ler a issue (`orca linear issue --current --full --json`). Se
    o estado for `Backlog` ou `Todo`, mover para `In Progress`
@@ -648,8 +648,8 @@ confirmação a cada passo. Comandos detalhados na skill global `orca-linear`
 
 ### Sessões por tarefa (skill `orca-task-sessions`)
 
-Skill global do workspace (`~/workspace/skills/orca-task-sessions`, ligada em
-`~/.claude/skills` por `~/workspace/scripts/bootstrap.sh`). Ela traz o
+Skill do plugin `dev-harness@jardelkuhnen-marketplace` (declarado em
+`.claude/settings.json`). Ela traz o
 lançamento, o modelo de brief e o encerramento (CI, merge, remoção); os
 parâmetros vêm do `projects.yaml` (`base_branch: develop`). Específico do
 OdontoLuna:
@@ -677,12 +677,13 @@ OdontoLuna:
 
 Skill do repositório em `.claude/skills/odontoluna-migrations/SKILL.md`.
 Use para aplicar ou conferir migrations no banco local ou de teste. É skill
-de domínio: fica no repositório (as globais vêm de `~/workspace/skills`).
+de domínio: fica no repositório (as genéricas vêm do plugin
+`dev-harness@jardelkuhnen-marketplace`).
 
 ### Auditoria de segurança (skill `security-audit`)
 
-Skill global da Cloudflare (MIT) em `~/workspace/skills/security-audit`
-(via bootstrap do workspace), origem no `skills-lock.json` do workspace.
+Skill da Cloudflare (MIT), distribuída pelo plugin
+`dev-harness@jardelkuhnen-marketplace` (declarado em `.claude/settings.json`).
 Dois modos:
 
 - **Modo guia:** use em revisão de PR que mexa em autenticação e papéis (§7),
