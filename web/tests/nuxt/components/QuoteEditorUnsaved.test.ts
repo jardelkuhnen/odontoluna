@@ -7,12 +7,14 @@ import type { Quote, User } from '~/types/api'
 
 // JBK-158: o editor de orçamento não pode perder itens ao imprimir ou sair.
 type Guard = () => boolean | Promise<boolean>
+type UpdateGuard = (to: { path: string }, from: { path: string }) => boolean | Promise<boolean>
 type Call = [string, { method?: string, body?: Record<string, unknown> }?]
-const { fetchMock, navigateMock, toastAdd, guards } = vi.hoisted(() => ({
+const { fetchMock, navigateMock, toastAdd, guards, updateGuards } = vi.hoisted(() => ({
   fetchMock: vi.fn<(...args: Call) => Promise<unknown>>(),
   navigateMock: vi.fn(),
   toastAdd: vi.fn(),
-  guards: [] as Guard[]
+  guards: [] as Guard[],
+  updateGuards: [] as UpdateGuard[]
 }))
 mockNuxtImport('$fetch', () => fetchMock)
 mockNuxtImport('navigateTo', () => navigateMock)
@@ -20,6 +22,9 @@ mockNuxtImport('useToast', () => () => ({ add: toastAdd }))
 // O guard real só existe dentro do <NuxtPage>; aqui o teste o chama direto.
 mockNuxtImport('onBeforeRouteLeave', () => (g: Guard) => {
   guards.push(g)
+})
+mockNuxtImport('onBeforeRouteUpdate', () => (g: UpdateGuard) => {
+  updateGuards.push(g)
 })
 
 const item = {
@@ -74,6 +79,7 @@ beforeEach(() => {
   navigateMock.mockReset()
   toastAdd.mockReset()
   guards.length = 0
+  updateGuards.length = 0
   saveResult = async () => ({ data: { ...draft, discount_cents: 1000, total_cents: 14000 } })
 })
 
@@ -238,5 +244,120 @@ describe('Editor de orçamento — sair com alterações pendentes', () => {
     window.dispatchEvent(e)
     expect(e.defaultPrevented).toBe(false)
     void w
+  })
+})
+
+// JBK-169: /quotes/a → /quotes/b fica na mesma rota; o guard de update pede a confirmação.
+describe('Editor de orçamento — ir direto para outro orçamento', () => {
+  const updateGuard = () => updateGuards.at(-1)!
+  const toOther = () => updateGuard()({ path: '/quotes/q2' }, { path: '/quotes/q1' })
+
+  it('sem alterações, a troca segue sem modal', async () => {
+    await mount()
+    expect(toOther()).toBe(true)
+    expect(byTestId('leave-confirm')).toBeNull()
+  })
+
+  it('com alterações, pede confirmação; Continuar editando fica', async () => {
+    const w = await mount()
+    await editDiscount(w)
+    const leaving = toOther()
+    await flushPromises()
+    expect(byTestId('leave-confirm')!.textContent).toContain('Há alterações não salvas no orçamento.')
+    await click('leave-stay')
+    await expect(leaving).resolves.toBe(false)
+  })
+
+  it('com alterações, Salvar e sair grava e libera a troca', async () => {
+    const w = await mount()
+    await editDiscount(w)
+    const leaving = toOther()
+    await flushPromises()
+    await click('leave-save')
+    await expect(leaving).resolves.toBe(true)
+    expect(putCall()).toBeDefined()
+  })
+
+  it('mudança só de query ou hash no mesmo orçamento não pede confirmação', async () => {
+    const w = await mount()
+    await editDiscount(w)
+    expect(updateGuard()({ path: '/quotes/q1' }, { path: '/quotes/q1' })).toBe(true)
+    expect(byTestId('leave-confirm')).toBeNull()
+  })
+})
+
+// JBK-169: "Imprimir" é link real; o clique do meio abre a versão salva em outra aba.
+describe('Editor de orçamento — Imprimir como link', () => {
+  // A página não fica no body (só o modal): o link é buscado no wrapper.
+  let print: HTMLElement
+  async function mountPrint(quote: Quote = draft) {
+    const w = await mount(quote)
+    print = w.find('[data-testid="print-quote"]').element as HTMLElement
+    return w
+  }
+  async function clickPrint(type: 'click' | 'auxclick', init: MouseEventInit = {}) {
+    const ev = new MouseEvent(type, { bubbles: true, cancelable: true, button: 0, ...init })
+    print.dispatchEvent(ev)
+    await flushPromises()
+    return ev
+  }
+  const warned = () => toastAdd.mock.calls.some(([t]) => (t as { title: string }).title === 'A impressão mostra a versão salva')
+
+  it('tem href para a impressão', async () => {
+    await mountPrint()
+    expect(print.getAttribute('href')).toBe('/quotes/q1/print')
+  })
+
+  it('clique normal é interceptado e passa pelo salvar', async () => {
+    const w = await mountPrint()
+    await editDiscount(w)
+    // Sem o preventDefault, o RouterLink navegaria antes de salvar.
+    const push = vi.spyOn(useRouter(), 'push')
+    const ev = await clickPrint('click')
+    expect(push).not.toHaveBeenCalled()
+    push.mockRestore()
+    expect(ev.defaultPrevented).toBe(true)
+    expect(putCall()).toBeDefined()
+    expect(navigateMock).toHaveBeenCalledWith('/quotes/q1/print')
+    expect(warned()).toBe(false)
+  })
+
+  it.each([
+    ['Ctrl+clique', { ctrlKey: true }],
+    ['Cmd+clique', { metaKey: true }],
+    ['Shift+clique', { shiftKey: true }],
+    ['Alt+clique', { altKey: true }],
+    ['clique com outro botão', { button: 1 }]
+  ])('%s deixa o navegador abrir a outra aba, sem salvar', async (_, init) => {
+    const w = await mountPrint()
+    await editDiscount(w)
+    const ev = await clickPrint('click', init)
+    expect(ev.defaultPrevented).toBe(false)
+    expect(putCall()).toBeUndefined()
+    expect(navigateMock).not.toHaveBeenCalled()
+    expect(warned()).toBe(true)
+  })
+
+  it('clique do meio (auxclick) com alterações avisa que a aba mostra a versão salva', async () => {
+    const w = await mountPrint()
+    await editDiscount(w)
+    const ev = await clickPrint('auxclick', { button: 1 })
+    expect(ev.defaultPrevented).toBe(false)
+    expect(putCall()).toBeUndefined()
+    expect(warned()).toBe(true)
+  })
+
+  it('auxclick de outro botão (direito) não avisa', async () => {
+    const w = await mountPrint()
+    await editDiscount(w)
+    await clickPrint('auxclick', { button: 2 })
+    expect(warned()).toBe(false)
+  })
+
+  it('clique do meio sem alterações não avisa', async () => {
+    await mountPrint()
+    await clickPrint('auxclick', { button: 1 })
+    await clickPrint('click', { ctrlKey: true })
+    expect(warned()).toBe(false)
   })
 })

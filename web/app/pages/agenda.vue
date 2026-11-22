@@ -20,8 +20,10 @@ const hoursApi = useClinicHours()
 const today = todayInSaoPaulo(new Date())
 const q = computed(() => parseAgendaQuery(route.query, today))
 
+/** Muda visão, dia ou filtros; mantém `?appointment` para o modal aberto continuar na URL. */
 function setQuery(patch: Partial<AgendaQuery>) {
-  router.replace({ query: agendaRouteQuery({ ...q.value, ...patch }, today) })
+  const appointment = appointmentIdFromQuery(route.query) ?? undefined
+  router.replace({ query: { ...agendaRouteQuery({ ...q.value, ...patch }, today), appointment } })
 }
 
 const [{ data: rooms }, { data: professionals }, { data: clinicHours }, { data: list, status, error, refresh }] = await Promise.all([

@@ -74,6 +74,24 @@ Funcionalidade: Alterações não salvas no editor de orçamento
     E clico em "Orçamentos" para voltar
     Então estou na lista de orçamentos sem ver o modal
 
+  # JBK-169: a troca direta de orçamento e o "Imprimir" como link real.
+  @admin
+  Cenário: Ir direto para outro orçamento com alterações pede confirmação
+    Dado que abri outro orçamento em rascunho e depois este
+    Quando mudo o "Desconto do orçamento (R$)" para "10,00"
+    E clico em "Voltar" do navegador (ida direta /quotes/<este> → /quotes/<outro>)
+    Então vejo o modal "Alterações não salvas"
+    Quando escolho "Continuar editando"
+    Então continuo no mesmo orçamento com o desconto "10,00"
+
+  @admin
+  Cenário: Clique do meio em "Imprimir" abre a versão salva em outra aba
+    Quando mudo o "Desconto do orçamento (R$)" para "10,00"
+    E clico com o botão do meio (ou Ctrl/Cmd+clique) em "Imprimir"
+    Então a impressão abre em outra aba com a versão salva
+    E vejo o aviso "A impressão mostra a versão salva"
+    E nesta aba o orçamento continua com "Alterações não salvas"
+
   @reception
   Cenário: Orçamento só para leitura não avisa
     Dado que entrei como "recepcao@demo.odontoluna.dev"

@@ -32,15 +32,19 @@ async function load() {
   }
 }
 
-/** Grava a nota; false quando a validação ou a API recusam (o erro fica no campo). */
-async function save(): Promise<boolean> {
+/**
+ * Grava a nota; false quando a validação ou a API recusam (o erro fica no
+ * campo). `notify: false` quando o AppointmentModal grava junto com a
+ * consulta e mostra um aviso só.
+ */
+async function save({ notify = true } = {}): Promise<boolean> {
   error.value = visitNoteError(body.value)
   if (error.value) return false
   isSaving.value = true
   try {
     note.value = await notes.save(props.appointmentId, body.value)
     body.value = note.value.body
-    toast.add({ title: 'Nota salva', color: 'success' })
+    if (notify) toast.add({ title: 'Nota salva', color: 'success' })
     return true
   } catch (err) {
     if (!(err instanceof ApiError)) throw err
@@ -51,9 +55,12 @@ async function save(): Promise<boolean> {
   }
 }
 
-/** Usado pelo AppointmentModal no "Salvar" e no "Concluir": sem pendência, não chama a API. */
+/**
+ * Usado pelo AppointmentModal ("Salvar", "Concluir", sair pelos links): sem
+ * pendência, não chama a API; sem aviso próprio, quem chama avisa.
+ */
 async function saveIfDirty(): Promise<boolean> {
-  return isDirty.value ? await save() : true
+  return isDirty.value ? await save({ notify: false }) : true
 }
 
 defineExpose({ isDirty, saveIfDirty })
@@ -102,7 +109,7 @@ watch(() => props.appointmentId, load, { immediate: true })
           icon="i-lucide-save"
           :loading="isSaving"
           :disabled="!isDirty"
-          @click="save"
+          @click="save()"
         >
           Salvar nota
         </UButton>

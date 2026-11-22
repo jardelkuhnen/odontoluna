@@ -134,8 +134,12 @@ function remove(index: number) {
   dirty.value = true
 }
 
-/** Grava as linhas manuais; false quando a validação ou a API recusam (o erro fica no painel). */
-async function save(): Promise<boolean> {
+/**
+ * Grava as linhas manuais; false quando a validação ou a API recusam (o erro
+ * fica no painel). `notify: false` quando o AppointmentModal grava junto com
+ * a consulta e mostra um aviso só.
+ */
+async function save({ notify = true } = {}): Promise<boolean> {
   const errors: Record<number, string> = {}
   manual.value.forEach((r, i) => {
     const q = parseQuantity(r.quantity, 2)
@@ -149,7 +153,7 @@ async function save(): Promise<boolean> {
     await appointments.savePerformed(props.appointment.id, manual.value.map(r => ({
       procedure_id: r.procedure_id, quantity: parseQuantity(r.quantity, 2) ?? 0
     })))
-    toast.add({ title: 'Procedimentos salvos', color: 'success' })
+    if (notify) toast.add({ title: 'Procedimentos salvos', color: 'success' })
     await load()
     return true
   } catch (err) {
@@ -161,9 +165,12 @@ async function save(): Promise<boolean> {
   }
 }
 
-/** Usado pelo AppointmentModal no "Salvar" e no "Concluir": sem pendência, não chama a API. */
+/**
+ * Usado pelo AppointmentModal ("Salvar", "Concluir", sair pelos links): sem
+ * pendência, não chama a API; sem aviso próprio, quem chama avisa.
+ */
 async function saveIfDirty(): Promise<boolean> {
-  return isDirty.value ? await save() : true
+  return isDirty.value ? await save({ notify: false }) : true
 }
 
 /** Usado pelo AppointmentModal quando o PlanSessionPanel muda uma sessão. */
@@ -315,7 +322,7 @@ watch(() => [props.appointment.id, props.appointment.status] as const, () => {
             variant="soft"
             :loading="isSaving"
             data-testid="performed-save"
-            @click="save"
+            @click="save()"
           >
             Salvar procedimentos
           </UButton>
