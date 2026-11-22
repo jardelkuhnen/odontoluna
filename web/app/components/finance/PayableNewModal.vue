@@ -166,10 +166,8 @@ async function submit() {
             required
             :error="errors.amount_cents"
           >
-            <UInput
+            <CurrencyInput
               v-model="form.amount"
-              inputmode="decimal"
-              autocomplete="off"
               placeholder="0,00"
               class="w-full"
               data-testid="payable-amount"

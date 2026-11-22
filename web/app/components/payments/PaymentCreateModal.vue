@@ -116,10 +116,8 @@ async function submit() {
             :hint="`Saldo: ${formatMoney(dueCents)}`"
             :error="errors.amount_cents"
           >
-            <UInput
+            <CurrencyInput
               v-model="form.amount"
-              inputmode="decimal"
-              autocomplete="off"
               class="w-full"
               data-testid="payment-amount"
             />

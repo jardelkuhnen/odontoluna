@@ -75,6 +75,19 @@ Funcionalidade: Financeiro
     E vejo "Conta QA <rodada>" no grupo "Próximos dias"
     E a linha "Conta QA <rodada>" mostra "R$ 123,45", "Materiais" e "Em 1 dia"
 
+  @admin @escreve
+  Cenário: Valor da conta com ponto decimal é formatado e salvo em reais
+    Dado que entrei como "admin@demo.odontoluna.dev"
+    E que estou na página "/finance/payables"
+    Quando clico em "Nova conta a pagar"
+    E preencho "Descrição" com "Ponto QA <rodada>"
+    E preencho "Valor" com "150.5"
+    E saio do campo
+    Então o campo "Valor" mostra "150,50"
+    Quando preencho "Vencimento" com a data de amanhã
+    E clico em "Salvar conta"
+    Então a linha "Ponto QA <rodada>" mostra "R$ 150,50"
+
   @admin
   Cenário: Descrição, valor e vencimento são obrigatórios
     Dado que entrei como "admin@demo.odontoluna.dev"

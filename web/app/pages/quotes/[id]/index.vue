@@ -512,11 +512,9 @@ function itemError(i: number, field: string): string | undefined {
                 name="discount_cents"
                 :error="fieldErrors.discount_cents"
               >
-                <UInput
+                <CurrencyInput
                   v-model="form.discount"
-                  inputmode="decimal"
                   placeholder="0,00"
-                  autocomplete="off"
                   class="w-full"
                   data-testid="quote-discount"
                 />
