@@ -192,16 +192,46 @@ async function printQuote() {
   await navigateTo(`/quotes/${quote.value.id}/print`)
 }
 
+/**
+ * "Imprimir" é um link real. O clique normal salva antes (printQuote); o do
+ * meio ou com Ctrl/Cmd/Shift deixa o navegador abrir outra aba, que mostra a
+ * versão salva: não dá para salvar antes de a aba carregar, então só avisa.
+ */
+function onPrintClick(e: MouseEvent) {
+  if (e.button === 0 && !e.ctrlKey && !e.metaKey && !e.shiftKey && !e.altKey) {
+    e.preventDefault()
+    return printQuote()
+  }
+  warnPrintsSavedVersion()
+}
+
+function onPrintAuxClick(e: MouseEvent) {
+  if (e.button === 1) warnPrintsSavedVersion()
+}
+
+function warnPrintsSavedVersion() {
+  if (!hasUnsavedChanges.value) return
+  toast.add({
+    title: 'A impressão mostra a versão salva',
+    description: 'As alterações não salvas não aparecem na outra aba. Salve o orçamento e imprima de novo.',
+    color: 'warning'
+  })
+}
+
 const isLeaveOpen = ref(false)
 let resolveLeave: ((leave: boolean) => void) | null = null
 
-onBeforeRouteLeave(() => {
+function confirmLeave(): boolean | Promise<boolean> {
   if (!hasUnsavedChanges.value) return true
   isLeaveOpen.value = true
   return new Promise<boolean>((resolve) => {
     resolveLeave = resolve
   })
-})
+}
+
+onBeforeRouteLeave(confirmLeave)
+// /quotes/a → /quotes/b fica na mesma rota: só o guard de update vê a troca.
+onBeforeRouteUpdate((to, from) => to.path === from.path || confirmLeave())
 
 function finishLeave(leave: boolean) {
   isLeaveOpen.value = false
@@ -295,10 +325,12 @@ function itemError(i: number, field: string): string | undefined {
               color="neutral"
               variant="outline"
               icon="i-lucide-printer"
+              :to="`/quotes/${quote.id}/print`"
               :loading="isSaving"
               :disabled="!!isActing"
               data-testid="print-quote"
-              @click="printQuote"
+              @click="onPrintClick"
+              @auxclick="onPrintAuxClick"
             >
               Imprimir
             </UButton>
