@@ -12,7 +12,7 @@ description: >-
 
 Skill do repositório em `.claude/skills/odontoluna-migrations/SKILL.md`.
 Agentes descobrem o `name` e o `description` do frontmatter. Não há registro
-extra: `skills-lock.json` trava só skill de origem externa.
+extra: as skills genéricas vêm do plugin `dev-harness@jardelkuhnen-marketplace`.
 
 Ler ou instalar esta skill não aplica migrations e não conecta em banco.
 

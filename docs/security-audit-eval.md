@@ -1,9 +1,10 @@
 # Eval da skill security-audit
 
-Mede se a skill `.claude/skills/security-audit` acha vulnerabilidades
+Mede se a skill `security-audit` (plugin `dev-harness@jardelkuhnen-marketplace`,
+declarado em `.claude/settings.json`) acha vulnerabilidades
 conhecidas, em vez de só validar o formato do relatório. Serve de linha de base
 antes da revisão de segurança do MVP (JBK-44) e deve ser repetido ao atualizar
-a skill (`skills-lock.json`) ou trocar de modelo.
+a skill (versão do plugin `dev-harness`) ou trocar de modelo.
 
 **Roda sob demanda, fora da CI** (custa tokens e leva minutos).
 
