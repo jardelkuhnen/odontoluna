@@ -361,7 +361,8 @@ o pior bug possível no produto.
 
 Toda mudança que altera tela (`web/app/pages`, `components`, `layouts`,
 `middleware`, `assets/css`, `app.config.ts`) é verificada no navegador com a
-skill `playwright-skill` (`.claude/skills/playwright-skill/`) antes do PR.
+skill global `playwright-skill` (`~/workspace/skills/playwright-skill`,
+ligada em `~/.claude/skills` pelo bootstrap do workspace) antes do PR.
 Testes de unidade não substituem esta verificação.
 
 1. Subir o ambiente (`docker compose up -d`, `make -C api migrate seed`) e
@@ -625,8 +626,8 @@ perder na próxima release.
 ### Fluxo de entrega (worktree do Orca vinculada ao Linear)
 
 Tarefa vinculada a uma issue do Linear segue este fluxo até o fim, sem pedir
-confirmação a cada passo. Comandos detalhados na skill `orca-linear`
-(`.claude/skills/orca-linear/`).
+confirmação a cada passo. Comandos detalhados na skill global `orca-linear`
+(`~/workspace/skills/orca-linear`, via bootstrap do workspace).
 
 1. **Início:** ler a issue (`orca linear issue --current --full --json`). Se
    o estado for `Backlog` ou `Todo`, mover para `In Progress`
@@ -645,27 +646,44 @@ confirmação a cada passo. Comandos detalhados na skill `orca-linear`
    comentar o bloqueio na issue e parar. O hook `Stop` lembra o agente quando
    a branch tem trabalho sem PR aberto.
 
-### Sessões por tarefa (skill `odontoluna-task-sessions`)
+### Sessões por tarefa (skill `orca-task-sessions`)
 
-Skill do repositório em `.claude/skills/odontoluna-task-sessions/SKILL.md`.
-Cada issue que gera código roda numa sessão do Orca com worktree próprio e a
-issue vinculada (`orca worktree create --linear-issue --setup skip`), no máximo
-duas sessões pesadas por vez. O ambiente vem dos scripts do projeto:
-`WT_SETUP_BOOT=1 bash scripts/wt-setup.sh` na criação e `scripts/wt-teardown.sh`
-(archive do `orca worktree rm --run-hooks`) no fim. A skill traz o lançamento, o
-modelo de brief e o encerramento (CI, merge, remoção). Não entra em
-`skills-lock.json`.
+Skill global do workspace (`~/workspace/skills/orca-task-sessions`, ligada em
+`~/.claude/skills` por `~/workspace/scripts/bootstrap.sh`). Ela traz o
+lançamento, o modelo de brief e o encerramento (CI, merge, remoção); os
+parâmetros vêm do `projects.yaml` (`base_branch: develop`). Específico do
+OdontoLuna:
+
+- No máximo **2 sessões pesadas por vez** (testes, mutação, Docker): com 4 em
+  paralelo a máquina chegou a load average 173 e testes estouraram tempo.
+- Crie o worktree com `--setup skip` e rode `WT_SETUP_BOOT=1 bash
+  scripts/wt-setup.sh` na raiz dele antes de lançar a sessão (e
+  `(cd web && npm ci)` se a tarefa toca o web). O hook rodaria o setup sem
+  `WT_SETUP_BOOT` e, com o `.env` já criado, o script sai cedo e nunca sobe o
+  banco; rodar de novo depois não faz nada.
+- A API local ignora `API_PORT` e escuta em `:8080`; passe a porta na linha de
+  comando (o Makefile inclui o `.env`): `make -C api run HTTP_ADDR=:<API_PORT>`.
+  Web: `cd web && NUXT_PUBLIC_API_BASE=http://localhost:<API_PORT>/api/v1 npx
+  nuxt dev --port <WEB_PORT>`.
+- Banco semeado antes de uma mudança de seed não se atualiza: recrie com
+  `bash scripts/wt-teardown.sh` (mantém o `.env`), `docker compose up -d
+  --wait db mailpit` e `make -C api migrate seed`.
+- Armadilhas: o hook `Stop` roda a suíte do web e estoura 30 s sob carga (rode
+  o teste sozinho, confirme e deixe a carga baixar; não afrouxe teste nem
+  contorne o hook). Em vitest "unit", composables e utils não têm auto-import.
+  `colima restart` derruba todos os containers da máquina: só com autorização.
 
 ### Migrations em ambiente autorizado (skill `odontoluna-migrations`)
 
 Skill do repositório em `.claude/skills/odontoluna-migrations/SKILL.md`.
-Use para aplicar ou conferir migrations no banco local ou de teste. Não
-entra em `skills-lock.json`: esse arquivo trava só skill de origem externa.
+Use para aplicar ou conferir migrations no banco local ou de teste. É skill
+de domínio: fica no repositório (as globais vêm de `~/workspace/skills`).
 
 ### Auditoria de segurança (skill `security-audit`)
 
-Skill da Cloudflare (MIT) em `.claude/skills/security-audit/`, origem em
-`skills-lock.json`. Dois modos:
+Skill global da Cloudflare (MIT) em `~/workspace/skills/security-audit`
+(via bootstrap do workspace), origem no `skills-lock.json` do workspace.
+Dois modos:
 
 - **Modo guia:** use em revisão de PR que mexa em autenticação e papéis (§7),
   isolamento por `clinic_id` (§6), uploads/documentos do paciente, pagamentos

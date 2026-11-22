@@ -27,7 +27,8 @@ relata o resultado. Não corrige o app.
    `MAILPIT_URL` (padrão `http://localhost:8025`) responde. Ambiente fora do
    ar: pare e reporte o que falta, sem tentar subir ou consertar. Mailpit fora
    do ar: marque os cenários `@email` como ⏭️ e siga.
-3. Carregue a skill `playwright-skill` e siga o fluxo dela, em modo
+3. Carregue a skill global `playwright-skill` (`~/workspace/skills`, via
+   bootstrap do workspace) e siga o fluxo dela, em modo
    headless. Para cada cenário (cada linha de `Exemplos` é um cenário):
    - escreva um script em `/tmp/qa-<rodada>/` com um bloco comentado por
      passo Gherkin (`// Quando clico em "Salvar"`);
