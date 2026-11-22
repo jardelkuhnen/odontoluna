@@ -84,10 +84,10 @@ const odontogramPath = computed(() =>
  * Consulta existente mostra a agenda resumida numa faixa e os campos só ao
  * remarcar, para o prontuário ficar no topo durante o atendimento (JBK-161).
  * Agendada ou confirmada abre com os campos; da chegada em diante, recolhida.
- * Finalizada não muda de agenda: sempre recolhida.
+ * Finalizada não muda de agenda: recolhida e sem o botão.
  */
 const isEditingSchedule = ref(false)
-const showScheduleFields = computed(() => !isEdit.value || (isEditingSchedule.value && !isFinal.value))
+const showScheduleFields = computed(() => !isEdit.value || isEditingSchedule.value)
 const summaryRoom = computed(() => props.rooms.find(r => r.id === form.roomId))
 const summaryDentist = computed(() =>
   props.professionals.find(p => p.id === form.dentistId)?.name ?? props.appointment?.dentist_name ?? ''

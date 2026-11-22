@@ -11,17 +11,19 @@ import type { Appointment, AppointmentStatus } from '~/types/api'
 
 type Opts = { method?: string, body?: Record<string, unknown> }
 type Call = [string, Opts?]
-const { fetchMock, toastAdd, navigateMock } = vi.hoisted(() => ({
+const { fetchMock, toastAdd, navigateMock, authRoles } = vi.hoisted(() => ({
   fetchMock: vi.fn<(...args: Call) => Promise<unknown>>(),
   toastAdd: vi.fn(),
-  navigateMock: vi.fn()
+  navigateMock: vi.fn(),
+  /** Papéis do usuário no teste; null: tem todos (dentista vê tudo). */
+  authRoles: { value: null as string[] | null }
 }))
 mockNuxtImport('$fetch', () => fetchMock)
 mockNuxtImport('useToast', () => () => ({ add: toastAdd }))
 mockNuxtImport('navigateTo', () => navigateMock)
 // Dentista: vê a nota da visita e os procedimentos.
 mockNuxtImport('useAuth', () => () => ({
-  hasRole: () => true,
+  hasRole: (...roles: string[]) => !authRoles.value || roles.some(r => authRoles.value!.includes(r)),
   accessToken: { value: 'token' },
   refresh: async () => false,
   logout: async () => {}
@@ -153,6 +155,7 @@ async function submit() {
 }
 
 beforeEach(() => {
+  authRoles.value = null
   fetchMock.mockReset()
   toastAdd.mockReset()
   navigateMock.mockReset()
@@ -734,6 +737,23 @@ describe('AppointmentModal — agenda resumida durante o atendimento', () => {
     const put = fetchMock.mock.calls.find(([path, opts]) => path === '/appointments/a1' && opts?.method === 'PUT')
     expect(put![1]!.body).toMatchObject({ starts_at: '2026-11-03T17:00:00Z', ends_at: '2026-11-03T17:30:00Z', room_id: 'r1', dentist_id: 'd1' })
     expect(w.emitted('update:open')).toEqual([[false]])
+  })
+
+  it('trocar o dentista nos campos atualiza a faixa', async () => {
+    await mountSchedule('in_treatment', {}, [{ id: 'd1', name: 'Dra. Ana', color: '#000' }, { id: 'd2', name: 'Dr. Bruno', color: '#111' }])
+    await click(toggle())
+    await click(button('Dr. Bruno'))
+    await click(toggle())
+    expect(summary()!.textContent).toContain('Dr. Bruno')
+    expect(summary()!.textContent).not.toContain('Dra. Ana')
+  })
+
+  it('recepção vê a faixa e "Abrir ficha", sem "Abrir odontograma"', async () => {
+    authRoles.value = ['reception']
+    await mountSchedule('in_treatment')
+    expect(summary()).not.toBeNull()
+    expect($('[data-testid="open-patient"]')).not.toBeNull()
+    expect($('[data-testid="open-odontogram"]')).toBeNull()
   })
 
   it('motivo aparece na faixa só quando existe', async () => {
