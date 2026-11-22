@@ -40,12 +40,18 @@ const editable = computed(() => props.appointment.status !== 'completed')
 /** Lista na tela diferente da gravada (só conta enquanto ainda pode ser salva). */
 const isDirty = computed(() => dirty.value && eligible.value && editable.value)
 
-async function load() {
-  isLoading.value = true
+/**
+ * Lê a lista gravada. Com `refresh` (sessão do plano registrada ou desfeita
+ * no PlanSessionPanel) não mostra o esqueleto e, se houver edição pendente,
+ * só troca as linhas do plano: as manuais não salvas continuam na tela.
+ */
+async function load({ refresh = false } = {}) {
+  if (!refresh) isLoading.value = true
   error.value = null
   try {
     const all = await appointments.performed(props.appointment.id)
     planRows.value = all.filter(p => p.plan_item_id)
+    if (refresh && dirty.value) return
     manual.value = all.filter(p => !p.plan_item_id).map(p => ({
       procedure_id: p.procedure_id, name: p.procedure_name, quantity: quantityToInput(p.quantity)
     }))
@@ -160,7 +166,10 @@ async function saveIfDirty(): Promise<boolean> {
   return isDirty.value ? await save() : true
 }
 
-defineExpose({ isDirty, saveIfDirty })
+/** Usado pelo AppointmentModal quando o PlanSessionPanel muda uma sessão. */
+const reload = () => load({ refresh: true })
+
+defineExpose({ isDirty, saveIfDirty, reload })
 
 watch(() => [props.appointment.id, props.appointment.status] as const, () => {
   if (eligible.value) load()

@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { mockNuxtImport, mountSuspended } from '@nuxt/test-utils/runtime'
 import { flushPromises } from '@vue/test-utils'
+import { defineComponent, h } from 'vue'
 import AppointmentModal from '~/components/agenda/AppointmentModal.vue'
 import { ApiError } from '~/composables/useApi'
 import type { Appointment, AppointmentStatus } from '~/types/api'
@@ -35,6 +36,8 @@ interface Api {
   noteError?: ApiError
   proceduresError?: ApiError
   updateError?: ApiError
+  /** Linhas de sessão do plano gravadas pela API (JBK-157); mutável no teste. */
+  planRows?: { id: string, procedure_id: string, procedure_name: string, quantity: number, plan_item_id: string }[]
 }
 
 /** Rotas da API usadas pelo modal; `calls` guarda método e corpo em ordem. */
@@ -55,9 +58,9 @@ function mockApi(api: Api = {}) {
         performed = opts!.body!.items as typeof performed
       }
       return {
-        data: performed.map((p, i) => ({
+        data: [...(api.planRows ?? []), ...performed.map((p, i) => ({
           id: `pp${i}`, procedure_id: p.procedure_id, procedure_name: 'Limpeza', quantity: p.quantity, plan_item_id: null
-        }))
+        }))]
       }
     }
     if (path === '/procedures') return { data: [{ id: 'p1', name: 'Limpeza' }], meta: { page: 1, page_size: 20, total: 1 } }
@@ -83,7 +86,13 @@ afterEach(() => {
   while (mounted.length) mounted.pop()!.unmount()
 })
 
-async function mount(status: AppointmentStatus = 'in_treatment') {
+/** PlanSessionPanel de mentira: o botão emite `changed` como o real faz após a API. */
+const FakePlanSessionPanel = defineComponent({
+  emits: ['changed'],
+  setup: (_, { emit }) => () => h('button', { 'type': 'button', 'data-testid': 'fake-session', 'onClick': () => emit('changed') })
+})
+
+async function mount(status: AppointmentStatus = 'in_treatment', planSession: unknown = true) {
   const w = await mountSuspended(AppointmentModal, {
     props: {
       open: true,
@@ -91,7 +100,7 @@ async function mount(status: AppointmentStatus = 'in_treatment') {
       rooms: [{ id: 'r1', name: 'Sala 1' }],
       professionals: [{ id: 'd1', name: 'Dra. Ana', color: '#000' }]
     } as never,
-    global: { stubs: { PlanSessionPanel: true, AppointmentSignature: true } }
+    global: { stubs: { PlanSessionPanel: planSession as never, AppointmentSignature: true } }
   })
   mounted.push(w)
   await flushPromises()
@@ -417,5 +426,23 @@ describe('AppointmentModal — criação (sem painéis)', () => {
     await submit()
     expect(writes()).toEqual(['POST /appointments'])
     expect(w.emitted('update:open')).toEqual([[false]])
+  })
+})
+
+describe('AppointmentModal — sessão do plano atualiza os procedimentos realizados', () => {
+  it('changed do PlanSessionPanel recarrega a lista e mantém o procedimento manual não salvo', async () => {
+    const api: Api = { planRows: [] }
+    mockApi(api)
+    await mount('in_treatment', FakePlanSessionPanel)
+    await addProcedure()
+    expect($('[data-testid="performed-plan-row"]')).toBeNull()
+
+    api.planRows = [{ id: 'pp9', procedure_id: 'p9', procedure_name: 'Manutenção ortodôntica', quantity: 1, plan_item_id: 'i1' }]
+    await click($('[data-testid="fake-session"]'))
+
+    expect($('[data-testid="performed-plan-row"]')?.textContent).toContain('Manutenção ortodôntica')
+    expect(document.body.querySelectorAll('[data-testid="performed-row"]')).toHaveLength(1)
+    expect($('[data-testid="performed-save"]')).not.toBeNull()
+    expect(writes()).toEqual([])
   })
 })
