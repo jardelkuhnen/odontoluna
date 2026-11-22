@@ -6,14 +6,23 @@ export const PROCEDURES_PAGE_SIZE = 20
 
 // --- Preço --------------------------------------------------------------
 
+/** Padrão brasileiro: ponto de milhar opcional e vírgula decimal (`1.234,56`). */
+const PRICE_BR = /^(\d+|\d{1,3}(\.\d{3})+)(,\d{1,2})?$/
+/** Ponto decimal do teclado numérico, sem vírgula (`150.00`, `80.5`). */
+const PRICE_DOT_DECIMAL = /^\d+\.\d{1,2}$/
+
 /**
- * Preço digitado em reais (`150`, `1.234,56`, `R$ 80,5`) → centavos.
+ * Preço digitado em reais → centavos. Aceita o padrão brasileiro (`150`,
+ * `1.234,56`, `R$ 80,5`) e o ponto decimal sem vírgula (`150.00`, `80.5`).
+ * Ponto seguido de 3 dígitos é milhar (`150.000` → R$ 150.000,00); o campo
+ * formatado no blur (`<CurrencyInput>`) deixa isso visível.
  * Texto vazio ou fora do formato → null; a faixa válida é da API.
  */
 export function parsePriceToCents(text: string): number | null {
   const t = text.replace(/^\s*R\$\s*/, '').trim()
-  if (!/^(\d+|\d{1,3}(\.\d{3})+)(,\d{1,2})?$/.test(t)) return null
-  const [reais = '', decimals = ''] = t.replace(/\./g, '').split(',')
+  const br = PRICE_BR.test(t)
+  if (!br && !PRICE_DOT_DECIMAL.test(t)) return null
+  const [reais, decimals = ''] = br ? t.replace(/\./g, '').split(',') : t.split('.')
   return Number(reais) * 100 + Number(decimals.padEnd(2, '0'))
 }
 
@@ -21,6 +30,16 @@ export function parsePriceToCents(text: string): number | null {
 export function centsToPriceInput(cents: number): string {
   return new Intl.NumberFormat('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
     .format(cents / 100)
+}
+
+/**
+ * Texto do campo de preço reescrito no padrão brasileiro (`150.5` → `150,50`,
+ * `150.000` → `150.000,00`), para o usuário confirmar o valor entendido.
+ * Texto vazio ou inválido volta como veio: a validação do formulário avisa.
+ */
+export function normalizePriceInput(text: string): string {
+  const cents = parsePriceToCents(text)
+  return cents === null ? text : centsToPriceInput(cents)
 }
 
 // --- Formulário ---------------------------------------------------------

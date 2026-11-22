@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
-  centsToPriceInput, emptyProcedureForm, formatDuration, formToProcedureInput, parsePriceToCents,
+  centsToPriceInput, emptyProcedureForm, formatDuration, formToProcedureInput, normalizePriceInput, parsePriceToCents,
   parseProcedureListQuery, procedureListRouteQuery, procedureToForm
 } from '~/composables/useProcedures'
 import type { Procedure } from '~/types/api'
@@ -20,12 +20,32 @@ describe('parsePriceToCents', () => {
     ['1.234,56', 123456],
     ['R$ 80,50', 8050],
     ['  80  ', 8000],
-    ['1.000.000', 100000000]
+    ['1.000.000', 100000000],
+    // JBK-162: critérios de aceite
+    ['150,00', 15000],
+    ['150.00', 15000],
+    ['80.5', 8050],
+    ['1.250,50', 125050],
+    // ponto decimal do teclado numérico, sem vírgula
+    ['1234.56', 123456],
+    ['1.23', 123],
+    ['0.05', 5],
+    ['R$ 150.00', 15000],
+    ['R$80', 8000],
+    // ponto + 3 dígitos segue como milhar (o blur mostra 150.000,00)
+    ['150.000', 15000000],
+    ['1.250', 125000]
   ])('%s → %d', (text, cents) => {
     expect(parsePriceToCents(text)).toBe(cents)
   })
 
-  it.each(['', '  ', 'abc', '-5', '1,234', '10,', ',50', '1.23', '12.34,00', '1.2345,00', '10 20'])(
+  it.each([
+    '', '  ', 'abc', '-5', '-10', '1,234', '12,345', '10,', ',50', '12.34,00', '1.2345,00', '10 20',
+    // ponto decimal: só com 1 ou 2 casas e sem vírgula nem milhar
+    '10.', '.50', '1.2.3', '1.234.56', '1,234.56', '10.5,0', '-10.50', 'abc.50',
+    // prefixo R$ só no início
+    '1 R$ 2', 'xR$ 80', '80 R$'
+  ])(
     '%j é inválido', (text) => {
       expect(parsePriceToCents(text)).toBeNull()
     }
@@ -44,6 +64,26 @@ describe('centsToPriceInput', () => {
 
   it('ida e volta preserva o valor', () => {
     expect(parsePriceToCents(centsToPriceInput(123456))).toBe(123456)
+  })
+})
+
+describe('normalizePriceInput', () => {
+  it.each([
+    ['150', '150,00'],
+    ['150.5', '150,50'],
+    ['150.00', '150,00'],
+    ['80,5', '80,50'],
+    ['1234.56', '1.234,56'],
+    ['150.000', '150.000,00'],
+    ['R$ 1.250,50', '1.250,50'],
+    ['0', '0,00'],
+    // vazio ou inválido volta como veio
+    ['', ''],
+    ['  ', '  '],
+    ['abc', 'abc'],
+    ['12,345', '12,345']
+  ])('%j → %j', (text, shown) => {
+    expect(normalizePriceInput(text)).toBe(shown)
   })
 })
 
