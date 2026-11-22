@@ -64,7 +64,7 @@ Funcionalidade: Nota da visita
     E preencho "Nota da visita" com "Nota rodapé <rodada>" sem clicar em "Salvar nota"
     E adiciono "Limpeza" em "Procedimentos realizados" sem clicar em "Salvar procedimentos"
     E clico em "Salvar" no rodapé
-    Então vejo os avisos "Nota salva", "Procedimentos salvos" e "Consulta atualizada"
+    Então vejo só o aviso "Consulta atualizada"
     E o modal fecha
     Quando abro a consulta de novo
     Então o painel "Nota da visita" mostra "Nota rodapé <rodada>"
@@ -76,7 +76,7 @@ Funcionalidade: Nota da visita
     Quando abro a consulta
     E adiciono "Limpeza" em "Procedimentos realizados" sem clicar em "Salvar procedimentos"
     E clico em "Concluir"
-    Então vejo o aviso "Procedimentos salvos"
+    Então não vejo o aviso "Procedimentos salvos"
     E o modal "Concluir consulta" lista os materiais da ficha técnica de "Limpeza"
 
   Cenário: Fechar com nota não salva pede confirmação
@@ -110,3 +110,38 @@ Funcionalidade: Nota da visita
     Então vejo o aviso "Sessão desfeita"
     E "Procedimentos realizados" não lista mais a linha "sessão do plano"
     E "Procedimentos realizados" ainda lista "Consulta de retorno" com o botão "Salvar procedimentos"
+
+  # JBK-169: "Abrir ficha" e "Abrir odontograma" pedem confirmação com
+  # pendência; clique do meio abre outra aba sem perguntar.
+  Cenário: Abrir a ficha com nota não salva pede confirmação
+    Dado que tenho uma consulta "Em atendimento" na próxima semana
+    Quando abro a consulta
+    E preencho "Nota da visita" com "Rascunho <rodada>"
+    E clico em "Abrir ficha"
+    Então vejo o aviso "Alterações não salvas" com "Ao sair, elas são perdidas."
+    E continuo na agenda com o modal aberto
+    Quando clico em "Continuar editando"
+    Então o painel "Nota da visita" ainda mostra "Rascunho <rodada>"
+    Quando clico em "Abrir ficha"
+    E clico em "Descartar e sair"
+    Então estou na ficha do paciente da consulta
+
+  @escreve
+  Cenário: Abrir o odontograma salvando antes
+    Dado que tenho uma consulta "Em atendimento" na próxima semana
+    Quando abro a consulta
+    E preencho "Nota da visita" com "Antes do odontograma <rodada>"
+    E clico em "Abrir odontograma"
+    E clico em "Salvar e sair"
+    Então vejo só o aviso "Consulta atualizada"
+    E estou na aba "Odontograma" da ficha com o parâmetro "appointment" da consulta
+    Quando volto para a consulta
+    Então o painel "Nota da visita" mostra "Antes do odontograma <rodada>"
+
+  Cenário: Clique do meio em "Abrir ficha" não pergunta
+    Dado que tenho uma consulta "Em atendimento" na próxima semana
+    Quando abro a consulta
+    E preencho "Nota da visita" com "Rascunho <rodada>"
+    E clico com o botão do meio em "Abrir ficha"
+    Então a ficha abre em outra aba
+    E nesta aba o modal continua aberto com "Rascunho <rodada>"

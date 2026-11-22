@@ -173,6 +173,14 @@ Funcionalidade: Agenda
     Quando fecho o modal
     Então a URL não tem mais o parâmetro "appointment"
 
+  # JBK-169: visão, dia e filtros não tiram a consulta aberta da URL.
+  Cenário: Mudar a visão com a consulta aberta pela URL
+    Quando acesso "/agenda?appointment=<id de uma consulta da semana do seed>"
+    E o modal da consulta abre
+    E mudo a visão para "Dia" ou o filtro de sala
+    Então a URL ainda tem o parâmetro "appointment"
+    E o modal continua aberto
+
   Cenário: Consulta inexistente pela URL
     Quando acesso "/agenda?appointment=00000000-0000-0000-0000-000000000000"
     Então vejo o aviso "Consulta não encontrada"
