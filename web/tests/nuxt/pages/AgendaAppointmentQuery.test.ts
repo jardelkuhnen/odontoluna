@@ -121,6 +121,36 @@ describe('Agenda com ?appointment', () => {
     expect(getCalls()).toEqual([])
   })
 
+  // JBK-169: visão, dia e filtros reescrevem a query; o modal aberto continua na URL.
+  it('mudar a visão com o modal aberto mantém ?appointment e o modal', async () => {
+    const w = await mount('/agenda?date=2026-10-17&appointment=a1')
+    w.findComponent({ name: 'SegmentedControl' }).vm.$emit('update:modelValue', 'day')
+    await flushPromises()
+    await vi.waitFor(() => expect(currentQuery()).toEqual({ view: 'day', date: '2026-10-17', appointment: 'a1' }))
+    expect(dialog()?.textContent).toContain('Maria Silva')
+  })
+
+  it('mudar o filtro ou o dia com o modal aberto mantém ?appointment', async () => {
+    const w = await mount('/agenda?date=2026-10-17&appointment=a1')
+    // O primeiro USelect é "Filtrar por sala".
+    const room = w.findAllComponents({ name: 'USelect' })[0]!
+    room.vm.$emit('update:modelValue', 'r1')
+    await flushPromises()
+    await vi.waitFor(() => expect(currentQuery()).toEqual({ date: '2026-10-17', room: 'r1', appointment: 'a1' }))
+
+    await w.find('button[aria-label="Próxima semana"]').trigger('click')
+    await flushPromises()
+    await vi.waitFor(() => expect(currentQuery()).toEqual({ date: '2026-10-24', room: 'r1', appointment: 'a1' }))
+    expect(dialog()?.textContent).toContain('Maria Silva')
+  })
+
+  it('sem modal aberto, mudar a visão não inventa ?appointment', async () => {
+    const w = await mount('/agenda?date=2026-10-17')
+    w.findComponent({ name: 'SegmentedControl' }).vm.$emit('update:modelValue', 'day')
+    await flushPromises()
+    await vi.waitFor(() => expect(currentQuery()).toEqual({ view: 'day', date: '2026-10-17' }))
+  })
+
   it('parâmetro novo com a agenda aberta: abre a outra consulta', async () => {
     await mount('/agenda?date=2026-10-17')
     await useRouter().replace({ query: { date: '2026-10-17', appointment: 'a9' } })
