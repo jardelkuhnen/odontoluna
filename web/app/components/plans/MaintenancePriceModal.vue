@@ -63,11 +63,9 @@ function save() {
             required
             :error="shownErrors.price_cents"
           >
-            <UInput
+            <CurrencyInput
               v-model="form.price"
-              inputmode="decimal"
               placeholder="220,00"
-              autocomplete="off"
               class="w-full"
               data-testid="price-value"
             />

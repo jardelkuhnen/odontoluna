@@ -213,11 +213,9 @@ function save() {
               name="discount_cents"
               :error="errors.discount_cents"
             >
-              <UInput
+              <CurrencyInput
                 v-model="draft.discount"
-                inputmode="decimal"
                 placeholder="0,00"
-                autocomplete="off"
                 class="w-full"
               />
             </UFormField>

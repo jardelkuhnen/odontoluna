@@ -196,11 +196,9 @@ async function save() {
               required
               :error="fieldErrors.price_cents"
             >
-              <UInput
+              <CurrencyInput
                 v-model="form.price"
-                inputmode="decimal"
                 placeholder="150,00"
-                autocomplete="off"
                 class="w-full"
               />
             </UFormField>

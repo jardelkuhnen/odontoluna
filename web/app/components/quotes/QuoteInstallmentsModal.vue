@@ -219,10 +219,8 @@ async function submit() {
                     :aria-label="`Vencimento da parcela ${i + 1}`"
                     :color="errors[`installments[${i}].due_date`] ? 'error' : undefined"
                   />
-                  <UInput
+                  <CurrencyInput
                     v-model="row.amount"
-                    inputmode="decimal"
-                    autocomplete="off"
                     class="w-full"
                     :ui="{ base: 'text-right tnum' }"
                     :aria-label="`Valor da parcela ${i + 1}`"

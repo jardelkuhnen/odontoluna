@@ -120,11 +120,9 @@ async function save() {
             hint="Opcional"
             :error="fieldErrors.unit_cost_cents"
           >
-            <UInput
+            <CurrencyInput
               v-model="cost"
-              inputmode="decimal"
               placeholder="1,50"
-              autocomplete="off"
               class="w-full"
             />
           </UFormField>

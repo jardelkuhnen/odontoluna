@@ -80,10 +80,8 @@ async function submit() {
             :hint="`Valor da visita: ${formatMoney(charge.amount_cents)}`"
             :error="errors.discount_cents"
           >
-            <UInput
+            <CurrencyInput
               v-model="form.amount"
-              inputmode="decimal"
-              autocomplete="off"
               placeholder="0,00"
               class="w-full"
               data-testid="discount-amount"
