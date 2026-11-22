@@ -11,12 +11,14 @@ import type { Appointment, AppointmentStatus } from '~/types/api'
 
 type Opts = { method?: string, body?: Record<string, unknown> }
 type Call = [string, Opts?]
-const { fetchMock, toastAdd } = vi.hoisted(() => ({
+const { fetchMock, toastAdd, navigateMock } = vi.hoisted(() => ({
   fetchMock: vi.fn<(...args: Call) => Promise<unknown>>(),
-  toastAdd: vi.fn()
+  toastAdd: vi.fn(),
+  navigateMock: vi.fn()
 }))
 mockNuxtImport('$fetch', () => fetchMock)
 mockNuxtImport('useToast', () => () => ({ add: toastAdd }))
+mockNuxtImport('navigateTo', () => navigateMock)
 // Dentista: vê a nota da visita e os procedimentos.
 mockNuxtImport('useAuth', () => () => ({
   hasRole: () => true,
@@ -92,11 +94,11 @@ const FakePlanSessionPanel = defineComponent({
   setup: (_, { emit }) => () => h('button', { 'type': 'button', 'data-testid': 'fake-session', 'onClick': () => emit('changed') })
 })
 
-async function mount(status: AppointmentStatus = 'in_treatment', planSession: unknown = true) {
+async function mount(status: AppointmentStatus = 'in_treatment', planSession: unknown = true, extra: Partial<Appointment> = {}) {
   const w = await mountSuspended(AppointmentModal, {
     props: {
       open: true,
-      appointment: { ...appointment, status },
+      appointment: { ...appointment, status, ...extra },
       rooms: [{ id: 'r1', name: 'Sala 1' }],
       professionals: [{ id: 'd1', name: 'Dra. Ana', color: '#000' }]
     } as never,
@@ -153,8 +155,19 @@ async function submit() {
 beforeEach(() => {
   fetchMock.mockReset()
   toastAdd.mockReset()
+  navigateMock.mockReset()
   mockApi()
 })
+
+const toastTitles = () => toastAdd.mock.calls.map(([t]) => (t as { title: string }).title)
+
+/** Clique no link com `init` (botão, Ctrl/Cmd...); devolve o evento para ver se o modal o impediu. */
+async function clickLink(testId: string, init: MouseEventInit = {}) {
+  const ev = new MouseEvent('click', { bubbles: true, cancelable: true, button: 0, ...init })
+  $(`[data-testid="${testId}"]`)!.dispatchEvent(ev)
+  await flushPromises()
+  return ev
+}
 
 describe('AppointmentModal — Salvar grava nota e procedimentos pendentes', () => {
   it('nota digitada sem "Salvar nota" é gravada antes de atualizar a consulta e fechar', async () => {
@@ -444,5 +457,207 @@ describe('AppointmentModal — sessão do plano atualiza os procedimentos realiz
     expect(document.body.querySelectorAll('[data-testid="performed-row"]')).toHaveLength(1)
     expect($('[data-testid="performed-save"]')).not.toBeNull()
     expect(writes()).toEqual([])
+  })
+})
+
+// JBK-169: "Salvar" do rodapé mostra um aviso só; os painéis gravam sem aviso próprio.
+describe('AppointmentModal — um aviso só ao salvar', () => {
+  it('Salvar com nota e procedimentos pendentes mostra só "Consulta atualizada"', async () => {
+    await mount()
+    await typeNote('Profilaxia')
+    await addProcedure()
+    await submit()
+
+    expect(writes()).toEqual(['PUT /appointments/a1/note', 'PUT /appointments/a1/procedures', 'PUT /appointments/a1'])
+    expect(toastTitles()).toEqual(['Consulta atualizada'])
+  })
+
+  it('consulta concluída: Salvar e fechar mostra só "Alterações salvas" e não emite saved', async () => {
+    const w = await mount('completed')
+    await typeNote('Complemento')
+    await click(button('Fechar'))
+    await click($('[data-testid="unsaved-save"]'))
+    expect(toastTitles()).toEqual(['Alterações salvas'])
+    expect(w.emitted('saved')).toBeUndefined()
+  })
+
+  it('consulta concluída não valida a agenda (campos travados): grava a nota mesmo com horário antigo inválido', async () => {
+    const w = await mount('completed', true, { ends_at: appointment.starts_at })
+    await typeNote('Complemento')
+    await click(button('Fechar'))
+    await click($('[data-testid="unsaved-save"]'))
+    expect(writes()).toEqual(['PUT /appointments/a1/note'])
+    expect(w.emitted('update:open')).toEqual([[false]])
+  })
+
+  it('horário inválido bloqueia o Salvar antes de gravar nota ou consulta', async () => {
+    const w = await mount('in_treatment', true, { ends_at: appointment.starts_at })
+    await typeNote('Nota')
+    await submit()
+    expect(writes()).toEqual([])
+    expect(w.emitted('update:open')).toBeUndefined()
+    expect(document.body.textContent).toContain('Deve ser depois do início')
+    expect(toastTitles()).toEqual([])
+  })
+
+  it('Concluir grava as pendências sem aviso dos painéis', async () => {
+    await mount()
+    await typeNote('Profilaxia')
+    await addProcedure()
+    await click(button('Concluir'))
+    expect(writes()).toEqual(['PUT /appointments/a1/note', 'PUT /appointments/a1/procedures'])
+    expect(toastTitles()).toEqual([])
+  })
+
+  it('erro ao salvar não mostra aviso de sucesso', async () => {
+    mockApi({ proceduresError: new ApiError(409, 'conflict', 'Consulta já concluída') })
+    await mount()
+    await typeNote('Profilaxia')
+    await addProcedure()
+    await submit()
+    expect(toastTitles()).toEqual([])
+  })
+
+  it('os botões dos próprios painéis continuam avisando', async () => {
+    await mount()
+    await typeNote('Profilaxia')
+    await click(button('Salvar nota'))
+    await addProcedure()
+    await click($('[data-testid="performed-save"]'))
+    expect(toastTitles()).toEqual(['Nota salva', 'Procedimentos salvos'])
+  })
+})
+
+// JBK-169: "Abrir ficha" e "Abrir odontograma" pedem confirmação com pendência.
+describe('AppointmentModal — links da consulta com alterações não salvas', () => {
+  it('os links têm href real (ficha e odontograma ligado à consulta)', async () => {
+    await mount()
+    expect($('[data-testid="open-patient"]')!.getAttribute('href')).toBe('/patients/pt1')
+    expect($('[data-testid="open-odontogram"]')!.getAttribute('href')).toBe('/patients/pt1?tab=odontogram&appointment=a1')
+  })
+
+  it('sem pendência, o link segue direto, sem confirmação', async () => {
+    const w = await mount()
+    const ev = await clickLink('open-patient')
+    expect(ev.defaultPrevented).toBe(true) // o RouterLink assume a navegação
+    expect($('[data-testid="unsaved-confirm"]')).toBeNull()
+    expect(navigateMock).not.toHaveBeenCalled()
+    expect(w.emitted('update:open')).toBeUndefined()
+  })
+
+  it('com nota pendente, "Abrir ficha" pede confirmação e não sai', async () => {
+    const w = await mount()
+    await typeNote('Rascunho')
+    // O RouterLink navega sozinho se o modal não impedir o clique.
+    const router = useRouter()
+    const push = vi.spyOn(router, 'push')
+    const replace = vi.spyOn(router, 'replace')
+    await clickLink('open-patient')
+    expect(push).not.toHaveBeenCalled()
+    expect(replace).not.toHaveBeenCalled()
+    push.mockRestore()
+    replace.mockRestore()
+
+    const confirm = $('[data-testid="unsaved-confirm"]')!
+    expect(confirm.textContent).toContain('Ao sair, elas são perdidas.')
+    expect($('[data-testid="unsaved-discard"]')!.textContent).toContain('Descartar e sair')
+    expect($('[data-testid="unsaved-save"]')!.textContent).toContain('Salvar e sair')
+    expect(navigateMock).not.toHaveBeenCalled()
+    expect(w.emitted('update:open')).toBeUndefined()
+  })
+
+  // Sair não emite update:open: na agenda, fechar tira `?appointment` da URL e
+  // essa troca estragaria a navegação; a página nova desmonta o modal.
+  it('Descartar e sair vai para a ficha sem gravar e sem emitir o fechar', async () => {
+    const w = await mount()
+    await typeNote('Rascunho')
+    await clickLink('open-patient')
+    await click($('[data-testid="unsaved-discard"]'))
+
+    expect(navigateMock).toHaveBeenCalledWith('/patients/pt1')
+    expect(w.emitted('update:open')).toBeUndefined()
+    expect($('[data-testid="unsaved-confirm"]')).toBeNull()
+    expect(writes()).toEqual([])
+  })
+
+  it('Descartar e fechar some com a confirmação', async () => {
+    await mount()
+    await typeNote('Rascunho')
+    await click(button('Fechar'))
+    await click($('[data-testid="unsaved-discard"]'))
+    expect($('[data-testid="unsaved-confirm"]')).toBeNull()
+  })
+
+  it('Salvar e sair grava tudo, avisa a agenda e navega para o odontograma sem emitir o fechar', async () => {
+    const w = await mount()
+    await addProcedure()
+    await clickLink('open-odontogram')
+    await click($('[data-testid="unsaved-save"]'))
+
+    expect(writes()).toEqual(['PUT /appointments/a1/procedures', 'PUT /appointments/a1'])
+    expect(navigateMock).toHaveBeenCalledWith('/patients/pt1?tab=odontogram&appointment=a1')
+    expect(w.emitted('update:open')).toBeUndefined()
+    expect($('[data-testid="unsaved-confirm"]')).toBeNull()
+    expect(w.emitted('saved')).toHaveLength(1)
+    expect(toastTitles()).toEqual(['Consulta atualizada'])
+  })
+
+  it('Salvar e sair com erro não sai nem fecha', async () => {
+    mockApi({ noteError: new ApiError(422, 'validation_error', 'Dados inválidos', { body: 'Inválida' }) })
+    const w = await mount()
+    await typeNote('Rascunho')
+    await clickLink('open-patient')
+    await click($('[data-testid="unsaved-save"]'))
+
+    expect(navigateMock).not.toHaveBeenCalled()
+    expect(w.emitted('update:open')).toBeUndefined()
+    expect(document.body.textContent).toContain('Inválida')
+  })
+
+  it('consulta concluída: Salvar e sair grava só a nota e sai sem emitir saved', async () => {
+    const w = await mount('completed')
+    await typeNote('Complemento')
+    await clickLink('open-patient')
+    await click($('[data-testid="unsaved-save"]'))
+
+    expect(writes()).toEqual(['PUT /appointments/a1/note'])
+    expect(navigateMock).toHaveBeenCalledWith('/patients/pt1')
+    expect(w.emitted('update:open')).toBeUndefined()
+    expect(w.emitted('saved')).toBeUndefined()
+  })
+
+  it('Continuar editando cancela a saída; depois Fechar volta a ser "fechar"', async () => {
+    await mount()
+    await typeNote('Rascunho')
+    await clickLink('open-patient')
+    await click($('[data-testid="unsaved-keep"]'))
+    expect($('[data-testid="unsaved-confirm"]')).toBeNull()
+
+    await click(button('Fechar'))
+    expect($('[data-testid="unsaved-confirm"]')!.textContent).toContain('Ao fechar, elas são perdidas.')
+    await click($('[data-testid="unsaved-discard"]'))
+    expect(navigateMock).not.toHaveBeenCalled()
+  })
+
+  it('pedir para sair também sai do modo de cancelamento da consulta', async () => {
+    await mount()
+    await click(button('Cancelar consulta'))
+    await typeNote('Rascunho')
+    await clickLink('open-patient')
+    expect(document.body.textContent).not.toContain('Cancelar a consulta libera o horário')
+  })
+
+  it.each([
+    ['clique do meio', { button: 1 }],
+    ['Ctrl+clique', { ctrlKey: true }],
+    ['Cmd+clique', { metaKey: true }],
+    ['Shift+clique', { shiftKey: true }],
+    ['Alt+clique', { altKey: true }]
+  ])('%s abre outra aba: o modal não impede nem pede confirmação', async (_, init) => {
+    await mount()
+    await typeNote('Rascunho')
+    const ev = await clickLink('open-patient', init)
+    expect(ev.defaultPrevented).toBe(false)
+    expect($('[data-testid="unsaved-confirm"]')).toBeNull()
   })
 })

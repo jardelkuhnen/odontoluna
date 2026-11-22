@@ -50,6 +50,8 @@ const isCancelling = ref(false)
 const isQuickPatient = ref(false)
 const cancelReason = ref('')
 const isConfirmingClose = ref(false)
+/** Destino do link ("Abrir ficha", "Abrir odontograma") que pediu a confirmação; null: fechar o modal. */
+const leaveTo = ref<string | null>(null)
 
 /** Painéis que gravam por conta própria; o modal grava o que ficou pendente neles. */
 interface PendingPanel { isDirty: boolean, saveIfDirty: () => Promise<boolean> }
@@ -73,6 +75,10 @@ const shownPatientName = computed(() =>
   props.appointment?.patient_name ?? (props.lockedPatient ? patientDisplayName(props.lockedPatient) : '')
 )
 const roomItems = computed(() => props.rooms.map(r => ({ label: r.name, value: r.id })))
+const patientPath = computed(() => props.appointment ? `/patients/${props.appointment.patient_id}` : '')
+const odontogramPath = computed(() =>
+  props.appointment ? `${patientPath.value}?tab=odontogram&appointment=${props.appointment.id}` : ''
+)
 
 watch(() => props.open, (isOpen) => {
   if (!isOpen) return
@@ -102,14 +108,43 @@ function close() {
   emit('update:open', false)
 }
 
+/** Abre a confirmação; `leaveTo` só é lido enquanto ela está aberta, por isso não precisa ser limpo. */
+function confirmUnsaved(to: string | null) {
+  isCancelling.value = false
+  leaveTo.value = to
+  isConfirmingClose.value = true
+}
+
 /** Fechar (X, "Fechar", Esc, fora do modal): com nota ou procedimentos não salvos, pede confirmação. */
 function requestClose() {
-  if (hasUnsaved.value) {
-    isCancelling.value = false
-    isConfirmingClose.value = true
-    return
-  }
-  close()
+  if (hasUnsaved.value) confirmUnsaved(null)
+  else close()
+}
+
+/**
+ * "Abrir ficha" e "Abrir odontograma" são links reais. Com pendência, o
+ * clique normal pede a mesma confirmação do fechar, mas sai para `to`;
+ * clique do meio ou com Ctrl/Cmd/Shift abre outra aba e a consulta fica aqui.
+ */
+function onLeaveClick(e: MouseEvent, to: string) {
+  if (!hasUnsaved.value || e.button !== 0 || e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) return
+  e.preventDefault()
+  confirmUnsaved(to)
+}
+
+/**
+ * Sai pelo link sem emitir o fechar, como o link sem pendência: a navegação
+ * desmonta a agenda e o modal. Fechar faria a agenda reescrever a query
+ * (tirar `?appointment`), o que cancela ou estraga a navegação para a ficha.
+ */
+async function leave(to: string) {
+  isConfirmingClose.value = false
+  await navigateTo(to)
+}
+
+async function discard() {
+  if (leaveTo.value) await leave(leaveTo.value)
+  else close()
 }
 
 function onModalOpen(value: boolean) {
@@ -149,37 +184,59 @@ function showError(err: unknown, fallback: string) {
   if (!Object.keys(err.fields).length) formError.value = err.message
 }
 
-async function save() {
-  fieldErrors.value = appointmentFormErrors(form)
+/** Resultado de persist(): a consulta gravada, ou null quando só os painéis foram gravados. */
+interface Persisted { saved: Appointment | null }
+
+/**
+ * Grava nota e procedimentos pendentes e, se a consulta não está finalizada,
+ * a agenda; mostra um aviso só (os painéis gravam sem aviso próprio). null
+ * quando algo falhou: o erro fica na tela e o modal não fecha.
+ */
+async function persist(): Promise<Persisted | null> {
   formError.value = null
   conflict.value = null
-  if (Object.keys(fieldErrors.value).length) return
+  if (!isFinal.value) {
+    fieldErrors.value = appointmentFormErrors(form)
+    if (Object.keys(fieldErrors.value).length) return null
+  }
   isSubmitting.value = true
   try {
-    if (!await savePanels()) return
+    if (!await savePanels()) return null
+    if (isFinal.value) {
+      toast.add({ title: 'Alterações salvas', color: 'success' })
+      return { saved: null }
+    }
     const saved = props.appointment
       ? await appointments.update(props.appointment.id, formToSchedule(form))
       : await appointments.create(formToAppointmentInput(form))
     toast.add({ title: isEdit.value ? 'Consulta atualizada' : 'Consulta agendada', color: 'success' })
-    close()
-    emit('saved', saved)
+    return { saved }
   } catch (err) {
     showError(err, 'Não foi possível salvar a consulta.')
+    return null
   } finally {
     isSubmitting.value = false
   }
 }
 
-/** "Salvar e fechar" da confirmação: consulta finalizada não regrava a agenda, só os painéis. */
+function finish({ saved }: Persisted) {
+  close()
+  if (saved) emit('saved', saved)
+}
+
+async function save() {
+  const done = await persist()
+  if (done) finish(done)
+}
+
+/** "Salvar e fechar" / "Salvar e sair" da confirmação: consulta finalizada não regrava a agenda, só os painéis. */
 async function saveAndClose() {
-  if (!isFinal.value) return await save()
-  formError.value = null
-  isSubmitting.value = true
-  try {
-    if (await savePanels()) close()
-  } finally {
-    isSubmitting.value = false
-  }
+  const to = leaveTo.value
+  const done = await persist()
+  if (!done) return
+  if (!to) return finish(done)
+  if (done.saved) emit('saved', done.saved)
+  await leave(to)
 }
 
 async function confirmCancel() {
@@ -332,11 +389,13 @@ async function confirmCancel() {
               <span class="text-ui text-default truncate">{{ shownPatientName }}</span>
               <UButton
                 v-if="appointment"
-                :to="`/patients/${appointment.patient_id}`"
+                :to="patientPath"
                 variant="link"
                 color="primary"
                 size="xs"
                 icon="i-lucide-external-link"
+                data-testid="open-patient"
+                @click="onLeaveClick($event, patientPath)"
               >
                 Abrir ficha
               </UButton>
@@ -467,12 +526,13 @@ async function confirmCancel() {
 
           <UButton
             v-if="appointment && canWriteNote"
-            :to="`/patients/${appointment.patient_id}?tab=odontogram&appointment=${appointment.id}`"
+            :to="odontogramPath"
             variant="soft"
             color="primary"
             size="sm"
             icon="i-lucide-smile"
             data-testid="open-odontogram"
+            @click="onLeaveClick($event, odontogramPath)"
           >
             Abrir odontograma
           </UButton>
@@ -522,16 +582,16 @@ async function confirmCancel() {
               variant="soft"
               icon="i-lucide-triangle-alert"
               title="Alterações não salvas"
-              description="A nota da visita ou os procedimentos realizados têm alterações que ainda não foram salvas. Ao fechar, elas são perdidas."
+              :description="`A nota da visita ou os procedimentos realizados têm alterações que ainda não foram salvas. Ao ${leaveTo ? 'sair' : 'fechar'}, elas são perdidas.`"
             />
             <div class="flex flex-col-reverse gap-3 sm:flex-row sm:justify-end">
               <UButton
                 variant="ghost"
                 color="neutral"
                 data-testid="unsaved-discard"
-                @click="close"
+                @click="discard"
               >
-                Descartar e fechar
+                {{ leaveTo ? 'Descartar e sair' : 'Descartar e fechar' }}
               </UButton>
               <UButton
                 variant="outline"
@@ -548,7 +608,7 @@ async function confirmCancel() {
                 data-testid="unsaved-save"
                 @click="saveAndClose"
               >
-                Salvar e fechar
+                {{ leaveTo ? 'Salvar e sair' : 'Salvar e fechar' }}
               </UButton>
             </div>
           </div>
