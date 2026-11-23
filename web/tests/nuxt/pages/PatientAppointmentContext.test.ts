@@ -18,6 +18,7 @@ const patient = {
 function mockApi() {
   fetchMock.mockImplementation(async (path) => {
     if (path === '/patients/p1') return { data: patient }
+    if (path === '/patients/p1/anamnesis') return { data: null }
     return { data: [], meta: { page: 1, page_size: 20, total: 0 } }
   })
 }

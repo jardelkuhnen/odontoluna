@@ -3,7 +3,7 @@
  * Ficha do paciente: cabeçalho fixo, dados pessoais, contato, próxima consulta
  * notas e orçamentos. "Pagamentos" é preenchido pela entrega dele.
  */
-import type { Patient } from '~/types/api'
+import type { Anamnesis, Patient } from '~/types/api'
 import { ApiError } from '~/composables/useApi'
 
 const route = useRoute()
@@ -45,6 +45,36 @@ const { data: patient, status, error } = await useAsyncData(
 )
 
 const notFound = computed(() => patient.value === null && !error.value)
+
+// Anamnese: undefined enquanto carrega, null quando ainda não foi preenchida.
+// Falha ao carregar não derruba a ficha (o useApi já avisou).
+const anamnesis = ref<Anamnesis | null | undefined>(undefined)
+const canEditAnamnesis = computed(() => auth.hasRole(...ANAMNESIS_EDIT_ROLES))
+const isAnamnesisOpen = ref(false)
+
+async function loadAnamnesis(id: string) {
+  anamnesis.value = undefined
+  try {
+    anamnesis.value = await patients.getAnamnesis(id)
+  } catch {
+    anamnesis.value = undefined
+  }
+}
+
+watch(() => patient.value?.id, (id) => {
+  if (id) loadAnamnesis(id)
+}, { immediate: true })
+
+function onAnamnesisSaved(a: Anamnesis) {
+  anamnesis.value = a
+}
+
+/** "Ver anamnese": abre o resumo e rola até o card. */
+async function showAnamnesis() {
+  if (tab.value !== 'summary') setTab('summary')
+  await nextTick()
+  document.getElementById('anamnese')?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+}
 
 useSeoMeta({
   title: () => patient.value ? `${patientDisplayName(patient.value)} · OdontoLuna` : 'Paciente · OdontoLuna'
@@ -126,6 +156,13 @@ function goBack() {
         @unarchive="setArchived(false)"
       />
 
+      <PatientAlertsBanner
+        :anamnesis="anamnesis"
+        :can-edit="canEditAnamnesis"
+        @open="showAnamnesis"
+        @edit="isAnamnesisOpen = true"
+      />
+
       <div
         v-if="isArchived"
         class="alert-surface-info rounded-token-md px-3 py-2 flex flex-wrap items-center justify-between gap-3"
@@ -172,6 +209,11 @@ function goBack() {
             :patient="patient"
             :age="age"
             @edit="isEditOpen = true"
+          />
+          <PatientAnamnesisCard
+            :anamnesis="anamnesis"
+            :can-edit="canEditAnamnesis"
+            @edit="isAnamnesisOpen = true"
           />
           <ContactInfoCard
             :patient="patient"
@@ -224,6 +266,15 @@ function goBack() {
           <PatientPaymentsCard :patient="patient" />
         </div>
       </div>
+
+      <PatientAnamnesisModal
+        v-if="canEditAnamnesis && anamnesis !== undefined"
+        v-model:open="isAnamnesisOpen"
+        :patient-id="patient.id"
+        :patient-name="patientDisplayName(patient)"
+        :anamnesis="anamnesis"
+        @saved="onAnamnesisSaved"
+      />
 
       <PatientFormModal
         v-model:open="isEditOpen"

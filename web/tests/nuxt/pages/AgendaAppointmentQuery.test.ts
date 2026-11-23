@@ -35,6 +35,7 @@ function mockApi() {
     if (path === '/professionals') return { data: [{ id: 'd1', name: 'Dra. Ana' }] }
     const m = /^\/appointments\/([^/]+)$/.exec(path)
     if (m) return await getResult(m[1]!)
+    if (path.endsWith('/anamnesis')) return { data: null }
     return { data: [] }
   })
 }

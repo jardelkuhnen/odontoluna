@@ -4,7 +4,7 @@
  * os valores de `preset` (slot clicado ou arrastado na grade). Conflito de
  * horário (409) mostra a consulta que ocupa a sala ou o dentista.
  */
-import type { Appointment, ClinicHour, Patient, Professional, Room } from '~/types/api'
+import type { Anamnesis, Appointment, ClinicHour, Patient, Professional, Room } from '~/types/api'
 import type { AppointmentForm } from '~/composables/useAppointments'
 import { ApiError } from '~/composables/useApi'
 
@@ -39,6 +39,7 @@ const emit = defineEmits<{
 const appointments = useAppointments()
 const toast = useToast()
 const auth = useAuth()
+const patients = usePatients()
 
 const form = reactive<AppointmentForm>(newAppointmentForm({ date: '', start: 0, end: 0 }))
 const patient = ref<Patient | null>(null)
@@ -76,6 +77,23 @@ const shownPatientName = computed(() =>
 )
 const roomItems = computed(() => props.rooms.map(r => ({ label: r.name, value: r.id })))
 const patientPath = computed(() => props.appointment ? `/patients/${props.appointment.patient_id}` : '')
+
+/**
+ * Alerta clínico do paciente da consulta (ou do escolhido na nova consulta):
+ * undefined enquanto carrega ou sem paciente, null sem anamnese (JBK-164).
+ */
+const alertPatientId = computed(() => props.appointment?.patient_id ?? patient.value?.id ?? null)
+const anamnesis = ref<Anamnesis | null | undefined>(undefined)
+watch([() => props.open, alertPatientId], async ([isOpen, id]) => {
+  anamnesis.value = undefined
+  if (!isOpen || !id) return
+  try {
+    const a = await patients.getAnamnesis(id)
+    if (alertPatientId.value === id) anamnesis.value = a
+  } catch {
+    // Sem o alerta a consulta continua utilizável; o useApi já avisou.
+  }
+}, { immediate: true })
 const odontogramPath = computed(() =>
   props.appointment ? `${patientPath.value}?tab=odontogram&appointment=${props.appointment.id}` : ''
 )
@@ -445,6 +463,15 @@ async function confirmCancel() {
                 </UButton>
               </div>
             </div>
+
+            <PatientAlertsBanner
+              v-if="alertPatientId"
+              :anamnesis="anamnesis"
+              compact
+              :to="appointment ? patientPath : undefined"
+              :no-link="!appointment"
+              @link-click="onLeaveClick($event, patientPath)"
+            />
 
             <div
               v-if="appointment"
