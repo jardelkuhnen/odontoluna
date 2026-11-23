@@ -66,17 +66,23 @@ consultas, orçamentos, tratamentos, notas, faturas, fotos, e-mails, etc.
 
 ## Histórico clínico
 
-### Histórico médico
-Registro das doenças sistêmicas, cirurgias anteriores e contexto médico
-relevante do paciente.
+### Histórico médico (anamnese)
+Anamnese estruturada, uma por paciente: condições sistêmicas marcadas
+(hipertensão, diabetes, cardiopatia, coagulopatia, anticoagulante,
+bisfosfonato, gestação e outras), classificação ASA (I a IV), alertas
+rápidos e histórico médico e cirúrgico. Admin e dentista editam; a
+recepção só vê. Registra quem atualizou por último.
 
 ### Alergias e medicamentos
-Cadastro de alergias e medicações em uso, que geram alertas visíveis no
-cabeçalho do paciente durante o atendimento.
+Alergias e medicações em uso dentro da anamnese. Alergias, contraindicações
+e ASA III/IV aparecem no alerta crítico (`PatientAlertsBanner`) no topo da
+ficha e dentro da consulta na agenda; gestação, diabetes, hipertensão e
+ASA II aparecem no alerta de atenção.
 
 ### Contato de emergência e responsável legal
-Registro do contato de emergência e do responsável legal (para menores ou
-pacientes tutelados).
+Registro do contato de emergência e do responsável legal (nome, CPF,
+telefone e parentesco). Para menor de 18 anos o responsável é obrigatório:
+nome e CPF ou telefone.
 
 ### Notas clínicas
 Notas administrativas, de diagnóstico, de tratamento, de plano e de
