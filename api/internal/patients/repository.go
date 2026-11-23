@@ -27,7 +27,9 @@ func (r *Repository) Create(ctx context.Context, clinicID uuid.UUID, d Data) (Pa
 		BirthDate: d.BirthDate, Sex: sexToDB(d.Sex), Phone: d.Phone, Whatsapp: d.WhatsApp,
 		Email: d.Email, ZipCode: d.ZipCode, Street: d.Street, Number: d.Number,
 		Complement: d.Complement, District: d.District, City: d.City, State: d.State,
-		Notes: d.Notes,
+		Notes: d.Notes, GuardianName: d.GuardianName, GuardianCpf: d.GuardianCPF,
+		GuardianPhone: d.GuardianPhone, GuardianRelationship: d.GuardianRelationship,
+		EmergencyContactName: d.EmergencyContactName, EmergencyContactPhone: d.EmergencyContactPhone,
 	}))
 }
 
@@ -45,7 +47,9 @@ func (r *Repository) Update(ctx context.Context, clinicID, id uuid.UUID, d Data)
 		BirthDate: d.BirthDate, Sex: sexToDB(d.Sex), Phone: d.Phone, Whatsapp: d.WhatsApp,
 		Email: d.Email, ZipCode: d.ZipCode, Street: d.Street, Number: d.Number,
 		Complement: d.Complement, District: d.District, City: d.City, State: d.State,
-		Notes: d.Notes,
+		Notes: d.Notes, GuardianName: d.GuardianName, GuardianCpf: d.GuardianCPF,
+		GuardianPhone: d.GuardianPhone, GuardianRelationship: d.GuardianRelationship,
+		EmergencyContactName: d.EmergencyContactName, EmergencyContactPhone: d.EmergencyContactPhone,
 	}))
 }
 
@@ -112,6 +116,9 @@ func toModel(p db.Patient) Patient {
 			Sex: sexFromDB(p.Sex), Phone: p.Phone, WhatsApp: p.Whatsapp, Email: p.Email,
 			ZipCode: p.ZipCode, Street: p.Street, Number: p.Number, Complement: p.Complement,
 			District: p.District, City: p.City, State: p.State, Notes: p.Notes,
+			GuardianName: p.GuardianName, GuardianCPF: p.GuardianCpf, GuardianPhone: p.GuardianPhone,
+			GuardianRelationship: p.GuardianRelationship, EmergencyContactName: p.EmergencyContactName,
+			EmergencyContactPhone: p.EmergencyContactPhone,
 		},
 		ArchivedAt: p.ArchivedAt,
 		CreatedAt:  p.CreatedAt,
@@ -133,4 +140,41 @@ func sexFromDB(s *string) *Sex {
 	}
 	v := Sex(*s)
 	return &v
+}
+
+// GetAnamnesis devolve a anamnese do paciente; nil quando ainda não foi
+// preenchida.
+func (r *Repository) GetAnamnesis(ctx context.Context, clinicID, patientID uuid.UUID) (*Anamnesis, error) {
+	row, err := r.q.GetPatientAnamnesis(ctx, db.GetPatientAnamnesisParams{ClinicID: clinicID, PatientID: patientID})
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	conds := make([]Condition, len(row.Conditions))
+	for i, c := range row.Conditions {
+		conds[i] = Condition(c)
+	}
+	return &Anamnesis{
+		PatientID: row.PatientID,
+		AnamnesisData: AnamnesisData{
+			Allergies: row.Allergies, Conditions: conds, Medications: row.Medications,
+			ASAStatus: ASAStatus(row.AsaStatus), ClinicalAlerts: row.ClinicalAlerts, Notes: row.Notes,
+		},
+		UpdatedBy: row.UpdatedBy, UpdatedByName: row.UpdatedByName, UpdatedAt: row.UpdatedAt,
+	}, nil
+}
+
+// SaveAnamnesis grava a anamnese do paciente por cima da anterior.
+func (r *Repository) SaveAnamnesis(ctx context.Context, clinicID, patientID, userID uuid.UUID, d AnamnesisData) error {
+	conds := make([]string, len(d.Conditions))
+	for i, c := range d.Conditions {
+		conds[i] = string(c)
+	}
+	return r.q.UpsertPatientAnamnesis(ctx, db.UpsertPatientAnamnesisParams{
+		ClinicID: clinicID, PatientID: patientID, Allergies: d.Allergies, Conditions: conds,
+		Medications: d.Medications, AsaStatus: string(d.ASAStatus), ClinicalAlerts: d.ClinicalAlerts,
+		Notes: d.Notes, UpdatedBy: userID,
+	})
 }

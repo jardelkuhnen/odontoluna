@@ -49,3 +49,41 @@ func TestDemoPatientBadBirthDate(t *testing.T) {
 	_, err := demoPatient{name: "X", birth: "31/12/2000"}.data()
 	assert.Error(t, err)
 }
+
+func TestDemoMinorsHaveGuardian(t *testing.T) {
+	t.Parallel()
+	names := map[string]bool{}
+	for _, p := range demoPatients {
+		names[p.name] = true
+		d, err := p.data()
+		require.NoError(t, err, p.name)
+		// Menor de 18 em qualquer data até 2034 (a mais nova nasceu em 2016).
+		if d.BirthDate.Year() >= 2008 {
+			require.NotNil(t, d.GuardianName, p.name)
+			require.NotNil(t, d.GuardianCPF, p.name)
+			_, ok := br.NormalizeCPF(*d.GuardianCPF)
+			assert.True(t, ok, p.name)
+			_, ok = br.NormalizePhone(*d.GuardianPhone)
+			assert.True(t, ok, p.name)
+		}
+	}
+	for name := range demoGuardians {
+		assert.True(t, names[name], "guardian of unknown patient %s", name)
+	}
+	for name := range demoAnamneses {
+		assert.True(t, names[name], "anamnesis of unknown patient %s", name)
+	}
+}
+
+func TestDemoAdultOnlyEmergencyContact(t *testing.T) {
+	t.Parallel()
+	for _, p := range demoPatients {
+		if p.name != "Luciana Ferreira Gomes" {
+			continue
+		}
+		d, err := p.data()
+		require.NoError(t, err)
+		assert.Nil(t, d.GuardianCPF)
+		assert.Equal(t, "Roberto Gomes", *d.EmergencyContactName)
+	}
+}

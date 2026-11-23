@@ -47,6 +47,14 @@ type Data struct {
 	City       *string
 	State      *string
 	Notes      *string
+	// Responsável legal: exigido para menor de 18 anos (nome e CPF ou
+	// telefone). Contato de emergência é sempre opcional.
+	GuardianName          *string
+	GuardianCPF           *string
+	GuardianPhone         *string
+	GuardianRelationship  *string
+	EmergencyContactName  *string
+	EmergencyContactPhone *string
 }
 
 // ListFilter: Query busca por nome (sem acento, termos na ordem) ou, se só
@@ -77,6 +85,8 @@ func normalize(d Data, today time.Time) (Data, error) {
 	for _, p := range []**string{
 		&d.SocialName, &d.CPF, &d.Phone, &d.WhatsApp, &d.Email, &d.ZipCode, &d.Street,
 		&d.Number, &d.Complement, &d.District, &d.City, &d.State, &d.Notes,
+		&d.GuardianName, &d.GuardianCPF, &d.GuardianPhone, &d.GuardianRelationship,
+		&d.EmergencyContactName, &d.EmergencyContactPhone,
 	} {
 		*p = clean(*p)
 	}
@@ -85,17 +95,45 @@ func normalize(d Data, today time.Time) (Data, error) {
 	d.WhatsApp = apply(d.WhatsApp, br.NormalizePhone)
 	d.ZipCode = apply(d.ZipCode, br.NormalizeCEP)
 	d.State = apply(d.State, br.NormalizeUF)
+	d.GuardianCPF = apply(d.GuardianCPF, br.NormalizeCPF)
+	d.GuardianPhone = apply(d.GuardianPhone, br.NormalizePhone)
+	d.EmergencyContactPhone = apply(d.EmergencyContactPhone, br.NormalizePhone)
 	if d.Email != nil {
 		e := strings.ToLower(*d.Email)
 		d.Email = &e
 	}
 	if d.BirthDate != nil && (d.BirthDate.After(today) || d.BirthDate.Before(minBirthDate)) {
 		fields["birth_date"] = "Data de nascimento inválida"
+	} else if isMinor(d.BirthDate, today) {
+		if d.GuardianName == nil {
+			fields["guardian_name"] = "Obrigatório para paciente menor de 18 anos"
+		}
+		if d.GuardianCPF == nil && d.GuardianPhone == nil {
+			fields["guardian_cpf"] = "Informe o CPF ou o telefone do responsável"
+		}
 	}
 	if len(fields) > 0 {
 		return Data{}, httpx.ValidationError(fields)
 	}
 	return d, nil
+}
+
+// adultAge é a maioridade civil (Código Civil, art. 5º).
+const adultAge = 18
+
+// age é a idade em anos completos em today (datas sem hora, em UTC).
+func age(birth, today time.Time) int {
+	years := today.Year() - birth.Year()
+	if today.Month() < birth.Month() || (today.Month() == birth.Month() && today.Day() < birth.Day()) {
+		years--
+	}
+	return years
+}
+
+// isMinor diz se o paciente tem menos de 18 anos em today. Sem data de
+// nascimento não dá para saber: não é menor.
+func isMinor(birth *time.Time, today time.Time) bool {
+	return birth != nil && age(*birth, today) < adultAge
 }
 
 // clean tira espaços das pontas; texto vazio vira nil.

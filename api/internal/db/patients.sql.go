@@ -47,32 +47,42 @@ func (q *Queries) CountPatients(ctx context.Context, arg CountPatientsParams) (i
 const createPatient = `-- name: CreatePatient :one
 insert into patients (
   clinic_id, full_name, social_name, cpf, birth_date, sex, phone, whatsapp, email,
-  zip_code, street, number, complement, district, city, state, notes
+  zip_code, street, number, complement, district, city, state, notes,
+  guardian_name, guardian_cpf, guardian_phone, guardian_relationship,
+  emergency_contact_name, emergency_contact_phone
 ) values (
   $1, $2, $3, $4, $5, $6, $7, $8, $9,
-  $10, $11, $12, $13, $14, $15, $16, $17
+  $10, $11, $12, $13, $14, $15, $16, $17,
+  $18, $19, $20, $21,
+  $22, $23
 )
-returning id, clinic_id, full_name, social_name, cpf, birth_date, sex, phone, whatsapp, email, zip_code, street, number, complement, district, city, state, notes, archived_at, created_at, updated_at
+returning id, clinic_id, full_name, social_name, cpf, birth_date, sex, phone, whatsapp, email, zip_code, street, number, complement, district, city, state, notes, archived_at, created_at, updated_at, guardian_name, guardian_cpf, guardian_phone, guardian_relationship, emergency_contact_name, emergency_contact_phone
 `
 
 type CreatePatientParams struct {
-	ClinicID   uuid.UUID
-	FullName   string
-	SocialName *string
-	Cpf        *string
-	BirthDate  *time.Time
-	Sex        *string
-	Phone      *string
-	Whatsapp   *string
-	Email      *string
-	ZipCode    *string
-	Street     *string
-	Number     *string
-	Complement *string
-	District   *string
-	City       *string
-	State      *string
-	Notes      *string
+	ClinicID              uuid.UUID
+	FullName              string
+	SocialName            *string
+	Cpf                   *string
+	BirthDate             *time.Time
+	Sex                   *string
+	Phone                 *string
+	Whatsapp              *string
+	Email                 *string
+	ZipCode               *string
+	Street                *string
+	Number                *string
+	Complement            *string
+	District              *string
+	City                  *string
+	State                 *string
+	Notes                 *string
+	GuardianName          *string
+	GuardianCpf           *string
+	GuardianPhone         *string
+	GuardianRelationship  *string
+	EmergencyContactName  *string
+	EmergencyContactPhone *string
 }
 
 func (q *Queries) CreatePatient(ctx context.Context, arg CreatePatientParams) (Patient, error) {
@@ -94,6 +104,12 @@ func (q *Queries) CreatePatient(ctx context.Context, arg CreatePatientParams) (P
 		arg.City,
 		arg.State,
 		arg.Notes,
+		arg.GuardianName,
+		arg.GuardianCpf,
+		arg.GuardianPhone,
+		arg.GuardianRelationship,
+		arg.EmergencyContactName,
+		arg.EmergencyContactPhone,
 	)
 	var i Patient
 	err := row.Scan(
@@ -118,12 +134,18 @@ func (q *Queries) CreatePatient(ctx context.Context, arg CreatePatientParams) (P
 		&i.ArchivedAt,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.GuardianName,
+		&i.GuardianCpf,
+		&i.GuardianPhone,
+		&i.GuardianRelationship,
+		&i.EmergencyContactName,
+		&i.EmergencyContactPhone,
 	)
 	return i, err
 }
 
 const getPatient = `-- name: GetPatient :one
-select id, clinic_id, full_name, social_name, cpf, birth_date, sex, phone, whatsapp, email, zip_code, street, number, complement, district, city, state, notes, archived_at, created_at, updated_at from patients
+select id, clinic_id, full_name, social_name, cpf, birth_date, sex, phone, whatsapp, email, zip_code, street, number, complement, district, city, state, notes, archived_at, created_at, updated_at, guardian_name, guardian_cpf, guardian_phone, guardian_relationship, emergency_contact_name, emergency_contact_phone from patients
 where id = $1 and clinic_id = $2
 `
 
@@ -157,12 +179,68 @@ func (q *Queries) GetPatient(ctx context.Context, arg GetPatientParams) (Patient
 		&i.ArchivedAt,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.GuardianName,
+		&i.GuardianCpf,
+		&i.GuardianPhone,
+		&i.GuardianRelationship,
+		&i.EmergencyContactName,
+		&i.EmergencyContactPhone,
+	)
+	return i, err
+}
+
+const getPatientAnamnesis = `-- name: GetPatientAnamnesis :one
+select a.id, a.clinic_id, a.patient_id, a.allergies, a.conditions, a.medications, a.asa_status, a.clinical_alerts, a.notes, a.updated_by, a.created_at, a.updated_at, u.name as updated_by_name
+from patient_anamneses a
+join users u on u.id = a.updated_by and u.clinic_id = a.clinic_id
+where a.clinic_id = $1 and a.patient_id = $2
+`
+
+type GetPatientAnamnesisParams struct {
+	ClinicID  uuid.UUID
+	PatientID uuid.UUID
+}
+
+type GetPatientAnamnesisRow struct {
+	ID             uuid.UUID
+	ClinicID       uuid.UUID
+	PatientID      uuid.UUID
+	Allergies      []string
+	Conditions     []string
+	Medications    string
+	AsaStatus      string
+	ClinicalAlerts string
+	Notes          string
+	UpdatedBy      uuid.UUID
+	CreatedAt      time.Time
+	UpdatedAt      time.Time
+	UpdatedByName  string
+}
+
+// Anamnese do paciente com o nome de quem atualizou por último.
+func (q *Queries) GetPatientAnamnesis(ctx context.Context, arg GetPatientAnamnesisParams) (GetPatientAnamnesisRow, error) {
+	row := q.db.QueryRow(ctx, getPatientAnamnesis, arg.ClinicID, arg.PatientID)
+	var i GetPatientAnamnesisRow
+	err := row.Scan(
+		&i.ID,
+		&i.ClinicID,
+		&i.PatientID,
+		&i.Allergies,
+		&i.Conditions,
+		&i.Medications,
+		&i.AsaStatus,
+		&i.ClinicalAlerts,
+		&i.Notes,
+		&i.UpdatedBy,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+		&i.UpdatedByName,
 	)
 	return i, err
 }
 
 const listActivePatientsByPhone = `-- name: ListActivePatientsByPhone :many
-select id, clinic_id, full_name, social_name, cpf, birth_date, sex, phone, whatsapp, email, zip_code, street, number, complement, district, city, state, notes, archived_at, created_at, updated_at from patients
+select id, clinic_id, full_name, social_name, cpf, birth_date, sex, phone, whatsapp, email, zip_code, street, number, complement, district, city, state, notes, archived_at, created_at, updated_at, guardian_name, guardian_cpf, guardian_phone, guardian_relationship, emergency_contact_name, emergency_contact_phone from patients
 where clinic_id = $1 and archived_at is null
   and (phone = $2::text or whatsapp = $2::text)
 order by created_at, id
@@ -205,6 +283,12 @@ func (q *Queries) ListActivePatientsByPhone(ctx context.Context, arg ListActiveP
 			&i.ArchivedAt,
 			&i.CreatedAt,
 			&i.UpdatedAt,
+			&i.GuardianName,
+			&i.GuardianCpf,
+			&i.GuardianPhone,
+			&i.GuardianRelationship,
+			&i.EmergencyContactName,
+			&i.EmergencyContactPhone,
 		); err != nil {
 			return nil, err
 		}
@@ -218,7 +302,7 @@ func (q *Queries) ListActivePatientsByPhone(ctx context.Context, arg ListActiveP
 
 const listPatients = `-- name: ListPatients :many
 
-select id, clinic_id, full_name, social_name, cpf, birth_date, sex, phone, whatsapp, email, zip_code, street, number, complement, district, city, state, notes, archived_at, created_at, updated_at from patients
+select id, clinic_id, full_name, social_name, cpf, birth_date, sex, phone, whatsapp, email, zip_code, street, number, complement, district, city, state, notes, archived_at, created_at, updated_at, guardian_name, guardian_cpf, guardian_phone, guardian_relationship, emergency_contact_name, emergency_contact_phone from patients
 where clinic_id = $1
   and (archived_at is not null) = $2::bool
   and ($3::text = ''
@@ -282,6 +366,12 @@ func (q *Queries) ListPatients(ctx context.Context, arg ListPatientsParams) ([]P
 			&i.ArchivedAt,
 			&i.CreatedAt,
 			&i.UpdatedAt,
+			&i.GuardianName,
+			&i.GuardianCpf,
+			&i.GuardianPhone,
+			&i.GuardianRelationship,
+			&i.EmergencyContactName,
+			&i.EmergencyContactPhone,
 		); err != nil {
 			return nil, err
 		}
@@ -316,7 +406,7 @@ update patients set
   archived_at = case when $1::bool then coalesce(archived_at, now()) end,
   updated_at = now()
 where id = $2 and clinic_id = $3
-returning id, clinic_id, full_name, social_name, cpf, birth_date, sex, phone, whatsapp, email, zip_code, street, number, complement, district, city, state, notes, archived_at, created_at, updated_at
+returning id, clinic_id, full_name, social_name, cpf, birth_date, sex, phone, whatsapp, email, zip_code, street, number, complement, district, city, state, notes, archived_at, created_at, updated_at, guardian_name, guardian_cpf, guardian_phone, guardian_relationship, emergency_contact_name, emergency_contact_phone
 `
 
 type SetPatientArchivedParams struct {
@@ -351,6 +441,12 @@ func (q *Queries) SetPatientArchived(ctx context.Context, arg SetPatientArchived
 		&i.ArchivedAt,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.GuardianName,
+		&i.GuardianCpf,
+		&i.GuardianPhone,
+		&i.GuardianRelationship,
+		&i.EmergencyContactName,
+		&i.EmergencyContactPhone,
 	)
 	return i, err
 }
@@ -361,30 +457,40 @@ update patients set
   sex = $5, phone = $6, whatsapp = $7, email = $8,
   zip_code = $9, street = $10, number = $11, complement = $12,
   district = $13, city = $14, state = $15, notes = $16,
+  guardian_name = $17, guardian_cpf = $18, guardian_phone = $19,
+  guardian_relationship = $20,
+  emergency_contact_name = $21,
+  emergency_contact_phone = $22,
   updated_at = now()
-where id = $17 and clinic_id = $18
-returning id, clinic_id, full_name, social_name, cpf, birth_date, sex, phone, whatsapp, email, zip_code, street, number, complement, district, city, state, notes, archived_at, created_at, updated_at
+where id = $23 and clinic_id = $24
+returning id, clinic_id, full_name, social_name, cpf, birth_date, sex, phone, whatsapp, email, zip_code, street, number, complement, district, city, state, notes, archived_at, created_at, updated_at, guardian_name, guardian_cpf, guardian_phone, guardian_relationship, emergency_contact_name, emergency_contact_phone
 `
 
 type UpdatePatientParams struct {
-	FullName   string
-	SocialName *string
-	Cpf        *string
-	BirthDate  *time.Time
-	Sex        *string
-	Phone      *string
-	Whatsapp   *string
-	Email      *string
-	ZipCode    *string
-	Street     *string
-	Number     *string
-	Complement *string
-	District   *string
-	City       *string
-	State      *string
-	Notes      *string
-	ID         uuid.UUID
-	ClinicID   uuid.UUID
+	FullName              string
+	SocialName            *string
+	Cpf                   *string
+	BirthDate             *time.Time
+	Sex                   *string
+	Phone                 *string
+	Whatsapp              *string
+	Email                 *string
+	ZipCode               *string
+	Street                *string
+	Number                *string
+	Complement            *string
+	District              *string
+	City                  *string
+	State                 *string
+	Notes                 *string
+	GuardianName          *string
+	GuardianCpf           *string
+	GuardianPhone         *string
+	GuardianRelationship  *string
+	EmergencyContactName  *string
+	EmergencyContactPhone *string
+	ID                    uuid.UUID
+	ClinicID              uuid.UUID
 }
 
 func (q *Queries) UpdatePatient(ctx context.Context, arg UpdatePatientParams) (Patient, error) {
@@ -405,6 +511,12 @@ func (q *Queries) UpdatePatient(ctx context.Context, arg UpdatePatientParams) (P
 		arg.City,
 		arg.State,
 		arg.Notes,
+		arg.GuardianName,
+		arg.GuardianCpf,
+		arg.GuardianPhone,
+		arg.GuardianRelationship,
+		arg.EmergencyContactName,
+		arg.EmergencyContactPhone,
 		arg.ID,
 		arg.ClinicID,
 	)
@@ -431,6 +543,56 @@ func (q *Queries) UpdatePatient(ctx context.Context, arg UpdatePatientParams) (P
 		&i.ArchivedAt,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.GuardianName,
+		&i.GuardianCpf,
+		&i.GuardianPhone,
+		&i.GuardianRelationship,
+		&i.EmergencyContactName,
+		&i.EmergencyContactPhone,
 	)
 	return i, err
+}
+
+const upsertPatientAnamnesis = `-- name: UpsertPatientAnamnesis :exec
+insert into patient_anamneses (
+  clinic_id, patient_id, allergies, conditions, medications, asa_status,
+  clinical_alerts, notes, updated_by
+) values (
+  $1, $2, $3, $4, $5, $6,
+  $7, $8, $9
+)
+on conflict (clinic_id, patient_id) do update set
+  allergies = excluded.allergies, conditions = excluded.conditions,
+  medications = excluded.medications, asa_status = excluded.asa_status,
+  clinical_alerts = excluded.clinical_alerts, notes = excluded.notes,
+  updated_by = excluded.updated_by, updated_at = now()
+where patient_anamneses.clinic_id = $1
+`
+
+type UpsertPatientAnamnesisParams struct {
+	ClinicID       uuid.UUID
+	PatientID      uuid.UUID
+	Allergies      []string
+	Conditions     []string
+	Medications    string
+	AsaStatus      string
+	ClinicalAlerts string
+	Notes          string
+	UpdatedBy      uuid.UUID
+}
+
+// Uma anamnese por paciente: grava por cima da anterior.
+func (q *Queries) UpsertPatientAnamnesis(ctx context.Context, arg UpsertPatientAnamnesisParams) error {
+	_, err := q.db.Exec(ctx, upsertPatientAnamnesis,
+		arg.ClinicID,
+		arg.PatientID,
+		arg.Allergies,
+		arg.Conditions,
+		arg.Medications,
+		arg.AsaStatus,
+		arg.ClinicalAlerts,
+		arg.Notes,
+		arg.UpdatedBy,
+	)
+	return err
 }
