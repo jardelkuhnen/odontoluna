@@ -80,9 +80,36 @@ const odontogramPath = computed(() =>
   props.appointment ? `${patientPath.value}?tab=odontogram&appointment=${props.appointment.id}` : ''
 )
 
+/**
+ * Consulta existente mostra a agenda resumida numa faixa e os campos só ao
+ * remarcar, para o prontuário ficar no topo durante o atendimento (JBK-161).
+ * Agendada ou confirmada abre com os campos; da chegada em diante, recolhida.
+ * Finalizada não muda de agenda: recolhida e sem o botão.
+ */
+const isEditingSchedule = ref(false)
+const showScheduleFields = computed(() => !isEdit.value || isEditingSchedule.value)
+const summaryRoom = computed(() => props.rooms.find(r => r.id === form.roomId))
+const summaryDentist = computed(() =>
+  props.professionals.find(p => p.id === form.dentistId)?.name ?? props.appointment?.dentist_name ?? ''
+)
+
+function resetScheduleEditing() {
+  const status = props.appointment?.status
+  isEditingSchedule.value = status === 'scheduled' || status === 'confirmed'
+}
+
+// Avançar o status com o modal aberto (ex.: chegada) recolhe a agenda.
+watch(() => props.appointment?.status, resetScheduleEditing)
+
+// Erro de validação ou conflito de horário abre os campos para corrigir.
+watch([fieldErrors, conflict], ([errors, busy]) => {
+  if (busy || Object.keys(errors).length) isEditingSchedule.value = true
+})
+
 watch(() => props.open, (isOpen) => {
   if (!isOpen) return
   const a = props.appointment
+  resetScheduleEditing()
   Object.assign(form, a ? appointmentToForm(a) : props.preset ?? newAppointmentForm({ date: '', start: 0, end: 0 }))
   patient.value = a ? null : props.lockedPatient
   fieldErrors.value = {}
@@ -380,162 +407,240 @@ async function confirmCancel() {
             </div>
             <div
               v-else
-              class="flex items-center gap-3"
+              class="flex flex-wrap items-center justify-between gap-x-3 gap-y-2"
             >
-              <UAvatar
-                :text="patientInitials(shownPatientName)"
-                size="sm"
-              />
-              <span class="text-ui text-default truncate">{{ shownPatientName }}</span>
-              <UButton
+              <div class="flex items-center gap-3 min-w-0">
+                <UAvatar
+                  :text="patientInitials(shownPatientName)"
+                  size="sm"
+                />
+                <span class="text-ui text-default truncate">{{ shownPatientName }}</span>
+              </div>
+              <div
                 v-if="appointment"
-                :to="patientPath"
+                class="flex flex-wrap items-center gap-2"
+              >
+                <UButton
+                  :to="patientPath"
+                  variant="ghost"
+                  color="primary"
+                  size="xs"
+                  icon="i-lucide-external-link"
+                  data-testid="open-patient"
+                  @click="onLeaveClick($event, patientPath)"
+                >
+                  Abrir ficha
+                </UButton>
+                <UButton
+                  v-if="canWriteNote"
+                  :to="odontogramPath"
+                  variant="soft"
+                  color="primary"
+                  size="xs"
+                  icon="i-lucide-smile"
+                  data-testid="open-odontogram"
+                  @click="onLeaveClick($event, odontogramPath)"
+                >
+                  Abrir odontograma
+                </UButton>
+              </div>
+            </div>
+
+            <div
+              v-if="appointment"
+              class="flex flex-wrap sm:flex-nowrap items-start justify-between gap-x-3 gap-y-1 rounded-token-md bg-surface-muted px-3 py-2"
+              data-testid="schedule-summary"
+            >
+              <dl class="flex sm:flex-1 flex-wrap items-center gap-x-4 gap-y-1 text-ui text-default min-w-0">
+                <div class="flex items-center gap-1.5">
+                  <dt class="sr-only">
+                    Data e horário
+                  </dt>
+                  <UIcon
+                    name="i-lucide-calendar"
+                    class="text-subtle shrink-0"
+                    aria-hidden="true"
+                  />
+                  <dd class="tnum">
+                    {{ formatDate(form.date) }} · {{ form.start }} – {{ form.end }}
+                  </dd>
+                </div>
+                <div
+                  v-if="summaryRoom"
+                  class="flex items-center gap-1.5"
+                >
+                  <dt class="sr-only">
+                    Sala
+                  </dt>
+                  <span
+                    class="w-2.5 h-2.5 rounded-full shrink-0"
+                    :style="{ backgroundColor: summaryRoom.color }"
+                    aria-hidden="true"
+                  />
+                  <dd>{{ summaryRoom.name }}</dd>
+                </div>
+                <div class="flex items-center gap-1.5">
+                  <dt class="sr-only">
+                    Dentista
+                  </dt>
+                  <UIcon
+                    name="i-lucide-stethoscope"
+                    class="text-subtle shrink-0"
+                    aria-hidden="true"
+                  />
+                  <dd>{{ summaryDentist }}</dd>
+                </div>
+                <div
+                  v-if="form.reason"
+                  class="flex items-center gap-1.5 basis-full min-w-0"
+                >
+                  <dt class="sr-only">
+                    Motivo
+                  </dt>
+                  <dd class="text-subtle truncate">
+                    {{ form.reason }}
+                  </dd>
+                </div>
+              </dl>
+              <UButton
+                v-if="!isFinal"
                 variant="link"
                 color="primary"
                 size="xs"
-                icon="i-lucide-external-link"
-                data-testid="open-patient"
-                @click="onLeaveClick($event, patientPath)"
+                icon="i-lucide-calendar-cog"
+                :trailing-icon="isEditingSchedule ? 'i-lucide-chevron-up' : 'i-lucide-chevron-down'"
+                :aria-expanded="isEditingSchedule"
+                aria-controls="schedule-fields"
+                data-testid="toggle-schedule"
+                @click="isEditingSchedule = !isEditingSchedule"
               >
-                Abrir ficha
+                Remarcar / Editar dados
               </UButton>
             </div>
           </section>
 
-          <section class="space-y-3">
-            <h3 class="text-caption uppercase tracking-wide text-subtle">
-              Quando
-            </h3>
-            <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
-              <UFormField
-                label="Data"
-                name="date"
-                required
-                :error="fieldErrors.date"
-              >
-                <UInput
-                  v-model="form.date"
-                  type="date"
-                  :disabled="isFinal"
-                  class="w-full"
-                />
-              </UFormField>
-              <UFormField
-                label="Início"
-                name="starts_at"
-                required
-                :error="fieldErrors.starts_at"
-              >
-                <UInput
-                  v-model="form.start"
-                  type="time"
-                  step="900"
-                  :disabled="isFinal"
-                  class="w-full"
-                />
-              </UFormField>
-              <UFormField
-                label="Término"
-                name="ends_at"
-                required
-                :error="fieldErrors.ends_at"
-              >
-                <UInput
-                  v-model="form.end"
-                  type="time"
-                  step="900"
-                  :disabled="isFinal"
-                  class="w-full"
-                />
-              </UFormField>
-            </div>
-          </section>
-
-          <section class="space-y-3">
-            <h3 class="text-caption uppercase tracking-wide text-subtle">
-              Sala e dentista
-            </h3>
-            <UFormField
-              label="Sala"
-              name="room_id"
-              required
-              :error="fieldErrors.room_id"
-            >
-              <USelect
-                v-model="form.roomId"
-                :items="roomItems"
-                placeholder="Escolha a sala"
-                icon="i-lucide-door-open"
-                :disabled="isFinal"
-                class="w-full"
-              />
-            </UFormField>
-            <UFormField
-              label="Dentista"
-              name="dentist_id"
-              required
-              :error="fieldErrors.dentist_id"
-            >
-              <div class="flex flex-wrap gap-2">
-                <button
-                  v-for="p in professionals"
-                  :key="p.id"
-                  type="button"
-                  class="inline-flex items-center gap-2 px-3 py-1.5 rounded-token-md text-ui border transition-colors disabled:opacity-60"
-                  :class="form.dentistId === p.id
-                    ? 'border-[var(--color-primary)] bg-[var(--color-primary-soft)] text-[var(--color-primary-soft-text)]'
-                    : 'border-default text-default hover:bg-surface-muted'"
-                  :aria-pressed="form.dentistId === p.id"
-                  :disabled="isFinal"
-                  @click="form.dentistId = p.id"
+          <div
+            v-if="showScheduleFields"
+            id="schedule-fields"
+            class="space-y-6"
+            data-testid="schedule-fields"
+          >
+            <section class="space-y-3">
+              <h3 class="text-caption uppercase tracking-wide text-subtle">
+                Quando
+              </h3>
+              <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                <UFormField
+                  label="Data"
+                  name="date"
+                  required
+                  :error="fieldErrors.date"
                 >
-                  <span
-                    class="w-2.5 h-2.5 rounded-full shrink-0"
-                    :style="{ backgroundColor: p.color }"
-                    aria-hidden="true"
+                  <UInput
+                    v-model="form.date"
+                    type="date"
+                    class="w-full"
                   />
-                  {{ p.name }}
-                </button>
+                </UFormField>
+                <UFormField
+                  label="Início"
+                  name="starts_at"
+                  required
+                  :error="fieldErrors.starts_at"
+                >
+                  <UInput
+                    v-model="form.start"
+                    type="time"
+                    step="900"
+                    class="w-full"
+                  />
+                </UFormField>
+                <UFormField
+                  label="Término"
+                  name="ends_at"
+                  required
+                  :error="fieldErrors.ends_at"
+                >
+                  <UInput
+                    v-model="form.end"
+                    type="time"
+                    step="900"
+                    class="w-full"
+                  />
+                </UFormField>
               </div>
-            </UFormField>
-          </section>
+            </section>
 
-          <section class="space-y-3">
-            <UFormField
-              label="Motivo"
-              name="reason"
-              hint="Opcional"
-              :error="fieldErrors.reason"
-            >
-              <UTextarea
-                v-model="form.reason"
-                :rows="2"
-                :maxlength="500"
-                :disabled="isFinal"
-                placeholder="Ex.: avaliação, limpeza, retorno"
-                class="w-full"
-              />
-            </UFormField>
-          </section>
+            <section class="space-y-3">
+              <h3 class="text-caption uppercase tracking-wide text-subtle">
+                Sala e dentista
+              </h3>
+              <UFormField
+                label="Sala"
+                name="room_id"
+                required
+                :error="fieldErrors.room_id"
+              >
+                <USelect
+                  v-model="form.roomId"
+                  :items="roomItems"
+                  placeholder="Escolha a sala"
+                  icon="i-lucide-door-open"
+                  class="w-full"
+                />
+              </UFormField>
+              <UFormField
+                label="Dentista"
+                name="dentist_id"
+                required
+                :error="fieldErrors.dentist_id"
+              >
+                <div class="flex flex-wrap gap-2">
+                  <button
+                    v-for="p in professionals"
+                    :key="p.id"
+                    type="button"
+                    class="inline-flex items-center gap-2 px-3 py-1.5 rounded-token-md text-ui border transition-colors disabled:opacity-60"
+                    :class="form.dentistId === p.id
+                      ? 'border-[var(--color-primary)] bg-[var(--color-primary-soft)] text-[var(--color-primary-soft-text)]'
+                      : 'border-default text-default hover:bg-surface-muted'"
+                    :aria-pressed="form.dentistId === p.id"
+                    @click="form.dentistId = p.id"
+                  >
+                    <span
+                      class="w-2.5 h-2.5 rounded-full shrink-0"
+                      :style="{ backgroundColor: p.color }"
+                      aria-hidden="true"
+                    />
+                    {{ p.name }}
+                  </button>
+                </div>
+              </UFormField>
+            </section>
+
+            <section class="space-y-3">
+              <UFormField
+                label="Motivo"
+                name="reason"
+                hint="Opcional"
+                :error="fieldErrors.reason"
+              >
+                <UTextarea
+                  v-model="form.reason"
+                  :rows="2"
+                  :maxlength="500"
+                  placeholder="Ex.: avaliação, limpeza, retorno"
+                  class="w-full"
+                />
+              </UFormField>
+            </section>
+          </div>
 
           <VisitNotePanel
             v-if="appointment && canWriteNote"
             ref="visitNoteRef"
             :appointment-id="appointment.id"
           />
-
-          <UButton
-            v-if="appointment && canWriteNote"
-            :to="odontogramPath"
-            variant="soft"
-            color="primary"
-            size="sm"
-            icon="i-lucide-smile"
-            data-testid="open-odontogram"
-            @click="onLeaveClick($event, odontogramPath)"
-          >
-            Abrir odontograma
-          </UButton>
 
           <PlanSessionPanel
             v-if="appointment && canRegisterSession"
