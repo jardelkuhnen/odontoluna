@@ -607,7 +607,11 @@ macOS (bash 3.2, utilitários BSD). Requisitos, limites e comandos em
 - Branch-base é a coluna "PR para" da tabela; é nela que valem a ordem das
   migrações (§9) e o diff do teste de mutação (§11).
 
-**Release**, passo a passo (feito por pessoa, não pelo agente):
+**Release**, passo a passo. Os passos 1 e 2 (criar a branch e abrir o PR
+para a `main`) podem ser preparados pelo comando `/release`
+(`.claude/commands/release.md`); os passos 3 a 6 (merge na `main`,
+backport `main` → `develop`, tag e deploy no Render/Vercel) são feitos só
+pela pessoa, nunca pelo agente:
 
 1. Criar `release/AAAA-MM-DD` (data da release, ex.: `release/2026-11-15`) a
    partir de `origin/develop`.
