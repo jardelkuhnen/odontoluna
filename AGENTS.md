@@ -584,10 +584,11 @@ macOS (bash 3.2, utilitários BSD). Requisitos, limites e comandos em
 - Na dúvida entre duas soluções, escolher a mais simples que cumpre o
   critério de pronto.
 - Guardrails automáticos (`docs/adr/0001-guardrails-agentes.md`): hooks em
-  `.claude/settings.json` bloqueiam edições proibidas, verificam cada arquivo
-  editado e impedem encerrar com lint/testes vermelhos. Quando um hook
-  reclamar, corrija a causa; não contorne o hook nem edite os scripts de
-  `scripts/` sem tarefa que os liste.
+  `.claude/settings.json` bloqueiam edições proibidas e verificam cada arquivo
+  editado; o hook `Stop` do plugin `dev-harness` roda `scripts/verify.sh` e
+  impede encerrar com lint/testes vermelhos (bloqueia até 3 vezes seguidas).
+  Quando um hook reclamar, corrija a causa; não contorne o hook nem edite os
+  scripts de `scripts/` sem tarefa que os liste.
 
 ### Branches
 
@@ -647,8 +648,9 @@ do plugin `dev-harness@jardelkuhnen-marketplace`.
      resumo (`orca linear comment add --current --body-file -`);
    - mover a issue para `In Review`.
 4. Só encerrar após o passo 3. Bloqueado ou com dúvida que impede concluir:
-   comentar o bloqueio na issue e parar. O hook `Stop` lembra o agente quando
-   a branch tem trabalho sem PR aberto.
+   comentar o bloqueio na issue e parar. O hook `Stop` do plugin
+   `dev-harness` avisa (sem bloquear) quando a branch tem trabalho sem PR
+   aberto.
 
 ### Sessões por tarefa (skill `orca-task-sessions`)
 
@@ -672,10 +674,11 @@ OdontoLuna:
 - Banco semeado antes de uma mudança de seed não se atualiza: recrie com
   `bash scripts/wt-teardown.sh` (mantém o `.env`), `docker compose up -d
   --wait db mailpit` e `make -C api migrate seed`.
-- Armadilhas: o hook `Stop` roda a suíte do web e estoura 30 s sob carga (rode
-  o teste sozinho, confirme e deixe a carga baixar; não afrouxe teste nem
-  contorne o hook). Em vitest "unit", composables e utils não têm auto-import.
-  `colima restart` derruba todos os containers da máquina: só com autorização.
+- Armadilhas: o hook `Stop` (via `scripts/verify.sh`) roda a suíte do web e
+  estoura 30 s sob carga (rode o teste sozinho, confirme e deixe a carga
+  baixar; não afrouxe teste nem contorne o hook). Em vitest "unit",
+  composables e utils não têm auto-import. `colima restart` derruba todos os
+  containers da máquina: só com autorização.
 
 ### Migrations em ambiente autorizado (skill `odontoluna-migrations`)
 
