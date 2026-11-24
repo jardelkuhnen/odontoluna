@@ -20,7 +20,7 @@ scripts, para que agente, pessoa e CI vejam o mesmo resultado:
 |---------|------|-------|
 | Antes de editar | `.claude/settings.json` (`permissions.deny`) e `scripts/hooks/pre-edit.sh` | Bloqueia edição de `api/internal/db/**`, de migração já na `develop` e de `.env`; bloqueia comandos git destrutivos e push direto para `develop` e `main` |
 | Depois de editar | `scripts/hooks/post-edit.sh` | Só o arquivo alterado: `check-tenancy`, `check-migrations`, `gofmt` + `go vet`, `eslint` |
-| Ao encerrar | `scripts/hooks/stop-gate.sh` | Só a parte alterada: build, vet, golangci-lint, testes, lint e testes do web, drift do sqlc |
+| Ao encerrar | Hook `Stop` do plugin `dev-harness` (1.2.0+), que roda `scripts/verify.sh` | Só a parte alterada (diff da branch contra `origin/develop` + mudanças locais): tenancy, migrações, drift do sqlc, build, vet, golangci-lint, testes, lint e testes do web |
 | No PR | `.github/workflows/ci.yml` | Tudo, sempre. É o portão que vale; hooks locais podem ser contornados |
 
 Invariantes em `scripts/`:
@@ -55,6 +55,16 @@ nova), em `api/.golangci.yml`.
 - Ferramentas ausentes (`sqlc`, `golangci-lint`, `node_modules`) fazem o
   hook pular aquela verificação, nunca bloquear.
 - O `Stop` pode levar minutos quando há testes de integração; o limite é
-  900 s.
+  900 s. Depois de 3 bloqueios seguidos, o hook do plugin libera com aviso
+  de bypass para não prender a sessão.
+
+## Atualização (2026-11-24)
+
+O hook `Stop` local (`scripts/hooks/stop-gate.sh`) foi substituído pelo hook
+agnóstico do plugin `dev-harness` 1.2.0, que chama `scripts/verify.sh` com
+`VERIFY_BASE_REF`, `VERIFY_BRANCH` e `VERIFY_HEAD`. As checagens são as
+mesmas, mas passam a cobrir o diff da branch inteira (antes, só mudanças não
+commitadas). A exigência de PR aberto em worktree do Orca virou aviso, sem
+bloquear.
 - Tabela nova sem `clinic_id` exige anotação explícita com motivo, visível no
   diff e na revisão.
