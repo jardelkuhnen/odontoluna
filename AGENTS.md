@@ -585,8 +585,12 @@ macOS (bash 3.2, utilitários BSD). Requisitos, limites e comandos em
   critério de pronto.
 - Guardrails automáticos (`docs/adr/0001-guardrails-agentes.md`): hooks em
   `.claude/settings.json` bloqueiam edições proibidas e verificam cada arquivo
-  editado; o hook `Stop` do plugin `dev-harness` roda `scripts/verify.sh` e
-  impede encerrar com lint/testes vermelhos (bloqueia até 3 vezes seguidas).
+  editado; o hook `Stop` do plugin `dev-harness` (1.3.0+) roda os
+  verificadores padrão do plugin (`go.sh` em `api/`: build, vet,
+  golangci-lint e testes; `ts.sh` em `web/`: lint, typecheck e testes) e
+  depois `scripts/verify.sh`, que só faz as checagens de domínio (tenancy,
+  migrações e drift do sqlc). Impede encerrar com algo vermelho (bloqueia até
+  3 vezes seguidas).
   Quando um hook reclamar, corrija a causa; não contorne o hook nem edite os
   scripts de `scripts/` sem tarefa que os liste.
 
@@ -674,7 +678,7 @@ OdontoLuna:
 - Banco semeado antes de uma mudança de seed não se atualiza: recrie com
   `bash scripts/wt-teardown.sh` (mantém o `.env`), `docker compose up -d
   --wait db mailpit` e `make -C api migrate seed`.
-- Armadilhas: o hook `Stop` (via `scripts/verify.sh`) roda a suíte do web e
+- Armadilhas: o hook `Stop` (via `verifiers/ts.sh` do plugin) roda a suíte do web e
   estoura 30 s sob carga (rode o teste sozinho, confirme e deixe a carga
   baixar; não afrouxe teste nem contorne o hook). Em vitest "unit",
   composables e utils não têm auto-import. `colima restart` derruba todos os

@@ -1,24 +1,25 @@
 #!/usr/bin/env bash
-# Verificação do projeto chamada pelo hook Stop do plugin dev-harness
-# (stop-gate). Também roda à mão na raiz: scripts/verify.sh
+# Checagens de domínio do OdontoLuna, chamadas pelo hook Stop do plugin
+# dev-harness (stop-gate, 1.3.0+). Também roda à mão na raiz: scripts/verify.sh
 #
-# Considera o diff da branch inteira contra a base ($VERIFY_BASE_REF, padrão
-# origin/develop) mais as mudanças locais (staged, unstaged e untracked) e
-# roda só as checagens da parte alterada (AGENTS.md §13):
+# O plugin já roda antes, sozinho, os verificadores padrão da stack:
+#   verifiers/go.sh (api/go.mod) -> go build, go vet, golangci-lint, go test
+#   verifiers/ts.sh (web/)       -> lint, typecheck, CI=1 test
+# Aqui ficam só as invariantes que o compilador não vê (AGENTS.md §6 e §9),
+# sobre o diff da branch inteira contra a base ($VERIFY_BASE_REF, padrão
+# origin/develop) mais as mudanças locais (staged, unstaged e untracked):
 #   api/db/queries                  -> check-tenancy.sh
 #   api/db/migrations               -> check-migrations.sh (com BASE_REF)
 #   queries, migrations, sqlc.yaml  -> check-sqlc-drift.sh
-#   api/**/*.go                     -> go build, go vet, golangci-lint, go test
-#   web/                            -> npm run lint, CI=1 npm run test
 # Exit 0: tudo verde ou nada relevante. Exit 1: alguma checagem falhou (as
 # últimas 60 linhas de cada falha vão para o stderr).
-# Ferramenta ausente (golangci-lint, sqlc, web/node_modules) pula a checagem.
-# Nunca lê .env. Compatível com bash 3.2 e utilitários BSD (macOS).
+# sqlc ausente pula o drift (o próprio script decide). Nunca lê .env.
+# Compatível com bash 3.2 e utilitários BSD (macOS).
 set -uo pipefail
 
 cd "$(dirname "$0")/.." || exit 1
 
-# Ferramentas Go (golangci-lint, sqlc) costumam ficar fora do PATH do hook.
+# sqlc costuma ficar em $(go env GOPATH)/bin, fora do PATH do hook.
 if command -v go >/dev/null; then PATH="$PATH:$(go env GOPATH)/bin"; fi
 
 base="${VERIFY_BASE_REF:-origin/develop}"
@@ -33,9 +34,9 @@ changed=$(printf '%s\n%s\n%s\n' "$changed" \
   "$(git diff --name-only HEAD 2>/dev/null)" \
   "$(git ls-files --others --exclude-standard)" | grep -v '^$' | sort -u)
 
-relevant=$(grep -E '^api/db/(queries|migrations)/|^api/sqlc\.yaml$|^api/.*\.go$|^web/' <<<"$changed")
+relevant=$(grep -E '^api/db/(queries|migrations)/|^api/sqlc\.yaml$' <<<"$changed")
 if [ -z "$relevant" ]; then
-  echo "verify: nenhuma mudança relevante; nada a verificar"
+  echo "verify: nenhuma mudança de domínio; nada a verificar"
   exit 0
 fi
 
@@ -50,32 +51,10 @@ run() {
 
 if grep -q '^api/db/queries/' <<<"$relevant"; then run scripts/check-tenancy.sh; fi
 if grep -q '^api/db/migrations/' <<<"$relevant"; then run env BASE_REF="$base" scripts/check-migrations.sh; fi
-if grep -qE '^api/db/(queries|migrations)/|^api/sqlc\.yaml$' <<<"$relevant"; then run scripts/check-sqlc-drift.sh; fi
-
-if [ -f api/go.mod ] && grep -q '^api/.*\.go$' <<<"$relevant"; then
-  pkgs=$(grep '^api/.*\.go$' <<<"$relevant" | sed 's#^api/#./#' | xargs -n1 dirname | sort -u |
-    while read -r d; do [ -d "api/$d" ] && echo "$d"; done | tr '\n' ' ')
-  [ -n "$pkgs" ] || pkgs="./..."
-  run bash -c "cd api && go build ./... && go vet $pkgs"
-  if command -v golangci-lint >/dev/null; then
-    run bash -c "cd api && golangci-lint run $pkgs"
-  else
-    echo "verify: golangci-lint não instalado; lint do Go ignorado" >&2
-  fi
-  run bash -c "cd api && go test $pkgs"
-fi
-
-if [ -f web/package.json ] && grep -q '^web/' <<<"$relevant"; then
-  if [ -d web/node_modules ]; then
-    run bash -c "cd web && npm run --silent lint"
-    run bash -c "cd web && CI=1 npm run --silent test"
-  else
-    echo "verify: web/node_modules ausente; lint e testes do web ignorados (rode npm ci)" >&2
-  fi
-fi
+run scripts/check-sqlc-drift.sh
 
 if [ -n "$out" ]; then
-  printf 'Verificações falhando na parte alterada (AGENTS.md §13). Corrija antes de encerrar:\n\n%s' "$out" >&2
+  printf 'Checagens de domínio falhando na parte alterada (AGENTS.md §6 e §9). Corrija antes de encerrar:\n\n%s' "$out" >&2
   exit 1
 fi
 echo "verify: tudo verde"
