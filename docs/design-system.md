@@ -5,7 +5,7 @@ This document is the **single source of truth** for visual design in OdontoLuna.
 OdontoLuna is clinical software used by dentists, assistants and receptionists for **8+ hour shifts**. The design system optimises for **calm, legibility and clinical safety** in that order. Aesthetics serve those goals — they never override them.
 
 > **Companion docs**
-> - Project conventions (frontend §10): `AGENTS.md`
+> - Project conventions: `AGENTS.md`; frontend rules: `docs/frontend.md`
 > - Feature inventory: `docs/features.md`
 
 ---

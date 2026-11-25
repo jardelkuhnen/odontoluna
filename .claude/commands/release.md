@@ -4,7 +4,7 @@ argument-hint: "[AAAA-MM-DD] (padrão: hoje)"
 allowed-tools: Bash(git fetch:*), Bash(git log:*), Bash(git ls-remote:*), Bash(git describe:*), Bash(git diff:*), Bash(git rev-parse:*), Bash(git switch:*), Bash(git push -u origin release/*), Bash(gh run list:*), Bash(gh pr create:*), Bash(gh pr view:*), Bash(date:*)
 ---
 
-Prepare a release seguindo o `AGENTS.md` §14 ("Release, passo a passo").
+Prepare a release seguindo `docs/git-workflow.md` ("Release, passo a passo").
 Faça **somente** os passos 1 e 2 de lá (criar a branch e abrir o PR). Não
 mescle, não crie tag, não faça backport e não faça deploy: isso é da pessoa.
 
