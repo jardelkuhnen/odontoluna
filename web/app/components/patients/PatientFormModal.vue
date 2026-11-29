@@ -32,9 +32,14 @@ const isSubmitting = ref(false)
 const isEdit = computed(() => !!props.patient)
 const title = computed(() => isEdit.value ? 'Editar paciente' : 'Novo paciente')
 const maxBirthDate = computed(() => todayInSaoPaulo(new Date()))
+const formAge = computed(() => patientAge(form.birth_date || null, maxBirthDate.value))
+// Menor de 18: o responsável legal é obrigatório (a API devolve 422 sem ele).
+const isMinorForm = computed(() => isMinor(form.birth_date || null, maxBirthDate.value))
 
 // Reka (USelect) não aceita item com valor vazio: "não informado" usa um marcador.
 const NONE = 'none'
+const NONE_REL = 'none'
+const relationshipItems = [{ label: 'Selecione', value: NONE_REL }, ...GUARDIAN_RELATIONSHIPS.map(r => ({ label: r, value: r }))]
 const sexItems = [
   { label: 'Não informado', value: NONE },
   ...Object.entries(SEX_LABEL).map(([value, label]) => ({ label, value }))
@@ -47,6 +52,10 @@ const sex = computed({
 const state = computed({
   get: () => form.state || NONE,
   set: (v: string) => { form.state = v === NONE ? '' : v }
+})
+const relationship = computed({
+  get: () => form.guardian_relationship || NONE_REL,
+  set: (v: string) => { form.guardian_relationship = v === NONE_REL ? '' : v }
 })
 
 watch(() => props.open, (isOpen) => {
@@ -188,6 +197,15 @@ async function save() {
                   :max="maxBirthDate"
                   class="w-full tnum"
                 />
+                <template
+                  v-if="formAge !== null"
+                  #help
+                >
+                  <span
+                    class="tnum"
+                    data-testid="form-age"
+                  >{{ formAge }} {{ formAge === 1 ? 'ano' : 'anos' }}<template v-if="isMinorForm"> · menor de idade</template></span>
+                </template>
               </UFormField>
               <UFormField
                 label="Sexo"
@@ -242,6 +260,126 @@ async function save() {
                   v-model="form.email"
                   type="email"
                   class="w-full"
+                />
+              </UFormField>
+            </div>
+          </section>
+
+          <section
+            class="space-y-4"
+            :class="isMinorForm ? 'alert-surface-warning rounded-token-md p-4' : ''"
+            aria-labelledby="guardian-form-title"
+            data-testid="guardian-form"
+          >
+            <h3
+              id="guardian-form-title"
+              class="flex items-center gap-1.5 text-caption uppercase tracking-wide"
+              :class="isMinorForm ? '' : 'text-subtle'"
+            >
+              <UIcon
+                name="i-lucide-users"
+                class="w-3.5 h-3.5"
+                aria-hidden="true"
+              />
+              Responsável legal
+            </h3>
+            <p
+              v-if="isMinorForm"
+              class="text-ui"
+              data-testid="guardian-required"
+            >
+              Paciente menor de 18 anos: informe o nome e o CPF ou o telefone do responsável.
+            </p>
+            <p
+              v-else
+              class="text-caption text-muted"
+            >
+              Opcional para maiores de idade (ex.: paciente tutelado).
+            </p>
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-4 text-default">
+              <UFormField
+                label="Nome do responsável"
+                name="guardian_name"
+                :required="isMinorForm"
+                :error="fieldErrors.guardian_name"
+              >
+                <UInput
+                  v-model="form.guardian_name"
+                  autocomplete="off"
+                  class="w-full"
+                />
+              </UFormField>
+              <UFormField
+                label="Parentesco"
+                name="guardian_relationship"
+                :error="fieldErrors.guardian_relationship"
+              >
+                <USelect
+                  v-model="relationship"
+                  :items="relationshipItems"
+                  class="w-full"
+                />
+              </UFormField>
+              <UFormField
+                label="CPF do responsável"
+                name="guardian_cpf"
+                :error="fieldErrors.guardian_cpf"
+              >
+                <UInput
+                  v-model="form.guardian_cpf"
+                  inputmode="numeric"
+                  placeholder="000.000.000-00"
+                  maxlength="14"
+                  class="w-full tnum"
+                />
+              </UFormField>
+              <UFormField
+                label="Telefone do responsável"
+                name="guardian_phone"
+                :error="fieldErrors.guardian_phone"
+              >
+                <UInput
+                  v-model="form.guardian_phone"
+                  type="tel"
+                  placeholder="(00) 00000-0000"
+                  class="w-full tnum"
+                />
+              </UFormField>
+            </div>
+          </section>
+
+          <section class="space-y-4">
+            <h3 class="flex items-center gap-1.5 text-caption uppercase tracking-wide text-subtle">
+              <UIcon
+                name="i-lucide-circle-alert"
+                class="w-3.5 h-3.5"
+                aria-hidden="true"
+              />
+              Contato de emergência
+            </h3>
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+              <UFormField
+                label="Nome"
+                name="emergency_contact_name"
+                :error="fieldErrors.emergency_contact_name"
+              >
+                <UInput
+                  v-model="form.emergency_contact_name"
+                  autocomplete="off"
+                  placeholder="Ex.: Rafael Ribeiro (marido)"
+                  class="w-full"
+                />
+              </UFormField>
+              <UFormField
+                label="Telefone"
+                name="emergency_contact_phone"
+                :error="fieldErrors.emergency_contact_phone"
+              >
+                <UInput
+                  v-model="form.emergency_contact_phone"
+                  type="tel"
+                  placeholder="(00) 00000-0000"
+                  class="w-full tnum"
                 />
               </UFormField>
             </div>

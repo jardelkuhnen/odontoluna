@@ -10,6 +10,10 @@ banco e commits em inglês.
 | Dentista / recepção / administrador | `dentist` / `reception` / `admin` |
 | Sala (consultório, cadeira) | `room` |
 | Paciente | `patient` |
+| Responsável legal / contato de emergência | `guardian_*` / `emergency_contact_*` (colunas de `patients`) |
+| Anamnese | `patient_anamnesis` (tabela `patient_anamneses`, uma por paciente) |
+| Classificação ASA | `asa_status` (`I`, `II`, `III`, `IV`) |
+| Alerta clínico (banner) | `PatientAlertsBanner` (crítico = `danger`, atenção = `warning`) |
 | Documento do paciente | `patient_document` (`clinical`, `administrative`, `visit_term`) |
 | Termo de atendimento (assinatura) | `visit_term` (`appointment_id` no documento; `signatures`) |
 | Consulta | `appointment` |

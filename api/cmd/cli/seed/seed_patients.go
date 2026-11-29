@@ -41,6 +41,21 @@ var demoPatients = []demoPatient{
 	{"Sofia Mendes Carvalho", "681357924", "2016-11-23", "19988887766", patients.SexFemale, "13015000", "Rua Barão de Jaguara", "900", "Centro", "Campinas", "SP", "", "Primeira visita de odontopediatria."},
 }
 
+// demoGuardian é o responsável legal e o contato de emergência de um
+// paciente demo (exigido para menor de 18 anos).
+type demoGuardian struct {
+	name, relationship, cpfBase, phone string
+	emergencyName, emergencyPhone      string
+}
+
+// demoGuardians, pelo nome do paciente: os menores de idade e um adulto só
+// com contato de emergência.
+var demoGuardians = map[string]demoGuardian{
+	"Camila Rodrigues Dias":  {"Renata Rodrigues Dias", "Mãe", "975318642", "81994443322", "Paulo Dias", "81993332211"},
+	"Sofia Mendes Carvalho":  {"André Mendes Carvalho", "Pai", "864213579", "19988887766", "Helena Mendes Carvalho", "19977776655"},
+	"Luciana Ferreira Gomes": {"", "", "", "", "Roberto Gomes", "41987776655"},
+}
+
 // cpfDigit é o dígito verificador do CPF: pesos decrescentes a partir de
 // len+1 até 2, resto de (soma*10)/11, com 10 virando 0.
 func cpfDigit(d string) byte {
@@ -72,6 +87,14 @@ func (p demoPatient) data() (patients.Data, error) {
 	}
 	// Vazio vira nil no service.
 	d.Email, d.Notes = &p.email, &p.notes
+	if g, ok := demoGuardians[p.name]; ok {
+		d.GuardianName, d.GuardianRelationship, d.GuardianPhone = &g.name, &g.relationship, &g.phone
+		d.EmergencyContactName, d.EmergencyContactPhone = &g.emergencyName, &g.emergencyPhone
+		if g.cpfBase != "" {
+			cpf := cpfFromBase(g.cpfBase)
+			d.GuardianCPF = &cpf
+		}
+	}
 	return d, nil
 }
 

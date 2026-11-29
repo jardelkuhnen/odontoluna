@@ -1,10 +1,14 @@
 -- name: CreatePatient :one
 insert into patients (
   clinic_id, full_name, social_name, cpf, birth_date, sex, phone, whatsapp, email,
-  zip_code, street, number, complement, district, city, state, notes
+  zip_code, street, number, complement, district, city, state, notes,
+  guardian_name, guardian_cpf, guardian_phone, guardian_relationship,
+  emergency_contact_name, emergency_contact_phone
 ) values (
   @clinic_id, @full_name, @social_name, @cpf, @birth_date, @sex, @phone, @whatsapp, @email,
-  @zip_code, @street, @number, @complement, @district, @city, @state, @notes
+  @zip_code, @street, @number, @complement, @district, @city, @state, @notes,
+  @guardian_name, @guardian_cpf, @guardian_phone, @guardian_relationship,
+  @emergency_contact_name, @emergency_contact_phone
 )
 returning *;
 
@@ -23,6 +27,10 @@ update patients set
   sex = @sex, phone = @phone, whatsapp = @whatsapp, email = @email,
   zip_code = @zip_code, street = @street, number = @number, complement = @complement,
   district = @district, city = @city, state = @state, notes = @notes,
+  guardian_name = @guardian_name, guardian_cpf = @guardian_cpf, guardian_phone = @guardian_phone,
+  guardian_relationship = @guardian_relationship,
+  emergency_contact_name = @emergency_contact_name,
+  emergency_contact_phone = @emergency_contact_phone,
   updated_at = now()
 where id = @id and clinic_id = @clinic_id
 returning *;
@@ -71,3 +79,26 @@ select * from patients
 where clinic_id = @clinic_id and archived_at is null
   and (phone = @phone::text or whatsapp = @phone::text)
 order by created_at, id;
+
+-- name: GetPatientAnamnesis :one
+-- Anamnese do paciente com o nome de quem atualizou por último.
+select a.*, u.name as updated_by_name
+from patient_anamneses a
+join users u on u.id = a.updated_by and u.clinic_id = a.clinic_id
+where a.clinic_id = @clinic_id and a.patient_id = @patient_id;
+
+-- name: UpsertPatientAnamnesis :exec
+-- Uma anamnese por paciente: grava por cima da anterior.
+insert into patient_anamneses (
+  clinic_id, patient_id, allergies, conditions, medications, asa_status,
+  clinical_alerts, notes, updated_by
+) values (
+  @clinic_id, @patient_id, @allergies, @conditions, @medications, @asa_status,
+  @clinical_alerts, @notes, @updated_by
+)
+on conflict (clinic_id, patient_id) do update set
+  allergies = excluded.allergies, conditions = excluded.conditions,
+  medications = excluded.medications, asa_status = excluded.asa_status,
+  clinical_alerts = excluded.clinical_alerts, notes = excluded.notes,
+  updated_by = excluded.updated_by, updated_at = now()
+where patient_anamneses.clinic_id = @clinic_id;

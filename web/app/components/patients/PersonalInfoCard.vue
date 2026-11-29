@@ -17,6 +17,13 @@ const birthDisplay = computed(() => {
 })
 
 const sexLabel = computed(() => props.patient.sex ? SEX_LABEL[props.patient.sex] : null)
+
+// Responsável legal: destacado para menor de 18; para adulto só aparece se preenchido.
+const isMinorPatient = computed(() => props.age !== null && props.age < 18)
+const hasGuardian = computed(() => !!(props.patient.guardian_name || props.patient.guardian_cpf || props.patient.guardian_phone))
+const showGuardian = computed(() => isMinorPatient.value || hasGuardian.value)
+const guardianName = computed(() => [props.patient.guardian_name, props.patient.guardian_relationship]
+  .filter(Boolean).join(' · ') || null)
 </script>
 
 <template>
@@ -81,6 +88,65 @@ const sexLabel = computed(() => props.patient.sex ? SEX_LABEL[props.patient.sex]
         :value="sexLabel"
       />
     </dl>
+
+    <section
+      v-if="showGuardian"
+      class="mt-3 rounded-token-md px-4 py-3"
+      :class="isMinorPatient ? 'alert-surface-warning' : 'bg-surface-muted'"
+      aria-labelledby="guardian-title"
+      data-testid="guardian-section"
+    >
+      <h3
+        id="guardian-title"
+        class="flex items-center gap-2 text-ui font-semibold"
+      >
+        <UIcon
+          name="i-lucide-users"
+          class="w-4 h-4 shrink-0"
+          :class="isMinorPatient ? 'text-[var(--color-warning-accent)]' : 'text-subtle'"
+          aria-hidden="true"
+        />
+        Responsável legal<template v-if="isMinorPatient">
+          · paciente menor de 18 anos
+        </template>
+      </h3>
+      <dl
+        v-if="hasGuardian"
+        class="mt-1 text-default divide-y divide-[var(--color-border-subtle)]"
+      >
+        <CopyableField
+          icon="i-lucide-user-round"
+          label="Nome e parentesco"
+          :value="guardianName"
+        />
+        <CopyableField
+          icon="i-lucide-file-badge"
+          label="CPF"
+          :value="formatCPF(patient.guardian_cpf)"
+          :copy-value="patient.guardian_cpf"
+        />
+        <CopyableField
+          icon="i-lucide-phone"
+          label="Telefone"
+          :value="formatPhone(patient.guardian_phone)"
+          :copy-value="patient.guardian_phone"
+          :href="patient.guardian_phone ? telUrl(patient.guardian_phone) : undefined"
+        />
+      </dl>
+      <p
+        v-else
+        class="mt-1 text-body"
+      >
+        Responsável não informado.
+        <button
+          type="button"
+          class="underline underline-offset-2 font-semibold"
+          @click="emit('edit')"
+        >
+          Informar agora
+        </button>
+      </p>
+    </section>
 
     <div
       v-if="patient.notes"

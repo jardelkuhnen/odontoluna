@@ -36,6 +36,8 @@ const appointment = {
 } as unknown as Appointment
 
 interface Api {
+  /** Anamnese do paciente da consulta (JBK-164); padrão: não preenchida. */
+  anamnesis?: Record<string, unknown> | null
   savedNote?: string | null
   noteError?: ApiError
   proceduresError?: ApiError
@@ -73,6 +75,7 @@ function mockApi(api: Api = {}) {
       return { data: performed.length ? [{ material_id: 'm1', material_name: 'Luva', unit: 'un', quantity: 2 }] : [] }
     }
     if (path === '/materials') return { data: [], meta: { page: 1, page_size: 100, total: 0 } }
+    if (path === '/patients/pt1/anamnesis') return { data: api.anamnesis ?? null }
     if (path === '/appointments' && method === 'POST') return { data: appointment }
     if (path === '/appointments/a1' && method === 'PUT') {
       if (api.updateError) throw api.updateError
@@ -809,5 +812,43 @@ describe('AppointmentModal — agenda resumida durante o atendimento', () => {
     expect(fields()).not.toBeNull()
     expect(summary()).toBeNull()
     expect(toggle()).toBeNull()
+  })
+})
+
+describe('AppointmentModal — alerta clínico do paciente (JBK-164)', () => {
+  const anamnesis = {
+    patient_id: 'pt1', allergies: ['Penicilina', 'Látex'], conditions: ['anticoagulants', 'hypertension'], medications: '',
+    asa_status: 'II', clinical_alerts: 'Sangra', notes: '', updated_by: 'u1', updated_by_name: 'Dra. Ana',
+    updated_at: '2026-11-12T12:00:00Z'
+  }
+
+  it('mostra o banner da anamnese do paciente da consulta, com link para a ficha', async () => {
+    mockApi({ anamnesis })
+    await mount()
+    expect(calls()).toContain('GET /patients/pt1/anamnesis')
+    const danger = $('[data-testid="alerts-danger"]')!
+    expect(danger.textContent).toContain('Alergia: Penicilina, Látex')
+    expect(danger.textContent).toContain('Usa anticoagulante')
+    expect(danger.querySelector('a')!.getAttribute('href')).toBe('/patients/pt1')
+    expect($('[data-testid="alerts-warning"]')!.textContent).toContain('Hipertensão')
+    expect(document.body.textContent).toContain('Alerta: Sangra')
+  })
+
+  it('paciente sem anamnese: aviso de anamnese não preenchida', async () => {
+    mockApi()
+    await mount()
+    expect($('[data-testid="alerts-empty"]')!.textContent).toContain('Anamnese não preenchida')
+  })
+
+  it('falha ao carregar a anamnese não impede a consulta', async () => {
+    mockApi()
+    const base = fetchMock.getMockImplementation()!
+    fetchMock.mockImplementation(async (path, opts) => {
+      if (path === '/patients/pt1/anamnesis') throw new ApiError(500, 'internal', 'Erro', {})
+      return await base(path, opts)
+    })
+    await mount()
+    expect($('[data-testid="patient-alerts"]')).toBeNull()
+    expect($('[data-testid="schedule-summary"]')).not.toBeNull()
   })
 })

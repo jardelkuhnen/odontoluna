@@ -94,5 +94,31 @@ const address = computed(() => patientAddressLines(props.patient))
         </div>
       </div>
     </dl>
+
+    <h3 class="mt-4 mb-1 flex items-center gap-1.5 text-caption uppercase tracking-wide text-subtle">
+      <UIcon
+        name="i-lucide-circle-alert"
+        class="w-3.5 h-3.5"
+        aria-hidden="true"
+      />
+      Contato de emergência
+    </h3>
+    <dl
+      class="divide-y divide-[var(--color-border-subtle)]"
+      data-testid="emergency-contact"
+    >
+      <CopyableField
+        icon="i-lucide-user-round"
+        label="Nome"
+        :value="patient.emergency_contact_name"
+      />
+      <CopyableField
+        icon="i-lucide-phone"
+        label="Telefone"
+        :value="formatPhone(patient.emergency_contact_phone)"
+        :copy-value="patient.emergency_contact_phone"
+        :href="patient.emergency_contact_phone ? telUrl(patient.emergency_contact_phone) : undefined"
+      />
+    </dl>
   </UCard>
 </template>

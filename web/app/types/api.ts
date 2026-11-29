@@ -82,6 +82,13 @@ export interface Patient {
   city: string | null
   state: string | null
   notes: string | null
+  /** Responsável legal: obrigatório (nome e CPF ou telefone) para menor de 18 anos. */
+  guardian_name: string | null
+  guardian_cpf: string | null
+  guardian_phone: string | null
+  guardian_relationship: string | null
+  emergency_contact_name: string | null
+  emergency_contact_phone: string | null
   archived_at: string | null
   created_at: string
   updated_at: string
@@ -91,7 +98,33 @@ export interface Patient {
 export type PatientInput = Pick<Patient,
   'full_name' | 'social_name' | 'cpf' | 'birth_date' | 'sex' | 'phone' | 'whatsapp'
   | 'email' | 'zip_code' | 'street' | 'number' | 'complement' | 'district' | 'city'
-  | 'state' | 'notes'>
+  | 'state' | 'notes' | 'guardian_name' | 'guardian_cpf' | 'guardian_phone'
+  | 'guardian_relationship' | 'emergency_contact_name' | 'emergency_contact_phone'>
+
+/** Condição sistêmica da anamnese (espelha `patients.Condition`). */
+export type AnamnesisCondition
+  = | 'hypertension' | 'diabetes' | 'heart_disease' | 'bleeding_disorder' | 'hepatitis' | 'hiv'
+    | 'pregnant' | 'lactating' | 'smoker' | 'bisphosphonates' | 'anticoagulants' | 'pacemaker'
+
+export type AsaStatus = 'I' | 'II' | 'III' | 'IV'
+
+/** GET/PUT /patients/{id}/anamnesis; o GET devolve null sem anamnese. */
+export interface Anamnesis {
+  patient_id: string
+  allergies: string[]
+  conditions: AnamnesisCondition[]
+  medications: string
+  asa_status: AsaStatus
+  clinical_alerts: string
+  notes: string
+  updated_by: string
+  updated_by_name: string
+  updated_at: string
+}
+
+/** Corpo de PUT /patients/{id}/anamnesis. */
+export type AnamnesisInput = Pick<Anamnesis,
+  'allergies' | 'conditions' | 'medications' | 'asa_status' | 'clinical_alerts' | 'notes'>
 
 // signup
 

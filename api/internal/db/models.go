@@ -201,27 +201,48 @@ type OdontogramMark struct {
 }
 
 type Patient struct {
-	ID         uuid.UUID
-	ClinicID   uuid.UUID
-	FullName   string
-	SocialName *string
-	Cpf        *string
-	BirthDate  *time.Time
-	Sex        *string
-	Phone      *string
-	Whatsapp   *string
-	Email      *string
-	ZipCode    *string
-	Street     *string
-	Number     *string
-	Complement *string
-	District   *string
-	City       *string
-	State      *string
-	Notes      *string
-	ArchivedAt *time.Time
-	CreatedAt  time.Time
-	UpdatedAt  time.Time
+	ID                    uuid.UUID
+	ClinicID              uuid.UUID
+	FullName              string
+	SocialName            *string
+	Cpf                   *string
+	BirthDate             *time.Time
+	Sex                   *string
+	Phone                 *string
+	Whatsapp              *string
+	Email                 *string
+	ZipCode               *string
+	Street                *string
+	Number                *string
+	Complement            *string
+	District              *string
+	City                  *string
+	State                 *string
+	Notes                 *string
+	ArchivedAt            *time.Time
+	CreatedAt             time.Time
+	UpdatedAt             time.Time
+	GuardianName          *string
+	GuardianCpf           *string
+	GuardianPhone         *string
+	GuardianRelationship  *string
+	EmergencyContactName  *string
+	EmergencyContactPhone *string
+}
+
+type PatientAnamnese struct {
+	ID             uuid.UUID
+	ClinicID       uuid.UUID
+	PatientID      uuid.UUID
+	Allergies      []string
+	Conditions     []string
+	Medications    string
+	AsaStatus      string
+	ClinicalAlerts string
+	Notes          string
+	UpdatedBy      uuid.UUID
+	CreatedAt      time.Time
+	UpdatedAt      time.Time
 }
 
 type PatientDocument struct {

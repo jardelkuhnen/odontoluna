@@ -49,4 +49,16 @@ describe('usePatients', () => {
     expect(await p.unarchive('p1')).toEqual({ id: 'p1' })
     expect(last()).toMatchObject({ path: '/patients/p1/unarchive', method: 'POST' })
   })
+
+  it('getAnamnesis devolve a anamnese ou null e saveAnamnesis grava com PUT', async () => {
+    const p = usePatients()
+    fetchMock.mockResolvedValueOnce({ data: null })
+    expect(await p.getAnamnesis('p1')).toBeNull()
+    expect(last()).toMatchObject({ path: '/patients/p1/anamnesis', method: 'GET' })
+
+    const input = { allergies: ['Látex'], conditions: [], medications: '', asa_status: 'I' as const, clinical_alerts: '', notes: '' }
+    fetchMock.mockResolvedValueOnce({ data: { patient_id: 'p1', allergies: ['Látex'] } })
+    expect(await p.saveAnamnesis('p1', input)).toEqual({ patient_id: 'p1', allergies: ['Látex'] })
+    expect(last()).toMatchObject({ path: '/patients/p1/anamnesis', method: 'PUT', body: input })
+  })
 })

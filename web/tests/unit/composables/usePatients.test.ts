@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
-  emptyPatientForm, formToPatientInput, parsePatientListQuery, patientAddressLines, patientAge,
+  emptyPatientForm, formToPatientInput, isMinor, parsePatientListQuery, patientAddressLines, patientAge,
   patientDisplayName, patientInitials, patientListRouteQuery, patientToForm, telUrl, todayInSaoPaulo,
   mailtoUrl, whatsappUrl
 } from '~/composables/usePatients'
@@ -9,7 +9,9 @@ import type { Patient } from '~/types/api'
 const base: Patient = {
   id: 'p1', full_name: 'Maria da Silva', social_name: null, cpf: null, birth_date: null, sex: null,
   phone: null, whatsapp: null, email: null, zip_code: null, street: null, number: null,
-  complement: null, district: null, city: null, state: null, notes: null, archived_at: null,
+  complement: null, district: null, city: null, state: null, notes: null, guardian_name: null,
+  guardian_cpf: null, guardian_phone: null, guardian_relationship: null, emergency_contact_name: null,
+  emergency_contact_phone: null, archived_at: null,
   created_at: '2026-01-01T00:00:00Z', updated_at: '2026-01-01T00:00:00Z'
 }
 
@@ -128,25 +130,32 @@ describe('formulário', () => {
       ...base, social_name: 'Mia', cpf: '52998224725', birth_date: '1988-03-12', sex: 'female',
       phone: '551134567890', whatsapp: '5511987654321', email: 'mia@ex.com', zip_code: '01310100',
       street: 'Rua A', number: '1', complement: 'casa', district: 'Centro', city: 'SP', state: 'SP',
-      notes: 'alergia'
+      notes: 'alergia', guardian_name: 'Ana', guardian_cpf: '52998224725', guardian_phone: '5511987654321',
+      guardian_relationship: 'Mãe', emergency_contact_name: 'Rafa', emergency_contact_phone: '551134567890'
     })
     expect(form).toEqual({
       full_name: 'Maria da Silva', social_name: 'Mia', cpf: '529.982.247-25', birth_date: '1988-03-12',
       sex: 'female', phone: '(11) 3456-7890', whatsapp: '(11) 98765-4321', email: 'mia@ex.com',
       zip_code: '01310-100', street: 'Rua A', number: '1', complement: 'casa', district: 'Centro',
-      city: 'SP', state: 'SP', notes: 'alergia'
+      city: 'SP', state: 'SP', notes: 'alergia', guardian_name: 'Ana', guardian_cpf: '529.982.247-25',
+      guardian_phone: '(11) 98765-4321', guardian_relationship: 'Mãe', emergency_contact_name: 'Rafa',
+      emergency_contact_phone: '(11) 3456-7890'
     })
     expect(patientToForm(base)).toEqual({ ...emptyPatientForm(), full_name: 'Maria da Silva' })
   })
 
   it('formToPatientInput apara textos e manda vazio como null', () => {
     const input = formToPatientInput({
-      ...emptyPatientForm(), full_name: '  Maria  ', cpf: ' 529.982.247-25 ', sex: 'male', notes: '   '
+      ...emptyPatientForm(), full_name: '  Maria  ', cpf: ' 529.982.247-25 ', sex: 'male', notes: '   ',
+      guardian_name: ' Ana ', guardian_cpf: ' 529.982.247-25', guardian_phone: '(11) 98765-4321 ',
+      guardian_relationship: 'Mãe', emergency_contact_name: '  ', emergency_contact_phone: ' (11) 3456-7890'
     })
     expect(input).toEqual({
       full_name: 'Maria', social_name: null, cpf: '529.982.247-25', birth_date: null, sex: 'male',
       phone: null, whatsapp: null, email: null, zip_code: null, street: null, number: null,
-      complement: null, district: null, city: null, state: null, notes: null
+      complement: null, district: null, city: null, state: null, notes: null, guardian_name: 'Ana',
+      guardian_cpf: '529.982.247-25', guardian_phone: '(11) 98765-4321', guardian_relationship: 'Mãe',
+      emergency_contact_name: null, emergency_contact_phone: '(11) 3456-7890'
     })
   })
 
@@ -156,6 +165,19 @@ describe('formulário', () => {
     const back = formToPatientInput(patientToForm(p))
     expect(back).toMatchObject({ social_name: 'Mia', birth_date: '1990-01-02', sex: 'other', email: 'a@b.co',
       street: 'R', number: '2', complement: 'c', district: 'd', city: 'e', state: 'RS', notes: 'n' })
+  })
+})
+
+describe('isMinor', () => {
+  it.each([
+    ['2008-03-13', '2026-03-12', true], // faz 18 amanhã
+    ['2008-03-12', '2026-03-12', false], // faz 18 hoje
+    ['2026-03-12', '2026-03-12', true],
+    ['1990-01-01', '2026-03-12', false],
+    [null, '2026-03-12', false],
+    ['2030-01-01', '2026-03-12', false] // data inválida (futuro) não é menor
+  ])('%s em %s → %s', (birth, today, expected) => {
+    expect(isMinor(birth, today)).toBe(expected)
   })
 })
 

@@ -1,4 +1,4 @@
-import type { ApiList, ApiResponse, Patient, PatientInput, Sex } from '~/types/api'
+import type { Anamnesis, AnamnesisInput, ApiList, ApiResponse, Patient, PatientInput, Sex } from '~/types/api'
 import { formatCEP, formatCPF, formatPhone } from '~/utils/format'
 
 export const PATIENTS_PAGE_SIZE = 20
@@ -88,8 +88,18 @@ export function emptyPatientForm(): PatientForm {
   return {
     full_name: '', social_name: '', cpf: '', birth_date: '', sex: '', phone: '',
     whatsapp: '', email: '', zip_code: '', street: '', number: '', complement: '',
-    district: '', city: '', state: '', notes: ''
+    district: '', city: '', state: '', notes: '', guardian_name: '', guardian_cpf: '',
+    guardian_phone: '', guardian_relationship: '', emergency_contact_name: '', emergency_contact_phone: ''
   }
+}
+
+/** Opções de parentesco do responsável legal (texto livre na API). */
+export const GUARDIAN_RELATIONSHIPS = ['Mãe', 'Pai', 'Avó', 'Avô', 'Tutor legal', 'Outro'] as const
+
+/** Menor de 18 anos em today (`YYYY-MM-DD`): exige responsável legal. Sem data: não é menor. */
+export function isMinor(birthDate: string | null, today: string): boolean {
+  const age = patientAge(birthDate, today)
+  return age !== null && age < 18
 }
 
 /** Preenche o formulário de edição; documentos aparecem com máscara. */
@@ -110,7 +120,13 @@ export function patientToForm(p: Patient): PatientForm {
     district: p.district ?? '',
     city: p.city ?? '',
     state: p.state ?? '',
-    notes: p.notes ?? ''
+    notes: p.notes ?? '',
+    guardian_name: p.guardian_name ?? '',
+    guardian_cpf: formatCPF(p.guardian_cpf),
+    guardian_phone: formatPhone(p.guardian_phone),
+    guardian_relationship: p.guardian_relationship ?? '',
+    emergency_contact_name: p.emergency_contact_name ?? '',
+    emergency_contact_phone: formatPhone(p.emergency_contact_phone)
   }
 }
 
@@ -133,7 +149,13 @@ export function formToPatientInput(form: PatientForm): PatientInput {
     district: opt(form.district),
     city: opt(form.city),
     state: opt(form.state),
-    notes: opt(form.notes)
+    notes: opt(form.notes),
+    guardian_name: opt(form.guardian_name),
+    guardian_cpf: opt(form.guardian_cpf),
+    guardian_phone: opt(form.guardian_phone),
+    guardian_relationship: opt(form.guardian_relationship),
+    emergency_contact_name: opt(form.emergency_contact_name),
+    emergency_contact_phone: opt(form.emergency_contact_phone)
   }
 }
 
@@ -192,6 +214,11 @@ export function usePatients() {
     update: async (id: string, input: PatientInput) =>
       (await put<ApiResponse<Patient>>(`/patients/${id}`, input)).data,
     archive: async (id: string) => (await post<ApiResponse<Patient>>(`/patients/${id}/archive`)).data,
-    unarchive: async (id: string) => (await post<ApiResponse<Patient>>(`/patients/${id}/unarchive`)).data
+    unarchive: async (id: string) => (await post<ApiResponse<Patient>>(`/patients/${id}/unarchive`)).data,
+    /** Anamnese do paciente; null quando ainda não foi preenchida. */
+    getAnamnesis: async (id: string) => (await get<ApiResponse<Anamnesis | null>>(`/patients/${id}/anamnesis`)).data,
+    /** Grava a anamnese inteira (admin e dentista). */
+    saveAnamnesis: async (id: string, input: AnamnesisInput) =>
+      (await put<ApiResponse<Anamnesis>>(`/patients/${id}/anamnesis`, input)).data
   }
 }

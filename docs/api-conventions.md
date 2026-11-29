@@ -19,6 +19,8 @@ clínica (multi-tenancy) é regra inviolável e fica no próprio AGENTS.md.
 | Clínica, equipe, salas | ✅ | — | — |
 | Atendimento automático (prazo, provedor e modelo) | ✅ | — | — |
 | Pacientes | ✅ | ✅ | ✅ |
+| Anamnese e alertas clínicos do paciente (ver) | ✅ | ✅ | ✅ |
+| Anamnese do paciente (editar) | ✅ | ✅ | — |
 | Documentos do paciente — clínicos (exames, raio-X) | ✅ | ✅ | — |
 | Documentos do paciente — administrativos (RG, termos) | ✅ | ✅ | ver e enviar |
 | Documentos do paciente — termo de atendimento (assinado ao concluir a consulta; imutável) | ✅ | ✅ | ver |

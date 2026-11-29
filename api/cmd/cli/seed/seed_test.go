@@ -55,6 +55,15 @@ func TestDemoIdempotentAndLogin(t *testing.T) {
 	assert.Equal(t, 11, hourCount)
 	assert.Equal(t, 2, roomCount)
 
+	// Anamneses e responsáveis: os menores têm responsável; rodar de novo
+	// não duplica a anamnese.
+	var anamneses, critical, minorsWithoutGuardian int
+	require.NoError(t, pool.QueryRow(ctx, "select count(*), count(*) filter (where cardinality(allergies) > 0 or asa_status in ('III','IV')) from patient_anamneses where clinic_id = $1", first).Scan(&anamneses, &critical))
+	require.NoError(t, pool.QueryRow(ctx, "select count(*) from patients where clinic_id = $1 and birth_date > now() - interval '18 years' and (guardian_name is null or guardian_cpf is null)", first).Scan(&minorsWithoutGuardian))
+	assert.Equal(t, 6, anamneses)
+	assert.Equal(t, 3, critical)
+	assert.Zero(t, minorsWithoutGuardian)
+
 	// Odontograma: um paciente com marcações (restaurações, uma cárie
 	// planejada e aparelho), cada uma com seu evento; rodar de novo não duplica.
 	var marks, events, plannedCavities, brackets int
