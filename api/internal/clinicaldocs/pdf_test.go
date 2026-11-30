@@ -68,6 +68,14 @@ func TestHeaderLines(t *testing.T) {
 	assert.Equal(t, "a@b.test", headerLines(emailOnly)[1])
 }
 
+func TestCroLabel(t *testing.T) {
+	t.Parallel()
+	assert.Equal(t, "CRO-SP 48123", croLabel("CRO-SP 48123"))
+	assert.Equal(t, "cro-sp 1", croLabel("cro-sp 1"))
+	assert.Equal(t, "CRO 48123", croLabel("48123"))
+	assert.Equal(t, "CRO SP-48123", croLabel("SP-48123"))
+}
+
 func TestLongDate(t *testing.T) {
 	t.Parallel()
 	// 02:30 UTC de 30/11 ainda é 29/11 em São Paulo.
@@ -133,7 +141,7 @@ func TestRenderPrescription(t *testing.T) {
 		"Cl\xednica Sorriso", "RECEITU\xc1RIO", "Maria Silva", "1. Amoxicilina - 500 mg",
 		"Quantidade: 21 c\xe1psulas", "Uso: 1 c\xe1psula de 8 em 8 horas por 7 dias",
 		"2. Ibuprofeno - 600 mg", "Observa\xe7\xf5es", "Evitar bebida",
-		"Dra. Ana Lima", "CRO-SP 12345", "29 de novembro de 2026",
+		"Dra. Ana Lima", "Cirurgi\xe3o-dentista \xb7 CRO-SP 12345", "29 de novembro de 2026",
 	} {
 		assert.Contains(t, text, want)
 	}

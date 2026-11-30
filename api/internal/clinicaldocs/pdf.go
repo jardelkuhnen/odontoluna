@@ -124,6 +124,14 @@ func patientLine(name string, birth *time.Time) string {
 	return name + " (nascimento " + birth.UTC().Format("02/01/2006") + ")"
 }
 
+// croLabel escreve o registro: "CRO-SP 48123" já traz o prefixo; "48123" ganha.
+func croLabel(cro string) string {
+	if strings.HasPrefix(strings.ToUpper(cro), "CRO") {
+		return cro
+	}
+	return "CRO " + cro
+}
+
 // footerLine é o rodapé de cada página; page e pages são "1" e "2" (o total
 // vem do alias do fpdf).
 func footerLine(id uuid.UUID, issuedAt time.Time, page, pages string) string {
@@ -206,7 +214,7 @@ func renderPrescription(d prescriptionDoc) ([]byte, error) {
 	pdf.CellFormat(0, 6, tr(d.DentistName), "", 1, "C", false, 0, "")
 	pdf.SetX(x)
 	pdf.SetFont("Helvetica", "", 10)
-	pdf.CellFormat(0, 5, tr("Cirurgião-dentista · CRO "+d.DentistCRO), "", 1, "C", false, 0, "")
+	pdf.CellFormat(0, 5, tr("Cirurgião-dentista · "+croLabel(d.DentistCRO)), "", 1, "C", false, 0, "")
 
 	var out bytes.Buffer
 	if err := pdf.Output(&out); err != nil {
