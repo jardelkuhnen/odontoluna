@@ -74,6 +74,31 @@ Funcionalidade: Alterações não salvas no editor de orçamento
     E clico em "Orçamentos" para voltar
     Então estou na lista de orçamentos sem ver o modal
 
+  # JBK-168: apagar um item pede confirmação; só "Remover item" tira o item do formulário.
+  @admin
+  Cenário: Remover item pede confirmação antes de apagar
+    Dado que o orçamento tem pelo menos dois itens
+    Quando clico em "Remover item" no primeiro item
+    Então vejo o modal "Remover item" citando o item, com "Remover item" e "Cancelar"
+    E o item continua na lista e não vejo o selo "Alterações não salvas"
+
+  @admin
+  Cenário: Cancelar a remoção mantém o item intacto
+    Dado que o orçamento tem pelo menos dois itens
+    Quando clico em "Remover item" no primeiro item
+    E escolho "Cancelar"
+    Então o modal fecha
+    E os itens, a ordem e o total são os mesmos de antes
+    E não vejo o selo "Alterações não salvas"
+
+  @admin
+  Cenário: Confirmar a remoção tira o item e marca alterações
+    Dado que o orçamento tem pelo menos dois itens
+    Quando clico em "Remover item" no primeiro item
+    E escolho "Remover item" no modal
+    Então o item some da lista e o total é recalculado
+    E vejo o selo "Alterações não salvas"
+
   # JBK-169: a troca direta de orçamento e o "Imprimir" como link real.
   @admin
   Cenário: Ir direto para outro orçamento com alterações pede confirmação
