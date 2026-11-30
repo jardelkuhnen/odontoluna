@@ -14,7 +14,9 @@ banco e commits em inglês.
 | Anamnese | `patient_anamnesis` (tabela `patient_anamneses`, uma por paciente) |
 | Classificação ASA | `asa_status` (`I`, `II`, `III`, `IV`) |
 | Alerta clínico (banner) | `PatientAlertsBanner` (crítico = `danger`, atenção = `warning`) |
-| Documento do paciente | `patient_document` (`clinical`, `administrative`, `visit_term`) |
+| Documento do paciente | `patient_document` (`clinical`, `administrative`, `visit_term`, `issued`) |
+| Documento clínico emitido (receita, atestado, termo) | `clinical_document` (`kind`: `prescription`, `certificate`, `consent_term`; `clinicaldocs`; PDF na categoria `issued`) |
+| Receituário simples | `prescription` + `simple` (`items`: `medication`, `dosage`, `quantity`, `instructions`) |
 | Termo de atendimento (assinatura) | `visit_term` (`appointment_id` no documento; `signatures`) |
 | Consulta | `appointment` |
 | Nota da visita | `visit_note` |

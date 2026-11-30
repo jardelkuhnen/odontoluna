@@ -24,6 +24,8 @@ clínica (multi-tenancy) é regra inviolável e fica no próprio AGENTS.md.
 | Documentos do paciente — clínicos (exames, raio-X) | ✅ | ✅ | — |
 | Documentos do paciente — administrativos (RG, termos) | ✅ | ✅ | ver e enviar |
 | Documentos do paciente — termo de atendimento (assinado ao concluir a consulta; imutável) | ✅ | ✅ | ver |
+| Documentos do paciente — emitidos (receituário; PDF imutável) | ✅ | ✅ | — |
+| Emitir receituário (`POST /patients/{id}/prescriptions`) | ✅ (informa o dentista) | ✅ (em seu nome) | — |
 | Excluir documento do paciente | ✅ | ✅ | — |
 | Agenda | ✅ | ✅ | ✅ |
 | Nota da visita | ✅ | ✅ | — |
