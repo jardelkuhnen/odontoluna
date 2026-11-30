@@ -46,6 +46,21 @@ describe('patientAlerts', () => {
     expect(patientAlerts({ ...base, conditions: ['smoker', 'hiv'], clinical_alerts: '   ' })).toEqual({ danger: null, warning: null })
   })
 
+  it('payload parcial: campo ausente conta como vazio, sem lançar erro', () => {
+    const none = { danger: null, warning: null }
+    expect(patientAlerts({})).toEqual(none)
+    expect(patientAlerts([] as never)).toEqual(none)
+    expect(patientAlerts({ conditions: undefined, allergies: undefined, clinical_alerts: undefined })).toEqual(none)
+    expect(patientAlerts({ allergies: ['Látex'] }).danger).toEqual({ title: 'Alergia: Látex', chips: [], quick: '' })
+    expect(patientAlerts({ conditions: ['pregnant', 'heart_disease'] })).toEqual({
+      danger: { title: 'Contraindicação', chips: ['Cardiopatia'], quick: '' },
+      warning: { chips: ['Gestante'] }
+    })
+    expect(patientAlerts({ asa_status: 'IV' }).danger?.chips).toEqual(['ASA IV'])
+    expect(patientAlerts({ asa_status: 'II' }).warning).toEqual({ chips: ['ASA II'] })
+    expect(patientAlerts({ clinical_alerts: ' sangra ' }).danger).toEqual({ title: 'Contraindicação', chips: [], quick: 'sangra' })
+  })
+
   it('alergias no título, contraindicações e ASA III nos chips', () => {
     const a = patientAlerts({
       ...base, allergies: ['Penicilina', 'Látex'], conditions: ['anticoagulants', 'heart_disease', 'smoker'],

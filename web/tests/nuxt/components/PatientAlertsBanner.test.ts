@@ -27,6 +27,19 @@ describe('PatientAlertsBanner', () => {
     expect(dentist.emitted('edit')).toHaveLength(1)
   })
 
+  it('anamnese parcial (sem conditions, allergies ou clinical_alerts): renderiza sem erro', async () => {
+    const partial = { patient_id: 'p1', asa_status: 'I', updated_by_name: 'Dra. Ana', updated_at: '2026-11-12T12:00:00Z' }
+    const clear = await mount({ anamnesis: partial })
+    expect(clear.get('[data-testid="alerts-clear"]').text()).toContain('Sem alertas clínicos')
+
+    const allergy = await mount({ anamnesis: { ...partial, allergies: ['Látex'] } })
+    expect(allergy.get('[data-testid="alerts-danger"]').text()).toContain('Alergia: Látex')
+
+    const empty = await mount({ anamnesis: {} })
+    expect(empty.find('[data-testid="alerts-danger"]').exists()).toBe(false)
+    expect(empty.find('[data-testid="alerts-warning"]').exists()).toBe(false)
+  })
+
   it('anamnese sem alerta: linha neutra com data e autor', async () => {
     const w = await mount({ anamnesis: { ...base, conditions: ['smoker'] } })
     expect(w.get('[data-testid="alerts-clear"]').text()).toBe('Sem alertas clínicos · anamnese atualizada em 12/11/2026 por Dra. Ana')
