@@ -39,7 +39,7 @@ func (s *Service) Upload(ctx context.Context, clinicID, userID uuid.UUID, role a
 	if err := validateUpload(contentType, size); err != nil {
 		return Document{}, "", time.Time{}, err
 	}
-	if category == CategoryVisitTerm || !canAccess(role, category) {
+	if category == CategoryVisitTerm || category == CategoryIssued || !canAccess(role, category) {
 		return Document{}, "", time.Time{}, httpx.ErrForbidden
 	}
 	ok, err := s.patients.Exists(ctx, clinicID, patientID)
@@ -137,7 +137,7 @@ func (s *Service) Delete(ctx context.Context, clinicID, userID uuid.UUID, role a
 	if err != nil {
 		return err
 	}
-	if d.Signed() {
+	if d.Generated() {
 		return ErrSignedImmutable
 	}
 	return database.WithTx(ctx, s.pool, func(q *db.Queries) error {
@@ -208,4 +208,33 @@ func (s *Service) CreateSigned(ctx context.Context, q *db.Queries, clinicID uuid
 // consulta reaberta. O documento continua no histórico do paciente.
 func (s *Service) MarkReopened(ctx context.Context, q *db.Queries, clinicID, appointmentID uuid.UUID) error {
 	return NewRepository(q).MarkReopened(ctx, clinicID, appointmentID)
+}
+
+// IssuedDocument é o PDF de um documento clínico emitido, a gravar como
+// documento do paciente.
+type IssuedDocument struct {
+	// ID é o do documento, escolhido antes por quem gera o PDF (o rodapé do
+	// PDF traz o ID).
+	ID, PatientID, IssuedBy uuid.UUID
+	// Label é o rótulo no histórico ("Receituário simples"); IssuedAt, a emissão.
+	Label    string
+	IssuedAt time.Time
+	PDF      []byte
+}
+
+// CreateIssued grava, na transação de q, o PDF emitido como documento
+// disponível e imutável da categoria issued, e o guarda no storage. Mesma
+// ordem de CreateSigned: o arquivo vai por último.
+func (s *Service) CreateIssued(ctx context.Context, q *db.Queries, clinicID uuid.UUID, d IssuedDocument) (Document, error) {
+	row, err := NewRepository(q).CreateIssued(ctx, clinicID, newIssued{
+		ID: d.ID, PatientID: d.PatientID, UploadedBy: d.IssuedBy,
+		Name: issuedName(d.Label, d.IssuedAt), SizeBytes: int64(len(d.PDF)),
+	})
+	if err != nil {
+		return Document{}, err
+	}
+	if err := s.store.Put(ctx, objectKey(clinicID, d.PatientID, row.ID), TypePDF, d.PDF); err != nil {
+		return Document{}, err
+	}
+	return row, nil
 }

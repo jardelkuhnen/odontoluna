@@ -206,12 +206,14 @@ func TestListCategories(t *testing.T) {
 		want     []string
 		invalid  bool
 	}{
-		{"admin sem filtro", auth.Admin, "", []string{CategoryClinical, CategoryAdministrative, CategoryVisitTerm}, false},
-		{"dentista sem filtro", auth.Dentist, "", []string{CategoryClinical, CategoryAdministrative, CategoryVisitTerm}, false},
+		{"admin sem filtro", auth.Admin, "", []string{CategoryClinical, CategoryAdministrative, CategoryVisitTerm, CategoryIssued}, false},
+		{"dentista sem filtro", auth.Dentist, "", []string{CategoryClinical, CategoryAdministrative, CategoryVisitTerm, CategoryIssued}, false},
 		{"recepção sem filtro", auth.Reception, "", []string{CategoryAdministrative, CategoryVisitTerm}, false},
 		{"admin filtra termo", auth.Admin, CategoryVisitTerm, []string{CategoryVisitTerm}, false},
 		{"recepção filtra termo", auth.Reception, CategoryVisitTerm, []string{CategoryVisitTerm}, false},
 		{"recepção filtra clínico", auth.Reception, CategoryClinical, []string{}, false},
+		{"dentista filtra emitido", auth.Dentist, CategoryIssued, []string{CategoryIssued}, false},
+		{"recepção filtra emitido", auth.Reception, CategoryIssued, []string{}, false},
 		{"categoria inexistente", auth.Admin, "xyz", nil, true},
 	}
 	for _, tt := range tests {
@@ -243,4 +245,18 @@ func TestDocumentSigned(t *testing.T) {
 	id := uuid.New()
 	assert.False(t, Document{}.Signed())
 	assert.True(t, Document{AppointmentID: &id}.Signed())
+}
+
+func TestDocumentGenerated(t *testing.T) {
+	t.Parallel()
+	id := uuid.New()
+	assert.False(t, Document{Category: CategoryClinical}.Generated())
+	assert.False(t, Document{Category: CategoryAdministrative}.Generated())
+	assert.True(t, Document{Category: CategoryVisitTerm, AppointmentID: &id}.Generated())
+	assert.True(t, Document{Category: CategoryIssued}.Generated())
+}
+
+func TestIssuedName(t *testing.T) {
+	t.Parallel()
+	assert.Equal(t, "Receituário simples 29/11/2026 23:30", issuedName("Receituário simples", time.Date(2026, 11, 30, 2, 30, 0, 0, time.UTC)))
 }

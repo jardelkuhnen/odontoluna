@@ -27,6 +27,10 @@ const (
 	// CategoryVisitTerm é o termo de atendimento assinado ao concluir a
 	// consulta: gerado pela API, nunca enviado nem excluído pelo cliente.
 	CategoryVisitTerm = "visit_term"
+	// CategoryIssued é o PDF de um documento clínico emitido (receita,
+	// atestado, termo; ADR 0015): gerado pela API, visível a admin e dentista,
+	// nunca enviado nem excluído pelo cliente.
+	CategoryIssued = "issued"
 )
 
 // Estados do documento.
@@ -62,8 +66,9 @@ const (
 
 var (
 	ErrDocumentNotFound = httpx.NotFound("Documento não encontrado")
-	// ErrSignedImmutable: o termo assinado na consulta nunca é excluído.
-	ErrSignedImmutable = httpx.Conflict("O termo assinado não pode ser excluído")
+	// ErrSignedImmutable: o termo assinado na consulta e o documento clínico
+	// emitido nunca são excluídos.
+	ErrSignedImmutable = httpx.Conflict("Este documento não pode ser excluído")
 	// errNotUploaded: a confirmação chegou antes do arquivo.
 	errNotUploaded = httpx.Conflict("O arquivo ainda não foi enviado")
 	errInvalidFile = httpx.Unprocessable("invalid_file", "O arquivo não corresponde ao tipo ou ao tamanho informado")
@@ -102,12 +107,15 @@ func objectKey(clinicID, patientID, id uuid.UUID) string {
 	return clinicID.String() + "/" + patientID.String() + "/" + id.String()
 }
 
+// Generated diz se a API gera o documento: o cliente não envia nem exclui.
+func (d Document) Generated() bool { return d.Signed() || d.Category == CategoryIssued }
+
 // visibleCategories são as categorias que o papel enxerga: admin e dentista
 // tudo; recepção os administrativos e os termos de atendimento (AGENTS.md §7).
 func visibleCategories(role auth.Role) []string {
 	switch role {
 	case auth.Admin, auth.Dentist:
-		return []string{CategoryClinical, CategoryAdministrative, CategoryVisitTerm}
+		return []string{CategoryClinical, CategoryAdministrative, CategoryVisitTerm, CategoryIssued}
 	case auth.Reception:
 		return []string{CategoryAdministrative, CategoryVisitTerm}
 	}
@@ -123,7 +131,7 @@ func listCategories(role auth.Role, category string) ([]string, error) {
 		return visible, nil
 	}
 	switch category {
-	case CategoryClinical, CategoryAdministrative, CategoryVisitTerm:
+	case CategoryClinical, CategoryAdministrative, CategoryVisitTerm, CategoryIssued:
 	default:
 		return nil, httpx.ValidationError(map[string]string{"category": "Categoria inválida"})
 	}
@@ -136,6 +144,12 @@ func listCategories(role auth.Role, category string) ([]string, error) {
 // signedTermName é o nome do termo: data e hora do atendimento no fuso da clínica.
 func signedTermName(at time.Time) string {
 	return "Termo de atendimento " + at.In(br.SaoPaulo).Format("02/01/2006 15:04")
+}
+
+// issuedName é o nome do PDF emitido: o rótulo do documento e a data e hora
+// da emissão no fuso da clínica.
+func issuedName(label string, at time.Time) string {
+	return label + " " + at.In(br.SaoPaulo).Format("02/01/2006 15:04")
 }
 
 func canAccess(role auth.Role, category string) bool {

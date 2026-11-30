@@ -15,7 +15,7 @@ import (
 const archivePatientDocument = `-- name: ArchivePatientDocument :execrows
 update patient_documents set archived_at = now(), updated_at = now()
 where clinic_id = $1 and id = $2 and status = 'available' and archived_at is null
-  and appointment_id is null
+  and appointment_id is null and category <> 'issued'
 `
 
 type ArchivePatientDocumentParams struct {
@@ -23,7 +23,8 @@ type ArchivePatientDocumentParams struct {
 	ID       uuid.UUID
 }
 
-// Termo assinado (appointment_id) é imutável: nunca é arquivado.
+// Termo assinado (appointment_id) e documento emitido ('issued') são
+// imutáveis: nunca são arquivados.
 func (q *Queries) ArchivePatientDocument(ctx context.Context, arg ArchivePatientDocumentParams) (int64, error) {
 	result, err := q.db.Exec(ctx, archivePatientDocument, arg.ClinicID, arg.ID)
 	if err != nil {
@@ -72,6 +73,54 @@ func (q *Queries) CreateDocumentAccessLog(ctx context.Context, arg CreateDocumen
 		arg.Action,
 	)
 	return err
+}
+
+const createIssuedPatientDocument = `-- name: CreateIssuedPatientDocument :one
+insert into patient_documents (id, clinic_id, patient_id, category, name, content_type, size_bytes, status, uploaded_by)
+values ($1, $2, $3, 'issued', $4, 'application/pdf', $5, 'available', $6)
+returning id, clinic_id, patient_id, category, name, content_type, size_bytes, status, uploaded_by, created_at, updated_at, archived_at, appointment_id, content_sha256, reopened_at, without_audit
+`
+
+type CreateIssuedPatientDocumentParams struct {
+	ID         uuid.UUID
+	ClinicID   uuid.UUID
+	PatientID  uuid.UUID
+	Name       string
+	SizeBytes  int64
+	UploadedBy uuid.UUID
+}
+
+// PDF de documento clínico emitido (receita, atestado, termo): nasce
+// disponível, gerado e gravado pela API.
+func (q *Queries) CreateIssuedPatientDocument(ctx context.Context, arg CreateIssuedPatientDocumentParams) (PatientDocument, error) {
+	row := q.db.QueryRow(ctx, createIssuedPatientDocument,
+		arg.ID,
+		arg.ClinicID,
+		arg.PatientID,
+		arg.Name,
+		arg.SizeBytes,
+		arg.UploadedBy,
+	)
+	var i PatientDocument
+	err := row.Scan(
+		&i.ID,
+		&i.ClinicID,
+		&i.PatientID,
+		&i.Category,
+		&i.Name,
+		&i.ContentType,
+		&i.SizeBytes,
+		&i.Status,
+		&i.UploadedBy,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+		&i.ArchivedAt,
+		&i.AppointmentID,
+		&i.ContentSha256,
+		&i.ReopenedAt,
+		&i.WithoutAudit,
+	)
+	return i, err
 }
 
 const createPatientDocument = `-- name: CreatePatientDocument :one

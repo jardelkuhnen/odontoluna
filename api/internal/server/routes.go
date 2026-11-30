@@ -14,6 +14,7 @@ import (
 	"github.com/jardelkuhnen/odontoluna/api/internal/appointments"
 	"github.com/jardelkuhnen/odontoluna/api/internal/assistantsettings"
 	"github.com/jardelkuhnen/odontoluna/api/internal/authhttp"
+	"github.com/jardelkuhnen/odontoluna/api/internal/clinicaldocs"
 	"github.com/jardelkuhnen/odontoluna/api/internal/clinichours"
 	"github.com/jardelkuhnen/odontoluna/api/internal/clinics"
 	"github.com/jardelkuhnen/odontoluna/api/internal/documents"
@@ -70,6 +71,7 @@ type deps struct {
 	visitNotes   *visitnotes.Handler
 	documents    *documents.Handler
 	signatures   *signatures.Handler
+	clinicalDocs *clinicaldocs.Handler
 	odontogram   *odontogram.Handler
 	quotes       *quotes.Handler
 	payments     *payments.Handler
@@ -133,6 +135,7 @@ func routes(cfg config.Config, logger *slog.Logger, app *newrelic.Application, d
 			r.Group(visitnotes.Routes(d.visitNotes))
 			r.Group(documents.Routes(d.documents))
 			r.Group(signatures.Routes(d.signatures))
+			r.Group(clinicaldocs.Routes(d.clinicalDocs))
 			r.Group(odontogram.Routes(d.odontogram))
 			r.Group(payments.Routes(d.payments))
 			r.Mount("/payables", payables.Routes(d.payables))
