@@ -193,4 +193,39 @@ describe('PatientDocuments', () => {
       expect(upload).not.toContain('Termo de atendimento')
     })
   })
+
+  describe('documento emitido (receita)', () => {
+    const issued = {
+      ...doc, id: 'i1', category: 'issued', name: 'Receituário simples 29/11/2026 14:05', uploaded_by_name: 'Dra. Mariana'
+    }
+    let seq = 0
+    const mountAs = async (role: string, docs: unknown[]) => {
+      useState('auth:user').value = { id: 'u1', role }
+      fetchMock.mockImplementation(async () => ({ data: docs, meta: { page: 1, page_size: 20, total: docs.length } }))
+      const w = await mountSuspended(PatientDocuments, { props: { patientId: `emitido-${seq++}` } })
+      await flushPromises()
+      return w
+    }
+
+    it('mostra o selo Emitido e quem emitiu; não tem botão de excluir', async () => {
+      const w = await mountAs('admin', [issued])
+      const row = w.get('[data-testid="document-list"]').text()
+      expect(row).toContain('Receituário simples 29/11/2026 14:05')
+      expect(row).toContain('emitido por Dra. Mariana')
+      expect(row).toContain('Emitido')
+      expect(w.findAll('[aria-label="Excluir"]')).toHaveLength(0)
+    })
+
+    it.each(['admin', 'dentist'])('%s tem o menu "Emitir documento" e o filtro Emitido', async (role) => {
+      const w = await mountAs(role, [])
+      expect(w.find('[data-testid="issue-document"]').exists()).toBe(true)
+      expect(w.get('[data-testid="document-filter"]').text()).toContain('Emitido')
+    })
+
+    it('a recepção não tem o menu nem o filtro Emitido', async () => {
+      const w = await mountAs('reception', [])
+      expect(w.find('[data-testid="issue-document"]').exists()).toBe(false)
+      expect(w.get('[data-testid="document-filter"]').text()).not.toContain('Emitido')
+    })
+  })
 })

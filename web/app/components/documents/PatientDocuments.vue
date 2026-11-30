@@ -70,6 +70,13 @@ async function onFilePicked(event: Event) {
   }
 }
 
+/** Receita emitida: o PDF é o documento mais novo, então volta à primeira página sem filtro. */
+async function onIssued() {
+  filter.value = ''
+  page.value = 1
+  await refresh()
+}
+
 // --- Visualizar, baixar e excluir ------------------------------------------
 
 const busyId = ref<string | null>(null)
@@ -157,6 +164,10 @@ async function confirmDelete() {
         class="flex flex-wrap items-center gap-3"
         data-testid="document-upload"
       >
+        <IssueDocumentMenu
+          :patient-id="patientId"
+          @issued="onIssued"
+        />
         <SegmentedControl
           v-if="categoryOptions.length > 1"
           v-model="category"
@@ -235,7 +246,7 @@ async function confirmDelete() {
             </div>
             <div class="text-caption text-muted tabular-nums">
               {{ doc.content_type.split('/')[1]?.toUpperCase() }} · {{ formatFileSize(doc.size_bytes) }}
-              · {{ doc.category === 'visit_term' ? 'coletado' : 'enviado' }} por {{ doc.uploaded_by_name }} em {{ formatDateTime(doc.created_at) }}
+              · {{ doc.category === 'visit_term' ? 'coletado' : doc.category === 'issued' ? 'emitido' : 'enviado' }} por {{ doc.uploaded_by_name }} em {{ formatDateTime(doc.created_at) }}
             </div>
             <NuxtLink
               v-if="doc.appointment_id && doc.appointment_starts_at"
@@ -257,7 +268,7 @@ async function confirmDelete() {
               Consulta reaberta
             </UBadge>
             <UBadge
-              :color="doc.category === 'clinical' ? 'primary' : doc.category === 'visit_term' ? 'success' : 'neutral'"
+              :color="CATEGORY_COLOR[doc.category]"
               variant="soft"
             >
               {{ CATEGORY_LABEL[doc.category] }}
@@ -281,7 +292,7 @@ async function confirmDelete() {
               @click="download(doc)"
             />
             <UButton
-              v-if="canDelete && doc.category !== 'visit_term'"
+              v-if="canDelete && !isGeneratedDocument(doc)"
               variant="ghost"
               color="error"
               size="sm"

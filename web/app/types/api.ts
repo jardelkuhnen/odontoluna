@@ -918,7 +918,7 @@ export interface OccupancyHeatmap {
 
 // patient documents
 
-export type DocumentCategory = 'clinical' | 'administrative' | 'visit_term'
+export type DocumentCategory = 'clinical' | 'administrative' | 'visit_term' | 'issued'
 
 /** Documento do paciente (`/patients/{id}/documents`). */
 export interface PatientDocument {
@@ -951,4 +951,38 @@ export interface DocumentUpload extends PatientDocument {
 export interface DocumentDownload {
   url: string
   expires_at: string
+}
+
+// clinical documents (receituário)
+
+/** Item do receituário: concentração em `dosage`, posologia em `instructions`. */
+export interface PrescriptionItem {
+  medication: string
+  dosage: string
+  quantity: string
+  instructions: string
+}
+
+/** Corpo de POST /patients/{id}/prescriptions. `dentist_id` só o admin informa. */
+export interface PrescriptionInput {
+  dentist_id?: string
+  appointment_id?: string
+  items: PrescriptionItem[]
+  notes: string
+}
+
+/** `data` do POST: o receituário emitido; `document_id` é o PDF no histórico do paciente. */
+export interface Prescription {
+  id: string
+  patient_id: string
+  document_id: string
+  kind: 'prescription'
+  subtype: 'simple'
+  appointment_id: string | null
+  dentist_id: string
+  dentist_name: string
+  dentist_cro: string
+  items: PrescriptionItem[]
+  notes: string
+  issued_at: string
 }

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import {
-  categoriesForRole, DOCUMENT_DELETE_ROLES, DOCUMENT_MAX_BYTES, documentContentType, documentFileError, downloadFileName,
-  formatFileSize, visibleCategoriesForRole
+  categoriesForRole, CATEGORY_COLOR, CATEGORY_LABEL, DOCUMENT_DELETE_ROLES, DOCUMENT_MAX_BYTES, documentContentType, documentFileError, downloadFileName,
+  formatFileSize, isGeneratedDocument, visibleCategoriesForRole
 } from '~/composables/useDocuments'
 
 const file = (name: string, type: string, size = 1000) => ({ name, type, size })
@@ -19,16 +19,21 @@ describe('categoriesForRole', () => {
 
 describe('visibleCategoriesForRole', () => {
   it.each([
-    ['admin', ['clinical', 'administrative', 'visit_term']],
-    ['dentist', ['clinical', 'administrative', 'visit_term']],
+    ['admin', ['clinical', 'administrative', 'visit_term', 'issued']],
+    ['dentist', ['clinical', 'administrative', 'visit_term', 'issued']],
     ['reception', ['administrative', 'visit_term']],
     [undefined, []]
   ] as const)('%s → %j', (role, expected) => {
     expect(visibleCategoriesForRole(role)).toEqual(expected)
   })
 
-  it('o termo não é categoria de envio', () => {
+  it('termo e documento emitido não são categorias de envio', () => {
     expect(categoriesForRole('admin')).not.toContain('visit_term')
+    expect(categoriesForRole('admin')).not.toContain('issued')
+  })
+
+  it('a recepção não vê documento emitido (receita)', () => {
+    expect(visibleCategoriesForRole('reception')).not.toContain('issued')
   })
 })
 
@@ -93,5 +98,23 @@ describe('formatFileSize', () => {
     [DOCUMENT_MAX_BYTES, '15,0 MB']
   ])('%d → %s', (bytes, expected) => {
     expect(formatFileSize(bytes)).toBe(expected)
+  })
+})
+
+describe('isGeneratedDocument', () => {
+  it.each([
+    ['clinical', false],
+    ['administrative', false],
+    ['visit_term', true],
+    ['issued', true]
+  ] as const)('%s → %s', (category, expected) => {
+    expect(isGeneratedDocument({ category })).toBe(expected)
+  })
+})
+
+describe('rótulo e cor por categoria', () => {
+  it('o documento emitido tem rótulo e cor', () => {
+    expect(CATEGORY_LABEL.issued).toBe('Emitido')
+    expect(CATEGORY_COLOR).toEqual({ clinical: 'primary', administrative: 'neutral', visit_term: 'success', issued: 'primary' })
   })
 })
