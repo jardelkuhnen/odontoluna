@@ -2,11 +2,62 @@ name: ci
 
 on:
   pull_request:
+    paths-ignore:
+      - "docs/**"
+      - "**/*.md"
   push:
     branches: [develop]
+    paths-ignore:
+      - "docs/**"
+      - "**/*.md"
+  # Bench roda só na release publicada (tags v* como GitHub Release) e
+  # em workflow_dispatch. Não escuta push de tags, para não rodar duas
+  # vezes quando a tag e a release são criadas juntas.
+  release:
+    types: [published]
+  workflow_dispatch:
+
+# Um grupo por PR ou ref. Push novo no mesmo PR cancela a run anterior.
+# develop/main não têm required checks: jobs pulados não prendem o PR.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+# paths-filter consulta a API de arquivos do PR. Sem pull-requests: read
+# o token padrão (conteúdo só) falha com "Resource not accessible by integration".
+permissions:
+  contents: read
+  pull-requests: read
 
 jobs:
+  changes:
+    if: github.event_name == 'pull_request' || (github.event_name == 'push' && github.ref == 'refs/heads/develop')
+    runs-on: ${{ vars.CI_RUNNER || 'ubuntu-latest' }}
+    outputs:
+      api: ${{ steps.filter.outputs.api }}
+      web: ${{ steps.filter.outputs.web }}
+      guardrails: ${{ steps.filter.outputs.guardrails }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dorny/paths-filter@v3
+        id: filter
+        with:
+          filters: |
+            api:
+              - 'api/**'
+              - '.github/workflows/ci.yml'
+            web:
+              - 'web/**'
+              - '.github/workflows/ci.yml'
+            guardrails:
+              - 'api/**'
+              - 'scripts/check-*.sh'
+              - 'scripts/verify.sh'
+              - '.github/workflows/ci.yml'
+
   guardrails:
+    needs: changes
+    if: needs.changes.outputs.guardrails == 'true'
     runs-on: ${{ vars.CI_RUNNER || 'ubuntu-latest' }}
     steps:
       - uses: actions/checkout@v4
@@ -20,6 +71,8 @@ jobs:
         run: scripts/check-migrations.sh
 
   api:
+    needs: changes
+    if: needs.changes.outputs.api == 'true'
     runs-on: ${{ vars.CI_RUNNER || 'ubuntu-latest' }}
     steps:
       - uses: actions/checkout@v4
@@ -52,73 +105,42 @@ jobs:
         run: go test -tags integration ./...
         working-directory: api
 
-  # Benchmarks da API (docs/benchmarks.md). No PR roda os benchmarks do PR e
-  # os da base com o mesmo código de benchmark e compara com benchstat; na
-  # develop só publica os números. Regressão é aviso, nunca falha: runner
-  # compartilhado é ruidoso.
+  # Benchmarks da API (docs/benchmarks.md). Não roda em pull_request nem
+  # em push na develop: só em release publicada e em workflow_dispatch.
+  # Comparação com a base é local, pelo agente, com scripts/bench-compare.sh.
   bench:
+    if: github.event_name == 'release' || github.event_name == 'workflow_dispatch'
     runs-on: ${{ vars.CI_RUNNER || 'ubuntu-latest' }}
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
-        with:
-          fetch-depth: 0
       - uses: actions/setup-go@v5
         with:
           go-version-file: api/go.mod
           cache-dependency-path: api/go.sum
       - name: Instalar benchstat
         run: go install golang.org/x/perf/cmd/benchstat@v0.0.0-20261009192801-be2c69fb417e
-      - name: Benchmarks do PR
+      - name: Benchmarks
         shell: bash # com pipefail: falha do make não some atrás do tee
-        run: make bench | tee "$RUNNER_TEMP/new.txt"
+        run: make bench | tee "$RUNNER_TEMP/bench.txt"
         working-directory: api
-      - name: Benchmarks da base
-        id: base
-        if: github.event_name == 'pull_request'
-        continue-on-error: true
-        shell: bash
-        env:
-          BASE_SHA: ${{ github.event.pull_request.base.sha }}
-        run: |
-          # Checkout da base com o código de benchmark do PR por cima: a base
-          # pode nem ter os benchmarks (primeiro PR) ou ter outra versão.
-          # Runner self-hosted é persistente: o diretório some entre execuções,
-          # mas o registro do worktree fica no .git e faz o "add" falhar.
-          rm -rf "$RUNNER_TEMP/base"
-          git worktree prune
-          git worktree add "$RUNNER_TEMP/base" "$BASE_SHA"
-          rm -rf "$RUNNER_TEMP/base/api/internal/bench" "$RUNNER_TEMP/base/api/internal/platform/testutil"
-          cp -R api/internal/bench "$RUNNER_TEMP/base/api/internal/bench"
-          cp -R api/internal/platform/testutil "$RUNNER_TEMP/base/api/internal/platform/testutil"
-          cd "$RUNNER_TEMP/base/api"
-          # Makefile do PR: a base pode não ter o alvo bench.
-          make -f "$GITHUB_WORKSPACE/api/Makefile" bench | tee "$RUNNER_TEMP/base.txt"
       - name: Resumo
         run: |
           {
             echo "## Benchmarks da API"
             echo
-            if [ "${{ github.event_name }}" = "pull_request" ] && [ "${{ steps.base.outcome }}" = "success" ]; then
-              echo "PR (${GITHUB_SHA::7}) contra a base (${{ github.event.pull_request.base.sha }}). Aviso para tempo por operação mais de 20% pior, com p < 0,05."
-              echo
-              scripts/bench-compare.sh "$RUNNER_TEMP/base.txt" "$RUNNER_TEMP/new.txt"
-            else
-              if [ "${{ github.event_name }}" = "pull_request" ]; then
-                echo "> A base não compilou ou falhou com o código de benchmark do PR; sem comparação."
-              fi
-              echo
-              echo '```'
-              benchstat "$RUNNER_TEMP/new.txt"
-              echo '```'
-            fi
+            echo '```'
+            benchstat "$RUNNER_TEMP/bench.txt"
+            echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@v4
         with:
           name: bench
-          path: ${{ runner.temp }}/*.txt
+          path: ${{ runner.temp }}/bench.txt
 
   web:
+    needs: changes
+    if: needs.changes.outputs.web == 'true'
     runs-on: ${{ vars.CI_RUNNER || 'ubuntu-latest' }}
     steps:
       - uses: actions/checkout@v4

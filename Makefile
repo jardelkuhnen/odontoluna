@@ -7,7 +7,11 @@ EVAL_DIR   := evals/security-audit
 EVAL_OUT   ?= $(HOME)/security-audit-skill/$(shell date -u +%Y%m%dT%H%M%SZ)
 FINDINGS   ?= $(EVAL_OUT)/findings.json
 
-.PHONY: eval-security eval-security-compare eval-security-test
+.PHONY: bench eval-security eval-security-compare eval-security-test
+
+# Atalho da raiz: o mesmo alvo que `make -C api bench`.
+bench:
+	$(MAKE) -C api bench
 
 # Auditoria completa da skill sobre a fixture, saída fora do repositório.
 eval-security:
