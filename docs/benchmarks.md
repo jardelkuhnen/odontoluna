@@ -1,7 +1,10 @@
 # Benchmarks de performance da API
 
 Benchmarks Go (`func BenchmarkXxx`) dos caminhos mais usados, contra Postgres
-real, rodando na CI a cada PR e na `develop`. Código em `api/internal/bench/`.
+real. Código em `api/internal/bench/`. Na CI o job `bench` roda só quando uma
+GitHub Release é publicada e em `workflow_dispatch`, nunca em PR nem em push
+na `develop`. Em mudança que toca `api/`, o agente roda o bench localmente e
+compara com a base.
 
 ## Como rodar
 
@@ -9,6 +12,7 @@ Precisa de Docker (testcontainers, como os testes de integração; no Colima,
 ver as variáveis em AGENTS.md §12).
 
 ```bash
+make bench                                 # da raiz; equivale a make -C api bench
 make -C api bench                          # todos, ~1 min
 make -C api bench BENCH=AgendaDay          # um (regex do -bench)
 make -C api bench BENCH_TIME=1s BENCH_COUNT=10   # mais preciso, mais lento
@@ -18,17 +22,22 @@ Padrão: `BENCH_TIME=300ms` por rodada e `BENCH_COUNT=6` repetições. O
 benchstat precisa de pelo menos 5 repetições para dizer se uma diferença é
 real; mais tempo ou repetições só quando o ruído atrapalhar.
 
-Para comparar duas versões na sua máquina:
+Para comparar duas versões na sua máquina (obrigatório no PR quando a
+mudança toca `api/`):
 
 ```bash
 go install golang.org/x/perf/cmd/benchstat@latest
 git checkout develop && make -C api bench > /tmp/base.txt
 git checkout minha-branch && make -C api bench > /tmp/novo.txt
-benchstat /tmp/base.txt /tmp/novo.txt
+scripts/bench-compare.sh /tmp/base.txt /tmp/novo.txt
 ```
 
-(Se a `develop` ainda não tem `internal/bench`, copie a pasta e
-`internal/platform/testutil` da sua branch para a `develop`, como faz a CI.)
+`scripts/bench-compare.sh` imprime a tabela do `benchstat` e emite aviso se
+algum `sec/op` piorar mais de 20% com p < 0,05. Cole a tabela na evidência
+do PR. O comando nunca falha por regressão.
+
+(Se a branch-base ainda não tem `internal/bench`, copie a pasta e
+`internal/platform/testutil` da sua branch para a base antes de rodar.)
 
 ## O que é medido
 
@@ -71,16 +80,18 @@ do dia não ter mais 160 consultas), eles falham em vez de medir outra coisa.
 `AppointmentComplete` e `QuoteCreate` gravam: criam as consultas a concluir
 (em 2031, fora do dataset) antes de cada rodada, fora da medição.
 
-## Na CI
+## Na CI e no PR
 
 Job `bench` (`.github/workflows/ci.yml`):
 
-- **PR:** roda os benchmarks do PR e os da base (commit base do PR, com o
-  código de benchmark do PR por cima, para funcionar mesmo se a base não os
-  tem) e compara com `benchstat`.
-- **`develop`:** roda e publica os números, sem comparação.
-- O resultado vai para o **resumo do job** e os `.txt` brutos para o artefato
-  `bench`.
+- **Não roda** em `pull_request` nem em push na `develop`.
+- **GitHub Release** (`release: published`, tags `v*`) e **`workflow_dispatch`:**
+  roda os benchmarks e publica os números no resumo do job, com o `.txt`
+  bruto no artefato `bench`. Não compara com uma base. Não escuta push de
+  tag, para não rodar duas vezes quando a tag e a release nascem juntas.
+- **PR que toca `api/`:** o agente roda `make -C api bench` (ou `make bench`
+  na raiz) localmente nas duas pontas, compara com `scripts/bench-compare.sh`
+  e coloca o resultado na evidência do PR. Regressão é aviso, não bloqueio.
 
 ## Como ler
 
@@ -110,3 +121,4 @@ Em `bench_integration_test.go`: carregue o dataset com `load(b)`, valide o
 resultado da primeira chamada fora da medição (`d.rows`) e meça com
 `b.ReportAllocs()` + `b.ResetTimer()`. Prefira rodízio entre várias
 entradas a repetir a mesma, para não medir só cache do Postgres.
+

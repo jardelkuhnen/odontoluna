@@ -76,6 +76,7 @@ docker compose up -d                     # db, mailpit, api, web (em worktree: n
 make -C api migrate seed                 # goose up + dados de demonstração
 make -C api test lint                    # backend (unidade + integração) e golangci-lint
 make -C api test-unit                    # só unidade, sem banco
+make -C api bench                        # benchmarks da API (docs/benchmarks.md)
 make -C api mutation                     # gremlins no diff (MUTATION_BASE=origin/develop em worktree)
 cd web && npm run lint && npm run test   # frontend
 cd web && npm run test:mutation          # Stryker incremental
@@ -96,6 +97,10 @@ completa, portas por worktree e Colima em
 - [ ] `make -C api test lint` e `npm run lint test` verdes.
 - [ ] Mutação no código alterado com eficácia ≥ 80%, rodada localmente e
       registrada na descrição do PR (o pipeline não roda).
+- [ ] Quando a mudança toca `api/`: `make -C api bench` (ou `make bench` na
+      raiz), comparação com a base via `scripts/bench-compare.sh` e o
+      resultado na evidência do PR. O CI não roda bench em PR nem na
+      `develop` ([docs/benchmarks.md](docs/benchmarks.md)).
 - [ ] Migração com `Down` funcional; `make -C api sqlc` rodado.
 - [ ] Tela nova ou alterada usa o design system e foi verificada no
       navegador com a skill `playwright-skill` ([docs/frontend.md](docs/frontend.md)).
@@ -114,6 +119,10 @@ completa, portas por worktree e Colima em
 - Decisão de arquitetura nova (dependência, padrão, exceção a este arquivo):
   ADR em `docs/adr/NNNN-titulo.md` antes de implementar.
 - Na dúvida entre duas soluções, a mais simples que cumpre o "Pronto quando".
+- Se a mudança toca `api/`, o agente roda `make -C api bench` (ou `make bench`
+  na raiz) localmente, compara com a branch-base com `scripts/bench-compare.sh`
+  e inclui a tabela (e quaisquer avisos) na evidência do PR. O job `bench` do
+  CI só roda em GitHub Release (`release: published`) e em `workflow_dispatch`.
 - Guardrails: hooks em `.claude/settings.json` bloqueiam edições proibidas;
   o hook `Stop` do plugin `dev-harness` (1.3.0+) roda os verificadores Go/TS
   do plugin e depois `scripts/verify.sh` (tenancy, migrações, drift do sqlc)
@@ -167,3 +176,4 @@ Comentários no código citam `AGENTS.md §N`. Correspondência:
 | 14 Agentes, branches, release | "Trabalho com agentes" acima; [git-workflow.md](docs/git-workflow.md) |
 | 15 Glossário | [glossary.md](docs/glossary.md) |
 | 16 Commits | [git-workflow.md](docs/git-workflow.md#commits) |
+
