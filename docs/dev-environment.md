@@ -98,3 +98,13 @@ Todo job do CI usa `runs-on: ${{ vars.CI_RUNNER || 'ubuntu-latest' }}`; com
 scripts em `scripts/` precisam funcionar em Linux e macOS (bash 3.2,
 utilitários BSD). Detalhes em
 [runbooks/ci-runner-mac.md](runbooks/ci-runner-mac.md).
+
+O workflow (`.github/workflows/ci.yml`) tem `concurrency` com
+`cancel-in-progress` por PR: um push novo cancela a run anterior do mesmo
+PR. Filtros de caminho: PR ou push só em `api/` roda `changes` +
+`guardrails` + `api`; só em `web/` roda `changes` + `web`; só em docs
+(`docs/**`, `*.md`) não dispara o workflow. O job `bench` não roda em PR
+nem na `develop`: só em GitHub Release e em `workflow_dispatch`. Quando a
+mudança toca `api/`, o agente roda o bench localmente
+([benchmarks.md](benchmarks.md)).
+
