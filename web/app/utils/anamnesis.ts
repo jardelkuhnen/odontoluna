@@ -65,23 +65,28 @@ export interface PatientAlerts {
   warning: { chips: string[] } | null
 }
 
-function conditionsBy(a: Anamnesis, severity: AlertSeverity): string[] {
+function conditionsBy(conditions: AnamnesisCondition[], severity: AlertSeverity): string[] {
   return CONDITION_OPTIONS
-    .filter(c => c.severity === severity && a.conditions.includes(c.value))
+    .filter(c => c.severity === severity && conditions.includes(c.value))
     .map(c => c.label)
 }
 
-/** O que a anamnese mostra no banner; sem nenhum alerta, as duas faixas são null. */
-export function patientAlerts(a: Anamnesis): PatientAlerts {
-  const dangerChips = conditionsBy(a, 'danger')
-  const warningChips = conditionsBy(a, 'warning')
-  const asa = asaSeverity(a.asa_status)
+/**
+ * O que a anamnese mostra no banner; sem nenhum alerta, as duas faixas são
+ * null. Aceita payload parcial: campo ausente conta como vazio.
+ */
+export function patientAlerts(a: Partial<Anamnesis>): PatientAlerts {
+  const conditions = a.conditions ?? []
+  const allergies = a.allergies ?? []
+  const dangerChips = conditionsBy(conditions, 'danger')
+  const warningChips = conditionsBy(conditions, 'warning')
+  const asa = a.asa_status ? asaSeverity(a.asa_status) : null
   if (asa === 'danger') dangerChips.push(`ASA ${a.asa_status}`)
   if (asa === 'warning') warningChips.push(`ASA ${a.asa_status}`)
-  const quick = a.clinical_alerts.trim()
-  const hasAllergy = a.allergies.length > 0
+  const quick = (a.clinical_alerts ?? '').trim()
+  const hasAllergy = allergies.length > 0
   const danger = hasAllergy || dangerChips.length > 0 || quick !== ''
-    ? { title: hasAllergy ? `Alergia: ${a.allergies.join(', ')}` : 'Contraindicação', chips: dangerChips, quick }
+    ? { title: hasAllergy ? `Alergia: ${allergies.join(', ')}` : 'Contraindicação', chips: dangerChips, quick }
     : null
   return { danger, warning: warningChips.length ? { chips: warningChips } : null }
 }
