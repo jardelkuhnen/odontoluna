@@ -176,4 +176,3 @@ Comentários no código citam `AGENTS.md §N`. Correspondência:
 | 14 Agentes, branches, release | "Trabalho com agentes" acima; [git-workflow.md](docs/git-workflow.md) |
 | 15 Glossário | [glossary.md](docs/glossary.md) |
 | 16 Commits | [git-workflow.md](docs/git-workflow.md#commits) |
-

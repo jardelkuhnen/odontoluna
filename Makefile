@@ -28,4 +28,3 @@ eval-security-compare:
 # Testes do comparador (rápidos, sem rede).
 eval-security-test:
 	node --test $(EVAL_DIR)/compare.test.mjs
-

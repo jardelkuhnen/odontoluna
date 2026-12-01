@@ -45,12 +45,15 @@ jobs:
           filters: |
             api:
               - 'api/**'
+              - '.github/workflows/ci.yml'
             web:
               - 'web/**'
+              - '.github/workflows/ci.yml'
             guardrails:
               - 'api/**'
               - 'scripts/check-*.sh'
               - 'scripts/verify.sh'
+              - '.github/workflows/ci.yml'
 
   guardrails:
     needs: changes
