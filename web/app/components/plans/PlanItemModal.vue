@@ -205,13 +205,10 @@ function save() {
               hint="FDI, opcional"
               :error="shownErrors.tooth"
             >
-              <UInput
+              <ToothSelect
                 v-model="draft.tooth"
-                maxlength="2"
-                inputmode="numeric"
-                placeholder="16"
-                autocomplete="off"
                 class="w-full"
+                data-testid="item-tooth"
               />
             </UFormField>
             <template v-if="draft.item_type === 'fixed'">
