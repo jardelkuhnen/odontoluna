@@ -109,8 +109,17 @@ function onItemSaved(item: QuoteItemForm) {
   else form.items.splice(editingIndex.value, 1, item)
 }
 
+// Remover pede confirmação: o item só sai do formulário depois do "Remover item".
+const removingIndex = ref<number | null>(null)
+const removingItem = computed(() => removingIndex.value === null ? null : form.items[removingIndex.value] ?? null)
+
 function removeItem(i: number) {
-  form.items.splice(i, 1)
+  removingIndex.value = i
+}
+
+function confirmRemoveItem() {
+  if (removingIndex.value !== null) form.items.splice(removingIndex.value, 1)
+  removingIndex.value = null
 }
 
 // --- Gravar e decidir ---------------------------------------------------
@@ -626,6 +635,12 @@ function itemError(i: number, field: string): string | undefined {
         v-model:open="isItemOpen"
         :item="editingItem"
         @save="onItemSaved"
+      />
+      <QuoteItemRemoveModal
+        :open="removingItem !== null"
+        :description="removingItem?.description || removingItem?.name || ''"
+        @update:open="(open) => { if (!open) removingIndex = null }"
+        @confirm="confirmRemoveItem"
       />
       <QuoteRejectModal
         v-model:open="isRejectOpen"
