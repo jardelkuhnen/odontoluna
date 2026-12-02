@@ -143,7 +143,7 @@ for (const vp of VIEWPORTS) {
       const conflict = page.waitForResponse(r => r.url().endsWith('/perform') && r.status() === 409)
       await page.getByTestId('mark-perform').click()
       await conflict
-      await expect(page.getByText('Só uma marcação planejada pode ser marcada como realizada')).toBeVisible()
+      await expect(page.getByText('Só uma marcação planejada pode ser marcada como realizada', { exact: true })).toBeVisible()
       await shot(page, `${vp.name}-3-conflito-409`)
       const history = await s.a.get<unknown[]>(`/patients/${s.patient}/odontogram/teeth/16/history`)
       expect(history).toHaveLength(2)
