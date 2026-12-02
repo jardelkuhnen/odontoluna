@@ -112,6 +112,8 @@ internal/patients/
   `procedures ← quotes → patients`, `payments → quotes`,
   `procedures ← inventory ← appointments`,
   `receivables → payments → quotes` ([ADR 0013](../adr/0013-financeiro-receber-e-pagar.md)),
+  `appointments ← odontogram → patients` (`odontogram` não importa plano nem
+  orçamento; a partir da JBK-193 `treatmentplans` e `quotes` usam o service dele, [ADR 0016](../adr/0016-odontograma-ligado-ao-plano-e-orcamento.md)),
   e `payables` e `occupancy` só com `platform`: não importam nem são
   importados por nenhum domínio. `occupancy` (ocupação da agenda) lê horário
   de funcionamento, salas e consultas com queries próprias, sem importar
