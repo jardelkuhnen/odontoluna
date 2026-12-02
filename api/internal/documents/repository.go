@@ -67,6 +67,23 @@ func (r *Repository) CreateSigned(ctx context.Context, clinicID uuid.UUID, n new
 	return toModel(row), nil
 }
 
+type newIssued struct {
+	ID, PatientID, UploadedBy uuid.UUID
+	Name                      string
+	SizeBytes                 int64
+}
+
+func (r *Repository) CreateIssued(ctx context.Context, clinicID uuid.UUID, n newIssued) (Document, error) {
+	row, err := r.q.CreateIssuedPatientDocument(ctx, db.CreateIssuedPatientDocumentParams{
+		ID: n.ID, ClinicID: clinicID, PatientID: n.PatientID, Name: n.Name,
+		SizeBytes: n.SizeBytes, UploadedBy: n.UploadedBy,
+	})
+	if err != nil {
+		return Document{}, err
+	}
+	return toModel(row), nil
+}
+
 func (r *Repository) MarkReopened(ctx context.Context, clinicID, appointmentID uuid.UUID) error {
 	return r.q.MarkAppointmentDocumentsReopened(ctx, db.MarkAppointmentDocumentsReopenedParams{
 		ClinicID: clinicID, AppointmentID: &appointmentID,

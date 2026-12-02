@@ -22,10 +22,11 @@ delete from patient_documents
 where clinic_id = @clinic_id and id = @id and status = 'pending';
 
 -- name: ArchivePatientDocument :execrows
--- Termo assinado (appointment_id) é imutável: nunca é arquivado.
+-- Termo assinado (appointment_id) e documento emitido ('issued') são
+-- imutáveis: nunca são arquivados.
 update patient_documents set archived_at = now(), updated_at = now()
 where clinic_id = @clinic_id and id = @id and status = 'available' and archived_at is null
-  and appointment_id is null;
+  and appointment_id is null and category <> 'issued';
 
 -- name: ListPatientDocuments :many
 -- Só disponíveis. categories limita o que o papel do usuário pode ver.
@@ -67,3 +68,10 @@ returning *;
 -- Consulta reaberta: o termo vigente vira histórico.
 update patient_documents set reopened_at = now(), updated_at = now()
 where clinic_id = @clinic_id and appointment_id = @appointment_id and reopened_at is null;
+
+-- name: CreateIssuedPatientDocument :one
+-- PDF de documento clínico emitido (receita, atestado, termo): nasce
+-- disponível, gerado e gravado pela API.
+insert into patient_documents (id, clinic_id, patient_id, category, name, content_type, size_bytes, status, uploaded_by)
+values (@id, @clinic_id, @patient_id, 'issued', @name, 'application/pdf', @size_bytes, 'available', @uploaded_by)
+returning *;

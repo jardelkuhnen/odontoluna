@@ -319,6 +319,14 @@ período, para entregar ao contador.
 Upload, download, edição e arquivamento de documentos (consentimentos,
 PDFs, laudos) na ficha do paciente.
 
+### Documentos clínicos emitidos
+Receituário simples emitido pelo dentista (itens com medicamento, dosagem,
+quantidade e orientações, mais observações), em PDF com os dados da clínica,
+do paciente e do dentista (nome e CRO), salvo no histórico de documentos da
+ficha como documento imutável. Atalhos de prescrições comuns. Admin e
+dentista emitem. Receita de controle especial, atestado, declaração e TCLE
+vêm nas próximas fatias ([ADR 0015](adr/0015-receituario-atestados-e-tcle.md)).
+
 ### Galeria de fotos e radiografias
 Fotos clínicas e raios-X classificados por tipo e categoria, com miniaturas,
 data de captura e filtros.

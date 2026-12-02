@@ -141,6 +141,22 @@ type ClinicHour struct {
 	UpdatedAt time.Time
 }
 
+type ClinicalDocument struct {
+	ID            uuid.UUID
+	ClinicID      uuid.UUID
+	PatientID     uuid.UUID
+	DocumentID    uuid.UUID
+	Kind          string
+	Subtype       string
+	AppointmentID *uuid.UUID
+	DentistID     uuid.UUID
+	DentistName   string
+	DentistCro    string
+	Content       []byte
+	IssuedBy      uuid.UUID
+	IssuedAt      time.Time
+}
+
 type DocumentAccessLog struct {
 	ID         uuid.UUID
 	ClinicID   uuid.UUID

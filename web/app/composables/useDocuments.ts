@@ -14,7 +14,16 @@ export const DOCUMENT_DELETE_ROLES: Role[] = ['admin', 'dentist']
 export const CATEGORY_LABEL: Record<DocumentCategory, string> = {
   clinical: 'Clínico',
   administrative: 'Administrativo',
-  visit_term: 'Termo de atendimento'
+  visit_term: 'Termo de atendimento',
+  issued: 'Emitido'
+}
+
+/** Cor do selo da categoria na lista. */
+export const CATEGORY_COLOR: Record<DocumentCategory, 'primary' | 'success' | 'neutral'> = {
+  clinical: 'primary',
+  administrative: 'neutral',
+  visit_term: 'success',
+  issued: 'primary'
 }
 
 /** Tipos aceitos pela API, pela extensão quando o navegador não informa o tipo (ex.: HEIC). */
@@ -40,10 +49,19 @@ export function categoriesForRole(role: Role | undefined): DocumentCategory[] {
   return []
 }
 
-/** Categorias que o papel enxerga (filtro da lista): as que envia mais o termo de atendimento. */
+/**
+ * Categorias que o papel enxerga (filtro da lista): as que envia, o termo de
+ * atendimento e, só para admin e dentista, os documentos emitidos (receita).
+ */
 export function visibleCategoriesForRole(role: Role | undefined): DocumentCategory[] {
   const sendable = categoriesForRole(role)
-  return sendable.length ? [...sendable, 'visit_term'] : []
+  if (!sendable.length) return []
+  return role === 'reception' ? [...sendable, 'visit_term'] : [...sendable, 'visit_term', 'issued']
+}
+
+/** Gerado pela API (termo de atendimento, documento emitido): o cliente não envia nem exclui. */
+export function isGeneratedDocument(doc: { category: DocumentCategory }): boolean {
+  return doc.category === 'visit_term' || doc.category === 'issued'
 }
 
 /** Nome do arquivo ao baixar: o termo (`Termo de atendimento 01/11/2026 14:05`) ganha `.pdf`. */
