@@ -34,7 +34,9 @@ Render/Vercel) são feitos só pela pessoa, nunca pelo agente:
 2. Abrir o PR da release para a `main`.
 3. Com a CI verde, mesclar na `main`.
 4. Abrir o PR de **backport** da `main` para a `develop` e mesclar.
-5. Gerar a tag a partir da `main`.
+5. Gerar a tag a partir da `main` e publicá-la como GitHub Release (`v*`).
+   Publicar a release dispara o job `bench` do CI
+   ([benchmarks.md](benchmarks.md)).
 6. Publicar o último commit da `main`: API no Render (Manual Deploy) e web
    na Vercel (`cd web && vercel --prod`), conforme
    [deploy-teste.md](deploy-teste.md).
@@ -106,3 +108,4 @@ Todo commit segue [Conventional Commits 1.0](https://www.conventionalcommits.org
 - **Issue do Linear:** rodapé `Refs: <ID>` quando houver (time `JBK`, ex.:
   `Refs: JBK-5`).
 - Um commit, uma intenção. Não misturar `feat` com `refactor` não relacionado.
+

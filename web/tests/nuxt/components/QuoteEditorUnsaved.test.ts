@@ -93,6 +93,8 @@ describe('Editor de orçamento — alterações não salvas', () => {
   it('editar dados ou remover item mostra "Alterações não salvas"', async () => {
     const w = await mount()
     await w.find('button[aria-label="Remover item"]').trigger('click')
+    await flushPromises()
+    await click('remove-item-confirm-button')
     expect(w.find('[data-testid="unsaved-changes"]').text()).toBe('Alterações não salvas')
     expect(w.find('[data-testid="save-quote"]').attributes('disabled')).toBeUndefined()
   })
@@ -359,5 +361,58 @@ describe('Editor de orçamento — Imprimir como link', () => {
     await clickPrint('auxclick', { button: 1 })
     await clickPrint('click', { ctrlKey: true })
     expect(warned()).toBe(false)
+  })
+})
+
+// JBK-168: remover item pede confirmação; cancelar mantém o item como estava.
+describe('Editor de orçamento — remover item', () => {
+  const second = { ...item, id: 'i2', description: 'Restauração', unit_price_cents: 20000, total_cents: 20000, position: 1 }
+  const twoItems: Quote = { ...draft, subtotal_cents: 35000, total_cents: 35000, items: [item, second] }
+  const rows = (w: Awaited<ReturnType<typeof mount>>) => w.findAll('[data-testid="quote-items"] li')
+  async function askRemove(w: Awaited<ReturnType<typeof mount>>, index: number) {
+    await w.findAll('button[aria-label="Remover item"]')[index]!.trigger('click')
+    await flushPromises()
+  }
+
+  it('o botão só abre a confirmação, citando o item, sem remover nem marcar alterações', async () => {
+    const w = await mount(twoItems)
+    await askRemove(w, 1)
+    expect(byTestId('remove-item-confirm')!.textContent).toContain('“Restauração”')
+    expect(rows(w)).toHaveLength(2)
+    expect(w.find('[data-testid="unsaved-changes"]').exists()).toBe(false)
+  })
+
+  it('Cancelar fecha o modal e mantém itens, ordem e totais', async () => {
+    const w = await mount(twoItems)
+    const before = w.find('[data-testid="quote-items"]').text()
+    const total = w.text()
+    await askRemove(w, 0)
+    await click('remove-item-cancel')
+    expect(byTestId('remove-item-confirm')).toBeNull()
+    expect(w.find('[data-testid="quote-items"]').text()).toBe(before)
+    expect(w.text()).toBe(total)
+    expect(w.find('[data-testid="unsaved-changes"]').exists()).toBe(false)
+  })
+
+  it('Remover item tira só o item escolhido, atualiza o total e marca alterações', async () => {
+    const w = await mount(twoItems)
+    await askRemove(w, 0)
+    await click('remove-item-confirm-button')
+    expect(byTestId('remove-item-confirm')).toBeNull()
+    expect(rows(w)).toHaveLength(1)
+    expect(rows(w)[0]!.text()).toContain('Restauração')
+    expect(w.find('[data-testid="unsaved-changes"]').exists()).toBe(true)
+    expect(w.text()).toContain('R$')
+    expect(putCall()).toBeUndefined()
+  })
+
+  it('depois de cancelar, remover outro item não apaga o anterior', async () => {
+    const w = await mount(twoItems)
+    await askRemove(w, 0)
+    await click('remove-item-cancel')
+    await askRemove(w, 1)
+    await click('remove-item-confirm-button')
+    expect(rows(w)).toHaveLength(1)
+    expect(rows(w)[0]!.text()).toContain('Limpeza')
   })
 })
