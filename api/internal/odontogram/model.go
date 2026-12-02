@@ -47,9 +47,10 @@ const (
 )
 
 var (
-	ErrMarkNotFound  = httpx.NotFound("Marcação não encontrada")
-	ErrToothAbsent   = httpx.Conflict("Dente ausente não aceita marcação de face nem ortodontia")
-	ErrToothHasMarks = httpx.Conflict("Remova as marcações de face e a ortodontia do dente antes de marcá-lo como ausente")
+	ErrMarkNotFound   = httpx.NotFound("Marcação não encontrada")
+	ErrToothAbsent    = httpx.Conflict("Dente ausente não aceita marcação de face nem ortodontia")
+	ErrToothHasMarks  = httpx.Conflict("Remova as marcações de face e a ortodontia do dente antes de marcá-lo como ausente")
+	ErrMarkNotPlanned = httpx.Conflict("Só uma marcação planejada pode ser marcada como realizada")
 )
 
 // Mark é a marcação atual de um dente. Surface vazia: dente inteiro.
@@ -176,4 +177,14 @@ func (c Change) Resolve(current []Mark) (replaced []Mark, same *Mark, err error)
 		}
 	}
 	return replaced, same, nil
+}
+
+// Perform é a mudança que realiza a marcação planejada: a mesma marcação
+// (dente, face e tipo) passa a existente. Marcação que não está planejada
+// é ErrMarkNotPlanned.
+func (m Mark) Perform() (Change, error) {
+	if m.Status != StatusPlanned {
+		return Change{}, ErrMarkNotPlanned
+	}
+	return Change{Tooth: m.Tooth, Surface: m.Surface, Kind: m.Kind, Status: StatusExisting}, nil
 }

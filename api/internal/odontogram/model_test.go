@@ -127,3 +127,25 @@ func TestResolve(t *testing.T) {
 		})
 	}
 }
+
+func TestMarkPerform(t *testing.T) {
+	t.Parallel()
+	planned := Mark{Tooth: 16, Surface: SurfaceOcclusal, Kind: KindCavity, Status: StatusPlanned}
+	c, err := planned.Perform()
+	require.NoError(t, err)
+	assert.Equal(t, Change{16, SurfaceOcclusal, KindCavity, StatusExisting}, c, "mesma face e tipo")
+
+	whole := Mark{Tooth: 36, Kind: KindCrown, Status: StatusPlanned}
+	c, err = whole.Perform()
+	require.NoError(t, err)
+	assert.Equal(t, Change{36, "", KindCrown, StatusExisting}, c)
+	require.NoError(t, c.Validate())
+
+	existing := planned
+	existing.Status = StatusExisting
+	_, err = existing.Perform()
+	assert.ErrorIs(t, err, ErrMarkNotPlanned)
+	var he *httpx.Error
+	require.True(t, errors.As(err, &he))
+	assert.Equal(t, 409, he.Status)
+}

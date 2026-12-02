@@ -104,6 +104,37 @@ func (s *Service) Remove(ctx context.Context, clinicID, patientID, userID, id uu
 	})
 }
 
+// Perform realiza a marcação planejada: ela passa a existente, com a mesma
+// face e o mesmo tipo, e o histórico ganha o evento planned → existing com a
+// consulta, se houver. Marcação inexistente ou de outro paciente ou clínica é
+// ErrMarkNotFound; a que não está planejada é ErrMarkNotPlanned (409), sem
+// evento.
+func (s *Service) Perform(ctx context.Context, clinicID, patientID, userID, id uuid.UUID, appointmentID *uuid.UUID) (Mark, error) {
+	if err := s.checkAppointment(ctx, clinicID, patientID, appointmentID); err != nil {
+		return Mark{}, err
+	}
+	var out Mark
+	err := database.WithTx(ctx, s.pool, func(q *db.Queries) error {
+		repo := NewRepository(q)
+		if err := repo.LockPatient(ctx, clinicID, patientID); err != nil {
+			return err
+		}
+		m, err := repo.Get(ctx, clinicID, patientID, id)
+		if err != nil {
+			return err
+		}
+		c, err := m.Perform()
+		if err != nil {
+			return err
+		}
+		if out, err = repo.Upsert(ctx, clinicID, patientID, c); err != nil {
+			return err
+		}
+		return repo.AddEvent(ctx, out, m.Status, out.Status, appointmentID, userID)
+	})
+	return out, err
+}
+
 // History devolve uma página da linha do tempo do dente, da mais recente
 // para a mais antiga.
 func (s *Service) History(ctx context.Context, clinicID, patientID uuid.UUID, tooth int16, p httpx.Pagination) ([]Event, int64, error) {

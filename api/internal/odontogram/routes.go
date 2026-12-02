@@ -18,6 +18,7 @@ func Routes(h *Handler) func(chi.Router) {
 			r.Use(auth.RequireRole(auth.Admin, auth.Dentist))
 			r.Put("/patients/{id}/odontogram/marks", h.Set)
 			r.Delete("/patients/{id}/odontogram/marks/{mark_id}", h.Remove)
+			r.Post("/patients/{id}/odontogram/marks/{mark_id}/perform", h.Perform)
 		})
 	}
 }

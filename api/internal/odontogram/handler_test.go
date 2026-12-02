@@ -149,6 +149,8 @@ func (a api) history(patient string, tooth int) []event {
 	return decode[[]event](a.t, w)
 }
 
+func performPath(patient, markID string) string { return marksPath(patient) + "/" + markID + "/perform" }
+
 func str(s string) *string { return &s }
 
 func errFields(t *testing.T, w *httptest.ResponseRecorder) map[string]string {
@@ -201,6 +203,100 @@ func TestPlannedBecomesExisting(t *testing.T) {
 	assert.Equal(t, "existing", *h[0].ToStatus)
 	assert.Nil(t, h[1].FromStatus)
 	assert.Equal(t, "planned", *h[1].ToStatus)
+}
+
+// "Marcar como realizado": a planejada vira existente, mesma face e tipo, com
+// o evento planned → existing e a consulta no histórico.
+func TestPerform(t *testing.T) {
+	t.Parallel()
+	a := newFixture(t).A
+	dentist := a.api.as(a.Dentist)
+	cavity := dentist.set(a.patient, 16, "occlusal", "cavity", "planned")
+	crown := dentist.set(a.patient, 16, "", "crown", "planned")
+
+	w := dentist.do("POST", performPath(a.patient, cavity.ID), fmt.Sprintf(`{"appointment_id":%q}`, a.appointment))
+	require.Equal(t, http.StatusOK, w.Code, w.Body.String())
+	assert.Equal(t, mark{ID: cavity.ID, Tooth: 16, Surface: str("occlusal"), Kind: "cavity", Status: "existing"}, decode[mark](t, w))
+
+	h := dentist.history(a.patient, 16)
+	require.Len(t, h, 3)
+	assert.Equal(t, event{
+		Tooth: 16, Surface: str("occlusal"), Kind: "cavity", FromStatus: str("planned"), ToStatus: str("existing"),
+		AppointmentID: &a.appointment, CreatedBy: a.Dentist.ID.String(), AuthorName: &a.Dentist.Name,
+	}, h[0], "mais recente primeiro")
+
+	// Sem corpo (ou corpo sem consulta): o evento fica sem consulta.
+	w = a.api.do("POST", performPath(a.patient, crown.ID), "")
+	require.Equal(t, http.StatusOK, w.Code, w.Body.String())
+	assert.Equal(t, mark{ID: crown.ID, Tooth: 16, Kind: "crown", Status: "existing"}, decode[mark](t, w))
+	h = dentist.history(a.patient, 16)
+	require.Len(t, h, 4)
+	assert.Nil(t, h[0].AppointmentID)
+	assert.Equal(t, "crown", h[0].Kind)
+
+	got := dentist.marks(a.patient)
+	require.Len(t, got, 2)
+	for _, m := range got {
+		assert.Equal(t, "existing", m.Status, m.Kind)
+	}
+
+	other := dentist.set(a.patient, 26, "mesial", "restoration", "planned")
+	w = dentist.do("POST", performPath(a.patient, other.ID), `{}`)
+	require.Equal(t, http.StatusOK, w.Code, w.Body.String())
+	assert.Nil(t, dentist.history(a.patient, 26)[0].AppointmentID)
+}
+
+// Só a planejada é realizada: a existente é 409, sem evento nem mudança.
+func TestPerformRequiresPlanned(t *testing.T) {
+	t.Parallel()
+	a := newFixture(t).A
+	planned := a.api.set(a.patient, 16, "occlusal", "cavity", "planned")
+	existing := a.api.set(a.patient, 36, "", "crown", "existing")
+	require.Equal(t, http.StatusOK, a.api.do("POST", performPath(a.patient, planned.ID), "").Code)
+
+	for name, id := range map[string]string{"já realizada": planned.ID, "existente": existing.ID} {
+		w := a.api.do("POST", performPath(a.patient, id), "")
+		require.Equal(t, http.StatusConflict, w.Code, name+": "+w.Body.String())
+		assert.Contains(t, w.Body.String(), "Só uma marcação planejada pode ser marcada como realizada", name)
+	}
+	assert.Len(t, a.api.history(a.patient, 16), 2, "planejada e realizada, nada a mais")
+	assert.Len(t, a.api.history(a.patient, 36), 1)
+}
+
+func TestPerformInvalid(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t)
+	a := f.A
+	m := a.api.set(a.patient, 16, "occlusal", "cavity", "planned")
+	other := a.api.createID("/api/v1/patients", `{"full_name":"Outro paciente"}`)
+	otherMark := a.api.set(other, 16, "occlusal", "cavity", "planned")
+
+	for name, r := range map[string]struct{ patient, mark, appointment string }{
+		"de outro paciente": {other, otherMark.ID, a.appointment},
+		"de outra clínica":  {a.patient, m.ID, f.B.appointment},
+		"inexistente":       {a.patient, m.ID, uuid.NewString()},
+	} {
+		w := a.api.do("POST", performPath(r.patient, r.mark), fmt.Sprintf(`{"appointment_id":%q}`, r.appointment))
+		require.Equal(t, http.StatusUnprocessableEntity, w.Code, name+": "+w.Body.String())
+		assert.Contains(t, errFields(t, w), "appointment_id", name)
+	}
+	assert.Equal(t, "planned", a.api.marks(other)[0].Status)
+	assert.Equal(t, http.StatusBadRequest, a.api.do("POST", performPath(a.patient, m.ID), `{"appointment_id":`).Code)
+	assert.Equal(t, http.StatusBadRequest, a.api.do("POST", performPath(a.patient, m.ID), `{"appointment_id":"x"}`).Code)
+
+	// Marcação de outro paciente da mesma clínica, inexistente ou id inválido: 404.
+	for _, path := range []string{
+		performPath(other, m.ID),
+		performPath(a.patient, uuid.NewString()),
+		performPath(a.patient, "nao-e-uuid"),
+		performPath("nao-e-uuid", m.ID),
+	} {
+		assert.Equal(t, http.StatusNotFound, a.api.do("POST", path, "").Code, path)
+	}
+	got := a.api.marks(a.patient)
+	require.Len(t, got, 1)
+	assert.Equal(t, "planned", got[0].Status, "nada alterado")
+	assert.Len(t, a.api.history(a.patient, 16), 1, "sem evento")
 }
 
 func TestSetSameStatusIsNoop(t *testing.T) {
@@ -390,12 +486,14 @@ func TestReceptionReadOnly(t *testing.T) {
 	for _, r := range []struct{ method, path, body string }{
 		{"PUT", marksPath(a.patient), body(16, "occlusal", "cavity", "existing")},
 		{"DELETE", marksPath(a.patient) + "/" + m.ID, ""},
+		{"POST", performPath(a.patient, m.ID), ""},
 	} {
 		assert.Equal(t, http.StatusForbidden, reception.do(r.method, r.path, r.body).Code, r.method+" "+r.path)
 	}
 	got := a.api.marks(a.patient)
 	require.Len(t, got, 1)
 	assert.Equal(t, "planned", got[0].Status, "nada alterado")
+	assert.Len(t, a.api.history(a.patient, 16), 1, "sem evento")
 }
 
 func TestRequiresAuthentication(t *testing.T) {
@@ -408,6 +506,7 @@ func TestRequiresAuthentication(t *testing.T) {
 		{"GET", historyPath(a.patient, 16)},
 		{"PUT", marksPath(a.patient)},
 		{"DELETE", marksPath(a.patient) + "/" + uuid.NewString()},
+		{"POST", performPath(a.patient, uuid.NewString())},
 	} {
 		assert.Equal(t, http.StatusUnauthorized, anon.do(r.method, r.path, "{}").Code, r.method+" "+r.path)
 	}
@@ -427,6 +526,8 @@ func TestIsolation(t *testing.T) {
 		assert.Equal(t, http.StatusNotFound, b.do("DELETE", marksPath(f.A.patient)+"/"+m.ID, "").Code)
 		// Marcação da A com o paciente da B na URL.
 		assert.Equal(t, http.StatusNotFound, b.do("DELETE", marksPath(f.B.patient)+"/"+m.ID, "").Code)
+		assert.Equal(t, http.StatusNotFound, b.do("POST", performPath(f.A.patient, m.ID), "").Code)
+		assert.Equal(t, http.StatusNotFound, b.do("POST", performPath(f.B.patient, m.ID), "").Code)
 	}
 	got := f.B.api.marks(f.B.patient)
 	require.Len(t, got, 1)
