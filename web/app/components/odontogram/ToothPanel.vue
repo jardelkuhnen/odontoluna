@@ -21,6 +21,8 @@ const props = defineProps<{
 const emit = defineEmits<{
   set: [change: { surface: OdontogramSurface | null, kind: OdontogramKind, status: OdontogramStatus }]
   remove: [mark: OdontogramMark]
+  /** "Marcar como realizado": planejada → existente, mesma face e tipo. */
+  perform: [mark: OdontogramMark]
   close: []
 }>()
 
@@ -227,10 +229,11 @@ function authorOf(e: OdontogramEvent): string {
               size="xs"
               icon="i-lucide-check"
               :disabled="busy"
-              :data-testid="`mark-done-${m.kind}`"
-              @click="emit('set', { surface: m.surface, kind: m.kind, status: 'existing' })"
+              :aria-label="`Marcar ${markLabel(m)} como realizado`"
+              data-testid="mark-perform"
+              @click="emit('perform', m)"
             >
-              Marcar como feito
+              Marcar como realizado
             </UButton>
             <UButton
               variant="ghost"

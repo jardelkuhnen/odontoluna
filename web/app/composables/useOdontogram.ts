@@ -10,7 +10,7 @@ export const ODONTOGRAM_HISTORY_PAGE_SIZE = 50
 
 /** Odontograma do paciente: marcações atuais, edição e linha do tempo do dente. */
 export function useOdontogram() {
-  const { get, put, del } = useApi()
+  const { get, put, post, del } = useApi()
 
   return {
     list: async (patientId: string) =>
@@ -18,6 +18,14 @@ export function useOdontogram() {
     /** Põe a marcação ou troca a situação da existente (ex.: planejada → existente). */
     set: async (patientId: string, input: OdontogramMarkInput) =>
       (await put<ApiResponse<OdontogramMark>>(`/patients/${patientId}/odontogram/marks`, input)).data,
+    /**
+     * "Marcar como realizado": a marcação planejada passa a existente, com a
+     * mesma face e tipo; 409 se ela não está planejada.
+     */
+    perform: async (patientId: string, markId: string, appointmentId?: string | null) =>
+      (await post<ApiResponse<OdontogramMark>>(`/patients/${patientId}/odontogram/marks/${markId}/perform`, {
+        appointment_id: appointmentId ?? null
+      })).data,
     remove: async (patientId: string, markId: string, appointmentId?: string | null) => {
       await del(`/patients/${patientId}/odontogram/marks/${markId}`, {
         query: { appointment_id: appointmentId ?? undefined }

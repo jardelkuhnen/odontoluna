@@ -4,9 +4,10 @@ import { flushPromises } from '@vue/test-utils'
 import PatientOdontogram from '~/components/odontogram/PatientOdontogram.vue'
 import type { OdontogramMark } from '~/types/api'
 
-type Call = [string, { query?: Record<string, unknown> }?]
-const { fetchMock } = vi.hoisted(() => ({ fetchMock: vi.fn<(...args: Call) => Promise<unknown>>() }))
+type Call = [string, { query?: Record<string, unknown>, method?: string, body?: unknown }?]
+const { fetchMock, toastAdd } = vi.hoisted(() => ({ fetchMock: vi.fn<(...args: Call) => Promise<unknown>>(), toastAdd: vi.fn() }))
 mockNuxtImport('$fetch', () => fetchMock)
+mockNuxtImport('useToast', () => () => ({ add: toastAdd }))
 
 const marks: OdontogramMark[] = [
   { id: 'm1', tooth: 16, surface: 'occlusal', kind: 'cavity', status: 'existing', created_at: '', updated_at: '' }
@@ -153,7 +154,7 @@ describe('PatientOdontogram, vista 3D', () => {
     expect(w.find('[data-testid=tooth-panel]').exists()).toBe(true)
     expect(w.find('[data-testid=state-present]').exists()).toBe(false)
     expect(w.find('[data-testid=ortho-none]').exists()).toBe(false)
-    expect(w.find('[data-testid=mark-done-cavity]').exists()).toBe(false)
+    expect(w.find('[data-testid=mark-perform]').exists()).toBe(false)
   })
 })
 
@@ -192,5 +193,80 @@ describe('PatientOdontogram, apresentação', () => {
     expect(presentation().querySelector('[data-testid=odontogram-3d]')).toBeNull()
     expect(presentation().querySelector('[data-testid=arch-upper]')).not.toBeNull()
     w.unmount()
+  })
+})
+
+describe('PatientOdontogram, marcar como realizado', () => {
+  const planned: OdontogramMark = { ...marks[0]!, status: 'planned' }
+  let current: OdontogramMark[]
+  let performStatus: number | null
+
+  beforeEach(() => {
+    // useAsyncData guarda as marcações entre montagens: cada teste parte da planejada.
+    clearNuxtData()
+    toastAdd.mockReset()
+    current = [planned]
+    performStatus = null
+    fetchMock.mockImplementation(async (path, opts) => {
+      if (path === '/patients/p1/odontogram') return { data: current }
+      if (path === '/patients/p1/odontogram/teeth/16/history') return { data: [], meta: { page: 1, page_size: 50, total: 0 } }
+      if (path === '/patients/p1/odontogram/marks/m1/perform' && opts?.method === 'POST') {
+        if (performStatus) {
+          throw Object.assign(new Error('conflict'), {
+            status: performStatus,
+            data: { error: { code: 'conflict', message: 'Só uma marcação planejada pode ser marcada como realizada' } }
+          })
+        }
+        current = [{ ...planned, status: 'existing' }]
+        return { data: current[0] }
+      }
+      throw new Error(`chamada inesperada: ${path}`)
+    })
+  })
+
+  async function openTooth(role: 'admin' | 'dentist' | 'reception' = 'dentist', appointmentId?: string) {
+    useState('auth:user').value = { id: 'u1', role }
+    const w = await mountSuspended(PatientOdontogram, { props: { patientId: 'p1', appointmentId } })
+    await flushPromises()
+    await w.findAll('[role=tab]').find(t => t.text() === 'Compacta')!.trigger('click')
+    await w.get('[data-testid=tooth-16]').trigger('click')
+    await flushPromises()
+    return w
+  }
+
+  const performCalls = () => fetchMock.mock.calls.filter(([p]) => p.endsWith('/perform'))
+
+  it('um clique realiza a marcação com a consulta de origem e recarrega', async () => {
+    const w = await openTooth('dentist', 'a1')
+    await w.get('[data-testid=mark-perform]').trigger('click')
+    await flushPromises()
+    expect(performCalls()).toHaveLength(1)
+    expect(performCalls()[0]![1]).toMatchObject({ method: 'POST', body: { appointment_id: 'a1' } })
+    expect(w.find('[data-testid=mark-perform]').exists()).toBe(false)
+    expect(w.get('[data-testid=tooth-marks]').text()).toContain('Existente')
+  })
+
+  it('sem consulta envia appointment_id null', async () => {
+    const w = await openTooth('admin')
+    await w.get('[data-testid=mark-perform]').trigger('click')
+    await flushPromises()
+    expect(performCalls()[0]![1]).toMatchObject({ body: { appointment_id: null } })
+  })
+
+  it('409 vira aviso com a mensagem da API e a marcação continua planejada', async () => {
+    performStatus = 409
+    const w = await openTooth()
+    await w.get('[data-testid=mark-perform]').trigger('click')
+    await flushPromises()
+    expect(toastAdd).toHaveBeenCalledWith(expect.objectContaining({
+      color: 'error', description: 'Só uma marcação planejada pode ser marcada como realizada'
+    }))
+    expect(w.find('[data-testid=mark-perform]').exists()).toBe(true)
+  })
+
+  it('a recepção não vê o botão, mesmo com marcação planejada', async () => {
+    const w = await openTooth('reception')
+    expect(w.get('[data-testid=tooth-marks]').text()).toContain('Planejado')
+    expect(w.find('[data-testid=mark-perform]').exists()).toBe(false)
   })
 })
