@@ -29,6 +29,19 @@ describe('useOdontogram', () => {
     expect(last()).toMatchObject({ path: '/patients/p1/odontogram/marks', method: 'PUT', body: input })
   })
 
+  it('perform realiza a marcação com a consulta e devolve a gravada', async () => {
+    fetchMock.mockResolvedValue({ data: { id: 'm1', status: 'existing' } })
+    expect(await useOdontogram().perform('p1', 'm1', 'a1')).toEqual({ id: 'm1', status: 'existing' })
+    expect(last()).toMatchObject({ path: '/patients/p1/odontogram/marks/m1/perform', method: 'POST', body: { appointment_id: 'a1' } })
+  })
+
+  it('perform sem consulta envia appointment_id null', async () => {
+    await useOdontogram().perform('p1', 'm1')
+    expect(last().body).toEqual({ appointment_id: null })
+    await useOdontogram().perform('p1', 'm1', null)
+    expect(last().body).toEqual({ appointment_id: null })
+  })
+
   it('remove envia a consulta quando há', async () => {
     await useOdontogram().remove('p1', 'm1', 'a1')
     expect(last()).toMatchObject({ path: '/patients/p1/odontogram/marks/m1', method: 'DELETE', query: { appointment_id: 'a1' } })

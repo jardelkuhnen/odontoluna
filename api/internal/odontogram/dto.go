@@ -24,6 +24,12 @@ func (r setRequest) change() Change {
 	return c
 }
 
+// performRequest é o corpo, opcional, de POST
+// /patients/{id}/odontogram/marks/{mark_id}/perform.
+type performRequest struct {
+	AppointmentID *uuid.UUID `json:"appointment_id"`
+}
+
 type markResponse struct {
 	ID        uuid.UUID `json:"id"`
 	Tooth     int16     `json:"tooth"`

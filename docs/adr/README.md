@@ -19,6 +19,7 @@ Registro em `docs/adr/`. O número é sequencial.
 | [0013](0013-financeiro-receber-e-pagar.md) | Financeiro: `receivables` (leitura, com as parcelas do orçamento) e `payables`; valor pago por parcela calculado do livro |
 | [0014](0014-mutacao-so-local.md) | Teste de mutação só local, nunca no pipeline (substitui o 0012) |
 | [0015](0015-receituario-atestados-e-tcle.md) | Documentos clínicos emitidos (receita, atestado, TCLE): pacote `clinicaldocs`, uma tabela com `content jsonb`, PDF na categoria `issued` |
+| [0016](0016-odontograma-ligado-ao-plano-e-orcamento.md) | Odontograma ligado ao plano e ao orçamento: "Marcar como realizado", vínculo da marcação ao item e conclusão automática; `treatmentplans` e `quotes` → `odontogram` |
 
 O [0007](0007-sdks-claude-gemini.md) registra as dependências de IA já
 na `main`. A orquestração da conversa foi a JBK-104. O ciclo de vida

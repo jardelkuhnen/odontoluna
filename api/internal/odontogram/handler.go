@@ -83,6 +83,33 @@ func (h *Handler) Remove(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusNoContent)
 }
 
+// Perform atende POST /patients/{id}/odontogram/marks/{mark_id}/perform; o
+// corpo é opcional e traz a consulta em que foi feito ({"appointment_id"}).
+func (h *Handler) Perform(w http.ResponseWriter, r *http.Request) {
+	id, ok := urlUUID(w, r, "id", patients.ErrPatientNotFound)
+	if !ok {
+		return
+	}
+	markID, ok := urlUUID(w, r, "mark_id", ErrMarkNotFound)
+	if !ok {
+		return
+	}
+	var req performRequest
+	if r.ContentLength != 0 {
+		if err := httpx.Bind(r, &req); err != nil {
+			httpx.WriteError(w, err)
+			return
+		}
+	}
+	ctx := r.Context()
+	m, err := h.svc.Perform(ctx, auth.ClinicID(ctx), id, auth.UserID(ctx), markID, req.AppointmentID)
+	if err != nil {
+		httpx.WriteError(w, err)
+		return
+	}
+	httpx.WriteJSON(w, http.StatusOK, toResponse(m))
+}
+
 // History atende GET /patients/{id}/odontogram/teeth/{tooth}/history.
 func (h *Handler) History(w http.ResponseWriter, r *http.Request) {
 	id, ok := urlUUID(w, r, "id", patients.ErrPatientNotFound)

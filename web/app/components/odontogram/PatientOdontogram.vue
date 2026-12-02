@@ -90,6 +90,10 @@ function set(change: { surface: OdontogramSurface | null, kind: OdontogramKind, 
   run(() => odontogram.set(props.patientId, { tooth, ...change, appointment_id: props.appointmentId ?? null }))
 }
 
+function perform(mark: OdontogramMark) {
+  run(() => odontogram.perform(props.patientId, mark.id, props.appointmentId))
+}
+
 function remove(mark: OdontogramMark) {
   run(() => odontogram.remove(props.patientId, mark.id, props.appointmentId))
 }
@@ -227,6 +231,7 @@ function remove(mark: OdontogramMark) {
         :focus-surface="selectedSurface"
         @set="set"
         @remove="remove"
+        @perform="perform"
         @close="clear"
       />
     </UCard>

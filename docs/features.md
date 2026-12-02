@@ -95,6 +95,10 @@ consulta, com modelos prontos, vínculo opcional a um dente e anexos.
 ### Odontograma
 Mapa dentário (numeração FDI, dentição permanente e decídua) para registrar
 estado de cada dente e superfície, condições e tratamentos por dente.
+A marcação planejada (vermelha) vira existente (azul) em um clique, pelo
+botão "Marcar como realizado" do painel do dente, mantendo face e tipo; o
+histórico do dente registra a mudança e, quando o odontograma é aberto da
+consulta, a consulta ([ADR 0016](adr/0016-odontograma-ligado-ao-plano-e-orcamento.md)).
 
 ### Odontograma em 3D
 Terceira vista do odontograma, ao lado de Arcada e Compacta: arcadas,
