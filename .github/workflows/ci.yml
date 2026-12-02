@@ -45,6 +45,7 @@ jobs:
           filters: |
             api:
               - 'api/**'
+              - 'scripts/check-sqlc-drift.sh'
               - '.github/workflows/ci.yml'
             web:
               - 'web/**'
