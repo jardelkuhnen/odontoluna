@@ -74,7 +74,7 @@ com justificativa no PR. Detalhe: [docs/architecture/backend.md](docs/architectu
 ```bash
 docker compose up -d                     # db, mailpit, api, web (em worktree: na raiz, com o .env)
 make -C api migrate seed                 # goose up + dados de demonstração
-make -C api test lint                    # backend (unidade + integração) e golangci-lint
+make -C api test lint                    # backend (unidade + integração) e vxlint (ADR 0017)
 make -C api test-unit                    # só unidade, sem banco
 make -C api bench                        # benchmarks da API (docs/benchmarks.md)
 make -C api mutation                     # gremlins no diff (MUTATION_BASE=origin/develop em worktree)

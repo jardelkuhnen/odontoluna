@@ -1,5 +1,8 @@
 # golangci-lint v2. Além dos linters padrão, o depguard garante as camadas
 # do AGENTS.md §5. Em conflito entre allow e deny, vence o prefixo mais longo.
+# Fonte única: o vxlint (CI, make lint, hook post-edit) lê este arquivo
+# direto, e o golangci-lint também (ADR 0017). Não crie vxc.yml nem
+# .vxlint.yml; a CI roda `vxc migrate -strict` para garantir a paridade.
 version: "2"
 
 # Analisa também os testes de integração (//go:build integration).

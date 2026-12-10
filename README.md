@@ -16,7 +16,7 @@ convenções e regras de trabalho em [`AGENTS.md`](AGENTS.md); produto em
 
 ```bash
 cp .env.example .env
-make -C api tools                 # instala sqlc e golangci-lint (mesmas versões da CI) e gremlins (só local)
+make -C api tools                 # instala sqlc e vxlint (mesmas versões da CI), golangci-lint e gremlins (só local)
 docker compose up -d db mailpit   # Postgres em :5432, Mailpit em :8025
 make -C api run                   # API em http://localhost:8080 (GET /healthz)
 ```
@@ -41,7 +41,7 @@ make -C api run       # servidor HTTP
 make -C api test      # testes backend: unidade + integração (Postgres real via testcontainers)
 make -C api test-unit # só unidade, sem Docker
 make -C api mutation  # teste de mutação no código alterado desde a develop (eficácia ≥ 80%)
-make -C api lint      # golangci-lint, inclui a checagem de camadas
+make -C api lint      # vxlint sobre api/.golangci.yml, inclui a checagem de camadas
 make -C api sqlc      # gera api/internal/db a partir de db/queries e migrações
 make -C api migrate   # aplica migrações
 make -C api seed      # dados de demonstração

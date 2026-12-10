@@ -44,8 +44,9 @@ runner (cancele e rode de novo).
   com testcontainers; o `~/actions-runner/.env` já define `DOCKER_HOST`,
   `TESTCONTAINERS_DOCKER_SOCKET_OVERRIDE` e `TESTCONTAINERS_HOST_OVERRIDE`
   (ver AGENTS.md §12, "Testcontainers no Colima").
-- Go, Node, `sqlc` e `golangci-lint` vêm das actions (`setup-go`,
-  `setup-node`, `setup-sqlc`, `golangci-lint-action`); nada a instalar à mão.
+- Go, Node e `sqlc` vêm das actions (`setup-go`, `setup-node`,
+  `setup-sqlc`); o `vxlint` é baixado da release fixada pelo próprio passo
+  (darwin/linux, amd64/arm64); nada a instalar à mão.
 
 ## Limites
 

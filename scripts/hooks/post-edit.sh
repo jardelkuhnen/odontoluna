@@ -23,7 +23,14 @@ case "$rel" in
     fi
     if [ -f "$root/api/go.mod" ]; then
       pkg="./$(dirname "${rel#api/}")"
-      run bash -c "cd '$root/api' && go vet '$pkg'"
+      # vxlint (ADR 0017): go vet + depguard, staticcheck, errcheck e unused
+      # do pacote, com a tag integration. Sem ele instalado, só go vet.
+      vx=$(command -v vxlint || echo "$(go env GOPATH)/bin/vxlint")
+      if [ -x "$vx" ]; then
+        run bash -c "cd '$root/api' && '$vx' '$pkg'"
+      else
+        run bash -c "cd '$root/api' && go vet '$pkg'"
+      fi
     fi ;;
   web/*.ts|web/*.vue)
     if [ -x "$root/web/node_modules/.bin/eslint" ]; then

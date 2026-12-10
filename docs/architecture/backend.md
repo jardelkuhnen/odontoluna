@@ -17,7 +17,7 @@ Stack, estrutura do repositório e camadas da API Go. Resumo obrigatório no
 | Observabilidade | New Relic Go SDK v3 (`newrelic`, `nrpgx5`, `nrslog`), opt-in, no-op por padrão |
 | Storage | Object storage S3-compatível (`aws-sdk-go-v2`): Supabase Storage no teste, MinIO local |
 | Testes backend | `testing` + `testify` + `testcontainers-go` (Postgres real) |
-| Lint backend | `golangci-lint` |
+| Lint backend | `vxlint` sobre `api/.golangci.yml` ([ADR 0017](../adr/0017-vxlint-no-lugar-do-golangci-lint.md)); `golangci-lint` como referência |
 | Frontend | Nuxt 4, Vue 3, Nuxt UI 4, Tailwind 4, TypeScript strict |
 | Testes frontend | Vitest (unidade) + Playwright (fluxos) |
 | Lint frontend | ESLint |

@@ -95,12 +95,30 @@ jobs:
         if: steps.detect.outputs.present == 'true'
         run: make build
         working-directory: api
-      - name: golangci-lint (inclui camadas via depguard)
+      # vxlint lê api/.golangci.yml (camadas via depguard, tag integration).
+      # Release fixada e conferida por SHA-256; migrate -strict falha se a
+      # config pedir algo que o vxlint não cobre por inteiro (ADR 0017).
+      - name: vxlint (inclui camadas via depguard)
         if: steps.detect.outputs.present == 'true'
-        uses: golangci/golangci-lint-action@v8
-        with:
-          version: v2.14
-          working-directory: api
+        working-directory: api
+        env:
+          VXC_VERSION: "0.4.0"
+          VXC_SUMS_SHA256: 46831d2e2527f0b3dcc2ceae64601776166146b9ce2d0e50758be1ccc81fc9ca
+        run: |
+          os=$(uname -s | tr '[:upper:]' '[:lower:]')
+          case "$(uname -m)" in x86_64) arch=amd64 ;; *) arch=arm64 ;; esac
+          pkg="vxc_${VXC_VERSION}_${os}_${arch}"
+          url="https://github.com/versatile-sh/vxc/releases/download/v${VXC_VERSION}"
+          cd "$RUNNER_TEMP"
+          curl -fsSLO "$url/SHA256SUMS"
+          curl -fsSLO "$url/$pkg.tar.gz"
+          echo "$VXC_SUMS_SHA256  SHA256SUMS" | shasum -a 256 -c -
+          grep " $pkg.tar.gz\$" SHA256SUMS | shasum -a 256 -c -
+          tar -xzf "$pkg.tar.gz" "$pkg/vxc" "$pkg/vxlint"
+          cd "$GITHUB_WORKSPACE/api"
+          "$RUNNER_TEMP/$pkg/vxc" migrate -strict . >/dev/null 2>&1 ||
+            { "$RUNNER_TEMP/$pkg/vxc" migrate -v .; exit 1; }
+          "$RUNNER_TEMP/$pkg/vxlint" -format github .
       - name: Testes (Postgres real via testcontainers)
         if: steps.detect.outputs.present == 'true'
         run: go test -tags integration ./...

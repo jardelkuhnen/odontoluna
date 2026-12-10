@@ -17,7 +17,7 @@ make -C api test                      # testes backend (unidade + integração)
 make -C api test-unit                 # só unidade, sem banco
 make -C api mutation                  # gremlins no diff contra a branch-base
 make -C api bench                     # benchmarks da API (docs/benchmarks.md)
-make -C api lint                      # golangci-lint
+make -C api lint                      # vxlint (lê api/.golangci.yml; ADR 0017)
 cd web && npm run dev | npm run lint | npm run test | npm run e2e
 cd web && npm run test:mutation       # Stryker incremental
 ```
